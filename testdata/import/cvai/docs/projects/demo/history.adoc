@@ -1,0 +1,8 @@
+= History
+
+== DEMO-A001 — Corrected verifier finding
+
+Area:: Sample producer, sample consumer
+Priority:: 1
+Completed:: 2026-01-05
+Outcome:: Accepted after correcting a verifier's target mistake.

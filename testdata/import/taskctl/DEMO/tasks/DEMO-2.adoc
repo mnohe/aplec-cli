@@ -1,0 +1,20 @@
+= Await an answer
+:status: paused
+:claimed-by: agent/example/session-2
+:depends-on: DEMO-1
+
+== Description
+
+.Steps
+* Ask the bounded question.
+
+=== Acceptance criteria
+
+- [ ] A recorded answer resolves the choice.
+
+== History
+
+|===
+| When | Status | Comment
+| 2026-01-02T10:00:00Z | paused | Question: which synthetic option?
+|===

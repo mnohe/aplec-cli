@@ -1,0 +1,11 @@
+= Project registry
+
+== Ongoing
+
+| xref:demo/project.adoc[`demo`]
+
+== Paused
+
+| xref:next/project.adoc[`next`]
+| Deferred work
+| `demo`

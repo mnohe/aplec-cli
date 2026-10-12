@@ -1,0 +1,116 @@
+= Aplec bootstrap
+:toc:
+
+Aplec is an execution product with a small documented protocol and configurable workflow policies. This development build starts with durable task authoring and adds independent worker execution. It is intended for developing Aplec itself before adoption by other projects.
+
+See link:docs/protocol.adoc[the operation protocol] and link:docs/bootstrap-status.adoc[validation evidence and remaining qualification gates].
+
+== Build and test
+
+Use Go 1.27.1 or a compatible later toolchain. From this directory:
+
+[source,shell]
+----
+go test ./...
+go vet ./...
+go build -o bin/aplec ./cmd/aplec
+----
+
+On Windows, use `bin/aplec.exe` as the build output. The bootstrap workspace may provide an ignored toolchain under `../.local/go/bin`; it is a local convenience, not a dependency of the product.
+
+== Start a project
+
+Commands accept structured JSON and return JSON receipts. A task starts in planning; make it ready after its scope, steps, acceptance criteria, and dependencies are complete.
+
+[source,shell]
+----
+aplec init --store development.db --supervisor owner
+aplec actor add --store development.db --actor owner --file advisor.json
+aplec project create --store development.db --actor advisor --file project.json
+aplec task create --store development.db --actor advisor --file task.json
+aplec task ready DEMO-1 --store development.db --actor advisor
+aplec show DEMO-1 --store development.db
+----
+
+`advisor.json`:
+
+[source,json]
+----
+{"id":"advisor","kind":"agent","name":"Project advisor"}
+----
+
+`project.json`:
+
+[source,json]
+----
+{"id":"DEMO","title":"Example project"}
+----
+
+`task.json`:
+
+[source,json]
+----
+{
+  "id":"DEMO-1",
+  "project_id":"DEMO",
+  "title":"Deliver an observable result",
+  "scope":"Describe the expected result and its boundaries.",
+  "steps":["Implement the result","Run the relevant checks"],
+  "acceptance_criteria":["The documented result is demonstrated"],
+  "dependencies":[]
+}
+----
+
+Use `--file -` to read JSON from standard input. `aplec apply` accepts the full request schema in link:internal/core/types.go[the operation types], including explicit operation IDs and expected revisions. Updates require the revision from the preceding snapshot; conflicting writers must reread and reconcile rather than overwrite one another. Reusing an operation ID with the same request returns its existing receipt.
+
+== Roles and defaults
+
+The first actor is the human Supervisor. That Supervisor registers agent identities. Agents act as Advisors, Implementers, Verifiers, or helpers; an agent obtains Supervisor authority only through an explicit grant. Task responsibility is selected for the work, not permanently attached to a conversation.
+
+Independent verification defaults on, but is effectively unavailable until two distinct agent CLI names are configured in the datastore. Human worktree review, runnable test-environment preparation, PR creation, and merge are off by default. Store policy can be overridden by project, stage, or task under Supervisor authority. A stage can share configured review and environment decisions.
+
+The same-task Implementer/Verifier restriction is enforced unless the Supervisor grants a task-specific waiver. A Supervisor may also skip a verification step with a recorded reason. Skipped and unavailable verification are distinct from a passed verdict.
+
+Actor names provide attribution inside a trusted local workspace. The CLI does not authenticate a remote caller or establish that a supplied actor name belongs to the process invoking it. Protect access to the datastore and grant operational command access deliberately. MCP is not required.
+
+== Work and continuation
+
+[source,shell]
+----
+aplec task claim DEMO-1 --store development.db --actor worker --role implementer --session session-1
+aplec task pause DEMO-1 --store development.db --actor worker --reason "Question: clarify the expected output"
+aplec task resume DEMO-1 --store development.db --actor worker --session session-1
+aplec task submit DEMO-1 --store development.db --actor worker --evidence "Checks passed; result available for verification"
+aplec task complete DEMO-1 --store development.db --actor worker
+----
+
+Register `worker` as an agent before this example. Completion checks the configured closure steps. When verification is active, a different registered agent claims the submitted task with `--role verifier`, then records `task verify --outcome passed|failed --evidence ...`. Failed checks and requested changes return work for correction. Pausing releases active ownership while retaining session context and history.
+
+Human inspection is editable: the Supervisor can request or make modifications. Updated submitted scope invalidates the prior results so that the changed result is checked again.
+
+== Console and monitors
+
+`aplec board --store first.db --store second.db` aggregates supplied datastores. `--format json` provides the same data to agents. Task identity includes its source store; equal task identifiers in different stores remain separate. See link:internal/runner/README.adoc[monitor configuration and recovery] for unattended execution.
+
+Monitor commands must explicitly identify the target store, project, working directory, executable, actor, and role. Imported source paths never become execution configuration. Worker process success alone is not task completion: workers use Aplec to submit evidence and record outcomes.
+
+== Import and recovery
+
+[source,shell]
+----
+aplec convert --kind taskctl --source copied-database
+aplec import --kind taskctl --source copied-database --store empty-initialized.db --actor owner --expected-revision 1
+aplec export --store development.db
+aplec backup --store development.db --output development-backup.json
+aplec restore --store recovered.db --file development-backup.json
+----
+
+Converters also accept `itur`, `cvai`, and `braid`. Conversion produces a report before import. Imported live claims become inert evidence, and ambiguous records are held with explicit unresolved issues. Resolve those issues through an attributed update before enabling work. Import requires an otherwise empty project/task store; it does not merge over existing tasks. Restore requires an absent destination.
+
+Run the live development store with a known-working installed build. Exercise candidates against copies, retain a backup and the previous executable before upgrades, and keep raw source snapshots outside product Git history. The committed test corpus uses anonymized examples.
+
+== Development boundary
+
+The surrounding repository retains Braid's historical implementation and documents for comparison and selective reuse. The Aplec implementation in this directory has its own behavior and tests; inherited Braid role restrictions are not its specification. The old 0.4.0 line remains available for reassessment.
+
+An internal bootstrap is not an alpha for other projects. Alpha requires converted-snapshot behavioral tests, independent review, upgrade/recovery evidence, and a usable execution loop. Keep limitations and remaining work in Aplec's own development datastore rather than treating successful self-use as proof of general readiness.

@@ -1,0 +1,500 @@
+package runner
+
+import (
+	"aplec/internal/core"
+	"context"
+	"encoding/json"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+// The only launched executable is this test binary; all stores and execution
+// directories are disposable. No installed user agent or source repo is invoked.
+func TestWorkerHelper(t *testing.T) {
+	if os.Getenv("APLEC_TEST_DESCENDANT") == "1" {
+		marker := os.Getenv("APLEC_TEST_MARKER")
+		for {
+			f, e := os.OpenFile(marker, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0600)
+			if e != nil {
+				return
+			}
+			_, _ = f.Write([]byte("tick\n"))
+			_ = f.Close()
+			time.Sleep(10 * time.Millisecond)
+		}
+	}
+	if os.Getenv("APLEC_TEST_WORKER") != "1" {
+		return
+	}
+	raw, err := os.ReadFile(os.Getenv("APLEC_CONTEXT_PATH"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var wc WorkerContext
+	if err = json.Unmarshal(raw, &wc); err != nil {
+		t.Fatal(err)
+	}
+	store, err := core.Open(wc.Store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	snap, err := store.Snapshot()
+	if err != nil {
+		t.Fatal(err)
+	}
+	task := snap.Tasks[wc.Task.ID]
+	if task.Claim == nil || task.Claim.SessionID != wc.SessionID || task.Claim.ActorID != wc.ActorID || task.Claim.Role != wc.Role {
+		t.Fatal("worker launched without its atomic claim")
+	}
+	req := core.Request{OperationID: id(), ActorID: wc.ActorID, TaskID: task.ID}
+	switch os.Getenv("APLEC_TEST_MODE") {
+	case "tree-exit", "tree-cancel":
+		executable, e := os.Executable()
+		if e != nil {
+			t.Fatal(e)
+		}
+		child := exec.Command(executable, "-test.run=^TestWorkerHelper$")
+		child.Env = environment(map[string]string{"APLEC_TEST_DESCENDANT": "1"})
+		if e = child.Start(); e != nil {
+			t.Fatal(e)
+		}
+		marker := os.Getenv("APLEC_TEST_MARKER")
+		deadline := time.Now().Add(3 * time.Second)
+		for {
+			if st, e := os.Stat(marker); e == nil && st.Size() > 0 {
+				break
+			}
+			if time.Now().After(deadline) {
+				t.Fatal("descendant did not start")
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+		if os.Getenv("APLEC_TEST_MODE") == "tree-cancel" {
+			time.Sleep(30 * time.Second)
+		}
+		return
+	case "stall":
+		return
+	case "block":
+		if err = os.WriteFile(os.Getenv("APLEC_TEST_MARKER"), []byte(wc.SessionID), 0600); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(30 * time.Second)
+		return
+	case "question":
+		req.Action = "task.pause"
+		req.Reason = "Question: which color?"
+	case "retry":
+		marker := os.Getenv("APLEC_TEST_MARKER")
+		if _, err = os.Stat(marker); os.IsNotExist(err) {
+			if err = os.WriteFile(marker, []byte("first"), 0600); err != nil {
+				t.Fatal(err)
+			}
+			req.Action = "task.pause"
+			req.Reason = "transient dependency"
+			req.RetryAt = time.Now().Add(-time.Second).UTC().Format(time.RFC3339Nano)
+		} else {
+			req.Action = "task.submit"
+			req.Evidence = []core.Evidence{{Summary: "implementation checked"}}
+		}
+	case "verify":
+		req.Action = "task.verify"
+		req.Outcome = "passed"
+		req.Evidence = []core.Evidence{{Summary: "independent checks passed"}}
+	default:
+		req.Action = "task.submit"
+		req.Evidence = []core.Evidence{{Summary: "implementation checked"}}
+	}
+	if _, err = store.Apply(req); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func apply(t *testing.T, s *core.Store, r core.Request) core.Result {
+	t.Helper()
+	r.OperationID = id()
+	result, err := s.Apply(r)
+	if err != nil {
+		t.Fatalf("%s: %v", r.Action, err)
+	}
+	return result
+}
+func fixture(t *testing.T, verify bool) (string, Config) {
+	t.Helper()
+	dir := t.TempDir()
+	p := filepath.Join(dir, "tasks.db")
+	s, err := core.Open(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	apply(t, s, core.Request{Action: "actor.register", ActorID: "operator", Actor: &core.Actor{ID: "operator", Kind: "human"}})
+	for _, a := range []string{"worker-a", "worker-b"} {
+		apply(t, s, core.Request{Action: "actor.register", ActorID: "operator", Actor: &core.Actor{ID: a, Kind: "agent"}})
+	}
+	apply(t, s, core.Request{Action: "project.create", ActorID: "operator", Project: &core.Project{ID: "demo", Title: "Disposable demo"}})
+	apply(t, s, core.Request{Action: "task.create", ActorID: "operator", Task: &core.Task{ID: "DEMO-1", ProjectID: "demo", Title: "Exercise worker", Scope: "disposable work", Steps: []string{"implement"}, AcceptanceCriteria: []string{"checked"}}})
+	apply(t, s, core.Request{Action: "task.ready", ActorID: "operator", TaskID: "DEMO-1"})
+	if verify {
+		snap, _ := s.Snapshot()
+		apply(t, s, core.Request{Action: "policy.set", ActorID: "operator", ExpectedRevision: &snap.Revision, Policy: &core.Policy{Verification: core.Bool(true)}, AgentCLIs: []string{"cli-a", "cli-b"}})
+	}
+	executable, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	zero := 0
+	cfg := Config{Stores: []string{p}, MaxWorkers: 2, Interval: 10 * time.Millisecond, MaxRecoveries: &zero, Commands: []Command{{Name: "cli-a", Store: p, ProjectID: "demo", ActorID: "worker-a", Role: "implementer", Executable: executable, Directory: dir, Args: []string{"-test.run=^TestWorkerHelper$"}, Env: map[string]string{"APLEC_TEST_WORKER": "1", "APLEC_TEST_MODE": "submit"}}}}
+	if verify {
+		cfg.Commands = append(cfg.Commands, Command{Name: "cli-b", Store: p, ProjectID: "demo", ActorID: "worker-b", Role: "verifier", Executable: executable, Directory: dir, Args: []string{"-test.run=^TestWorkerHelper$"}, Env: map[string]string{"APLEC_TEST_WORKER": "1", "APLEC_TEST_MODE": "verify"}})
+	}
+	return p, cfg
+}
+func taskState(t *testing.T, p string) core.Task {
+	t.Helper()
+	s, err := core.Open(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	snap, err := s.Snapshot()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return snap.Tasks["DEMO-1"]
+}
+func runOnce(t *testing.T, c Config) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if err := Run(ctx, c, true); err != nil {
+		t.Fatal(err)
+	}
+	if ctx.Err() != nil {
+		t.Fatal("monitor did not drain")
+	}
+}
+func sessionFiles(t *testing.T, p string) []Session {
+	t.Helper()
+	paths, err := filepath.Glob(filepath.Join(p+".runtime", "*.session.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var sessions []Session
+	for _, f := range paths {
+		data, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var s Session
+		if err = json.Unmarshal(data, &s); err != nil {
+			t.Fatal(err)
+		}
+		sessions = append(sessions, s)
+	}
+	return sessions
+}
+
+func TestExitNeverMeansCompletion(t *testing.T) {
+	p, cfg := fixture(t, false)
+	cfg.Commands[0].Env["APLEC_TEST_MODE"] = "stall"
+	runOnce(t, cfg)
+	task := taskState(t, p)
+	if task.State != "paused" || task.Submitted || task.Claim != nil {
+		t.Fatalf("false success or retained claim: %+v", task)
+	}
+	sessions := sessionFiles(t, p)
+	if len(sessions) != 1 || sessions[0].PID <= 0 || sessions[0].ExitCode == nil || *sessions[0].ExitCode != 0 {
+		t.Fatalf("missing recovery record: %+v", sessions)
+	}
+	data, err := os.ReadFile(sessions[0].ContextPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(data), sessions[0].SessionID) {
+		t.Fatal("session context lost")
+	}
+	runOnce(t, cfg)
+	if got := sessionFiles(t, p); len(got) != 1 || got[0].Attempt != 1 {
+		t.Fatal("paused work was redispatched")
+	}
+}
+func TestSemanticSubmissionVerificationAndCompletion(t *testing.T) {
+	p, cfg := fixture(t, true)
+	runOnce(t, cfg)
+	task := taskState(t, p)
+	if task.State != "done" || task.Verification != "passed" || len(task.Evidence) < 2 {
+		t.Fatalf("workflow not completed: %+v", task)
+	}
+	sessions := sessionFiles(t, p)
+	if len(sessions) != 2 || sessions[0].ActorID == sessions[1].ActorID || sessions[0].SessionID == sessions[1].SessionID {
+		t.Fatalf("verification not independent: %+v", sessions)
+	}
+}
+func TestQuestionRequiresAnswerAndResumesSameSession(t *testing.T) {
+	p, cfg := fixture(t, false)
+	cfg.Commands[0].Env["APLEC_TEST_MODE"] = "question"
+	runOnce(t, cfg)
+	before := taskState(t, p)
+	if before.State != "paused" || !strings.HasPrefix(before.WaitReason, "Question:") {
+		t.Fatalf("question lost: %+v", before)
+	}
+	runOnce(t, cfg)
+	if sessionFiles(t, p)[0].Attempt != 1 {
+		t.Fatal("question auto-resumed without answer")
+	}
+	s, err := core.Open(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	apply(t, s, core.Request{Action: "task.resume", ActorID: "worker-a", TaskID: "DEMO-1", Reason: "operator chose blue"})
+	s.Close()
+	cfg.Commands[0].Env["APLEC_TEST_MODE"] = "submit"
+	cfg.Commands[0].ResumeArgs = []string{"-test.run=^TestWorkerHelper$"}
+	runOnce(t, cfg)
+	after := taskState(t, p)
+	if after.State != "done" || after.SessionID != before.SessionID {
+		t.Fatalf("session not resumed: %+v", after)
+	}
+	sessions := sessionFiles(t, p)
+	if len(sessions) != 1 || sessions[0].Attempt != 2 {
+		t.Fatalf("resume record lost: %+v", sessions)
+	}
+}
+func TestTimedWaitAutomaticallyResumes(t *testing.T) {
+	p, cfg := fixture(t, false)
+	cfg.Commands[0].Env["APLEC_TEST_MODE"] = "retry"
+	cfg.Commands[0].Env["APLEC_TEST_MARKER"] = filepath.Join(cfg.Commands[0].Directory, "retry-marker")
+	runOnce(t, cfg)
+	if task := taskState(t, p); task.State != "done" {
+		t.Fatalf("timed wait did not resume: %+v", task)
+	}
+	if sessionFiles(t, p)[0].Attempt != 2 {
+		t.Fatal("resume attempt not persisted")
+	}
+}
+func TestStoreAndDirectoryLocks(t *testing.T) {
+	p, cfg := fixture(t, false)
+	lock, err := acquireLock(filepath.Join(cfg.Commands[0].Directory, ".aplec-worker.lock"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	runOnce(t, cfg)
+	if taskState(t, p).State != "ready" {
+		t.Fatal("directory lock was ignored")
+	}
+	lock.Close()
+	if err = os.MkdirAll(p+".runtime", 0700); err != nil {
+		t.Fatal(err)
+	}
+	lock, err = acquireLock(filepath.Join(p+".runtime", "monitor.lock"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer lock.Close()
+	if err = Run(context.Background(), cfg, true); err == nil {
+		t.Fatal("second monitor acquired same store")
+	}
+}
+func TestKnownLiveWorkerAdoptedWithoutDuplicate(t *testing.T) {
+	p, cfg := fixture(t, false)
+	cfg.Commands[0].Env["APLEC_TEST_MODE"] = "block"
+	marker := filepath.Join(cfg.Commands[0].Directory, "started")
+	cfg.Commands[0].Env["APLEC_TEST_MARKER"] = marker
+	if err := validate(&cfg); err != nil {
+		t.Fatal(err)
+	}
+	stores, err := openStores(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	st := stores[0]
+	snap, _ := st.store.Snapshot()
+	dirLock, err := acquireLock(filepath.Join(cfg.Commands[0].Directory, ".aplec-worker.lock"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Start a real subprocess, then relinquish only the monitor handles to model a crash.
+	w, err := launch(context.Background(), cfg, st, snap, snap.Tasks["DEMO-1"], cfg.Commands[0], "task.claim", dirLock)
+	if err != nil || w == nil {
+		t.Fatalf("launch: %v", err)
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		if _, e := os.Stat(marker); e == nil {
+			break
+		}
+		if time.Now().After(deadline) {
+			w.command.Process.Kill()
+			<-w.done
+			t.Fatal("worker did not start")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	w.directoryLock.Close()
+	st.lock.Close()
+	st.store.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+	defer cancel()
+	if err = Run(ctx, cfg, true); err != nil {
+		t.Fatal(err)
+	}
+	if taskState(t, p).Claim == nil || sessionFiles(t, p)[0].PID != w.command.Process.Pid {
+		t.Fatal("live worker duplicated or displaced")
+	}
+	w.command.Process.Kill()
+	<-w.done
+	_ = w.tree.stop()
+	w.log.Close()
+	runOnce(t, cfg)
+	if task := taskState(t, p); task.State != "paused" || task.Claim != nil {
+		t.Fatalf("dead adopted worker not recovered: %+v", task)
+	}
+}
+func TestCancellationReleasesClaimWithRecovery(t *testing.T) {
+	p, cfg := fixture(t, false)
+	cfg.Commands[0].Env["APLEC_TEST_MODE"] = "block"
+	marker := filepath.Join(cfg.Commands[0].Directory, "started")
+	cfg.Commands[0].Env["APLEC_TEST_MARKER"] = marker
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() { done <- Run(ctx, cfg, false) }()
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		if _, err := os.Stat(marker); err == nil {
+			break
+		}
+		if time.Now().After(deadline) {
+			cancel()
+			<-done
+			t.Fatal("worker did not start")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	cancel()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("cancellation stranded worker")
+	}
+	if task := taskState(t, p); task.Claim != nil || task.State != "paused" {
+		t.Fatalf("cancellation lost recovery: %+v", task)
+	}
+}
+func TestExplicitPathsRequired(t *testing.T) {
+	_, cfg := fixture(t, false)
+	cfg.Commands[0].Directory = "from-imported-provenance"
+	if err := Run(context.Background(), cfg, true); err == nil {
+		t.Fatal("relative execution directory accepted")
+	}
+}
+
+func TestDescendantsCannotOutliveWorker(t *testing.T) {
+	for _, mode := range []string{"tree-exit", "tree-cancel"} {
+		t.Run(mode, func(t *testing.T) {
+			p, cfg := fixture(t, false)
+			marker := filepath.Join(cfg.Commands[0].Directory, "descendant-writes")
+			cfg.Commands[0].Env["APLEC_TEST_MODE"] = mode
+			cfg.Commands[0].Env["APLEC_TEST_MARKER"] = marker
+			if mode == "tree-exit" {
+				runOnce(t, cfg)
+			} else {
+				ctx, cancel := context.WithCancel(context.Background())
+				done := make(chan error, 1)
+				go func() { done <- Run(ctx, cfg, false) }()
+				deadline := time.Now().Add(5 * time.Second)
+				for {
+					if st, e := os.Stat(marker); e == nil && st.Size() > 0 {
+						break
+					}
+					if time.Now().After(deadline) {
+						cancel()
+						<-done
+						t.Fatal("descendant did not start")
+					}
+					time.Sleep(10 * time.Millisecond)
+				}
+				cancel()
+				if e := <-done; e != nil {
+					t.Fatal(e)
+				}
+			}
+			st, e := os.Stat(marker)
+			if e != nil {
+				t.Fatal(e)
+			}
+			size := st.Size()
+			time.Sleep(150 * time.Millisecond)
+			st, e = os.Stat(marker)
+			if e != nil {
+				t.Fatal(e)
+			}
+			if st.Size() != size {
+				t.Fatal("descendant continued writing after directory lock release")
+			}
+			if taskState(t, p).Claim != nil {
+				t.Fatal("claim stranded after process tree stopped")
+			}
+		})
+	}
+}
+
+func TestAuditedRecoveryRequiresSupervisorAndExplicitResume(t *testing.T) {
+	p, cfg := fixture(t, false)
+	cfg.Commands[0].Env["APLEC_TEST_MODE"] = "stall"
+	runOnce(t, cfg)
+	sessions := sessionFiles(t, p)
+	session := sessions[0]
+	session.Status = "uncertain"
+	raw, e := json.Marshal(session)
+	if e != nil {
+		t.Fatal(e)
+	}
+	if e = os.WriteFile(filepath.Join(p+".runtime", session.SessionID+".session.json"), raw, 0600); e != nil {
+		t.Fatal(e)
+	}
+	if e = Recover(context.Background(), cfg, session.SessionID, "worker-a", "inspect stopped worker"); e == nil {
+		t.Fatal("agent self-granted recovery authority")
+	}
+	recoveryCfg := cfg
+	recoveryCfg.Commands = append([]Command(nil), cfg.Commands...)
+	recoveryCfg.Commands[0].Executable = filepath.Join(t.TempDir(), "removed-agent.exe")
+	if e = Recover(context.Background(), recoveryCfg, session.SessionID, "operator", "confirmed process stopped"); e != nil {
+		t.Fatal(e)
+	}
+	if sessionFiles(t, p)[0].Status != "recovered" {
+		t.Fatal("uncertainty not resolved")
+	}
+	task := taskState(t, p)
+	if task.State != "paused" {
+		t.Fatal("recovery launched work")
+	}
+	found := false
+	for _, e := range task.History {
+		if e.ActorID == "operator" && strings.Contains(e.Reason, "resolved retained session") {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatal("Supervisor recovery not audited")
+	}
+	s, e := core.Open(p)
+	if e != nil {
+		t.Fatal(e)
+	}
+	apply(t, s, core.Request{Action: "task.resume", ActorID: "worker-a", TaskID: "DEMO-1"})
+	s.Close()
+	cfg.Commands[0].Env["APLEC_TEST_MODE"] = "submit"
+	runOnce(t, cfg)
+	if taskState(t, p).State != "done" {
+		t.Fatal("recovered session could not resume")
+	}
+}

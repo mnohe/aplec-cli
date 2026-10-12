@@ -1,0 +1,80 @@
+= Local execution monitor
+
+The monitor is an internal-development implementation. It launches explicitly configured independent CLI processes, after a core transaction claims their task. It never infers executables, repositories, worktrees, identities, or Supervisor grants from imported records.
+
+== Configuration
+
+Run `aplec monitor --config runner.json --once` to drain currently eligible work, including verification made eligible by a submission. Omit `--once` to poll continuously. Once mode returns when no worker remains and no work can currently launch; it does not wait for a future retry deadline. Cancel with Ctrl-C to terminate launched process trees and release matching claims into recoverable waits.
+
+Example configuration for two explicitly installed adapter executables:
+
+[source,json]
+----
+{
+  "stores": ["D:/Disposable/project/tasks.db"],
+  "max_workers": 2,
+  "interval_seconds": 2,
+  "max_recoveries": 2,
+  "recovery_delay_seconds": 60,
+  "commands": [
+    {
+      "name": "cli-a",
+      "store": "D:/Disposable/project/tasks.db",
+      "project_id": "demo",
+      "actor_id": "worker-a",
+      "role": "implementer",
+      "executable": "D:/Tools/agent-a-adapter.exe",
+      "directory": "D:/Disposable/work-a",
+      "args": ["--context", "{context_path}"],
+      "resume_args": ["--resume", "{session_id}", "--context", "{context_path}"]
+    },
+    {
+      "name": "cli-b",
+      "store": "D:/Disposable/project/tasks.db",
+      "project_id": "demo",
+      "actor_id": "worker-b",
+      "role": "verifier",
+      "executable": "D:/Tools/agent-b-adapter.exe",
+      "directory": "D:/Disposable/work-b",
+      "args": ["--context", "{context_path}"]
+    }
+  ]
+}
+----
+
+These example adapter names are placeholders for programs the operator supplies; Aplec ships no provider-specific adapter. Register the human operator and both agent actors explicitly before dispatch. Create the project and save task scope, steps, acceptance criteria and dependencies before making it ready. Under Supervisor authority configure the store's distinct CLI names with `policy set --agent-cli cli-a --agent-cli cli-b` (see `aplec help` for complete flags). Runner configuration does not manufacture identities or update store policy. With fewer than two recorded CLI names, verification is unavailable and does not block completion. A pending verification without a suitable configured verifier remains waiting.
+
+Each command names its datastore, project, actor, absolute executable and absolute working directory. The monitor calls the executable directly with argv; it never evaluates a shell command. Arguments support `{store}`, `{task_id}`, `{project_id}`, `{session_id}`, `{role}`, and `{context_path}`. The executable and directory are literal configured paths. Optional `env` supplies additional environment values. The configured adapter must understand task context and record semantic transitions through Aplec. Aplec session identifiers identify orchestration state; mapping them to a provider's native resume/thread identifier is the adapter's responsibility. Without `resume_args`, resumption uses the initial arguments again with the same Aplec identity.
+
+Workers receive `APLEC_STORE`, `APLEC_STORE_ID`, `APLEC_TASK_ID`, `APLEC_PROJECT_ID`, `APLEC_ACTOR_ID`, `APLEC_SESSION_ID`, `APLEC_ROLE` and `APLEC_CONTEXT_PATH`. Context contains the claimed task, effective policy, configured directory and operating instructions. These values override conflicting configured environment entries.
+
+== Outcomes, questions and policy
+
+Workers record implementation submission or verification verdict with evidence. Successful process exit alone never completes a task. When a process exits with its claim unchanged, the monitor pauses it with the log and retained session. By default it schedules at most two recovery launches with a sixty-second delay. Explicit `max_recoveries: 0` disables automatic process-failure retries. The persisted session launch count bounds retries across restarts; explicit human resumption and correction launches also consume that count.
+
+A deliberate worker pause with a question and no retry deadline remains paused. An operator records the answer and explicitly resumes under the recorded worker identity. The monitor adopts that newer core claim and retains the session. Timed waits resume when due. Implementation and verification sessions retain independent identities; core enforces the same-task restriction and Supervisor waivers.
+
+After recorded submission and any required verdict, the monitor requests core completion using a configured recorded implementer. Core policy gates still apply. Human review, environment preparation, PR creation and merge are off by default. Enabled gates remain waiting until their semantic outcomes are recorded; this monitor does not prepare environments, create PRs, merge branches or open question windows.
+
+== Durability and interruption
+
+Runtime files live beside the datastore in `<datastore>.runtime/`. Metadata, context and per-attempt logs retain actor, role, task, executable, directory, argv, process identity, PID and timing. Writes use synced temporary files and rename. Claims remain transactional with revision checks. Retain runtime files with datastore backups for session recovery; datastore backup does not include them. Logs and contexts can contain task or agent output.
+
+OS-held locks exclude concurrent monitors for one store and simultaneous workers in one configured working directory, including different stores. Unrelated configured directories execute concurrently within capacity. Known live workers after interruption are observed without redispatch. A PID that cannot be inspected is conservatively treated as live. Windows creation times and Linux start times distinguish reused PIDs where available.
+
+Windows workers start suspended, join a Job Object configured to kill its process tree on handle closure, then resume. Exit or cancellation terminates descendants and waits until job accounting reports no active process before releasing the directory lock. Job setup failure prevents dispatch. Unix workers run in their own process group, killed on exit/cancellation and dead-worker recovery. Groups cover ordinary descendants; deliberately detached descendants creating a new session escape that boundary. Windows process-tree runtime tests have passed; Unix execution still needs host testing.
+
+Process launch and PID persistence cannot be one filesystem transaction. A crash in that gap retains a `starting` record, which becomes `uncertain` and blocks the task and working directory. Use explicit Supervisor recovery:
+
+[source,text]
+----
+aplec monitor recover --config runner.json --session SESSION --actor OPERATOR --reason "Inspected stopped worker and retained logs"
+----
+
+Recovery checks scoped Supervisor authority and rejects a known live worker. It preserves an audit note and leaves the task paused for explicit resumption. A Windows unknown-PID launch additionally requires the original monitor process to be gone, which closes its kill-on-close job. Unix unknown-PID recovery is refused until a changed recorded boot identity proves the earlier group cannot survive; manual session-file editing is not a supported recovery procedure. Unresolved uncertainty and provider-native resume integration remain operational limits.
+
+== Verification
+
+Tests launch only their own test executable in temporary directories. They cover claim-before-launch, semantic submission and independent verification, no success from empty successful exit, questions and timed waits, same-session explicit resume, live-worker adoption, store/directory exclusion, cancellation, Supervisor recovery/audit, and descendant termination after both parent exit and cancellation. No installed user agent or source product repository is invoked.
+
+The console produces deterministic text/JSON across supplied stores, retaining datastore path and identity on each project/task row. Optional ANSI refresh is read-only. Action selection, editing, web UI and monitor controls are not implemented. Tests cover repeated project/task identifiers across stores, deterministic output, missing-store behavior and terminal-control sanitization.

@@ -1,0 +1,39 @@
+= Example backlog
+
+== Priority order
+
+|===
+| Code | Title | Priority | Depends on
+| `DEMO-A001` | Ready task | 1 | None
+|===
+
+== Tasks
+
+=== DEMO-A001: Ready tracker-only task
+
+Area:: Sample product
+Depends on:: None
+Priority:: 1
+
+.Steps
+* Record the sample outcome.
+
+=== Acceptance criteria
+
+- [ ] A sample result is recorded.
+
+=== DEMO-A003: Retry after temporary wait
+
+Depends on:: DEMO-A001
+Retry after:: 2026-01-03T10:00:00Z
+Worker failures:: 1
+
+=== DEMO-A004: Quarantined work
+
+Status:: SUPERVISOR_REVIEW
+Reopen count:: 3
+Blocked by:: A Supervisor decision is required.
+
+=== DEMO-A005: Conflicting lifecycle
+
+Depends on:: None

@@ -1,0 +1,53 @@
+= Bootstrap operation protocol
+
+This describes the current internal implementation. Schema version 1 is a development format, not a promise that future unreleased builds need no migration. The CLI is the supported entry point; JSON requests and receipts also make a future adapter possible.
+
+== Identity and writes
+
+A datastore has a stable ID and a monotonically increasing revision. Project, stage and task IDs are unique within that store. Always qualify a task by its datastore when more than one is in use. Each mutation has an operation ID. Replaying an identical request with that ID returns the original receipt; changing its payload is an error. State, history and receipt are written in one SQLite transaction.
+
+Replacement updates to projects, stages and tasks, store policy changes, and imports require `expected_revision`. Read the current snapshot first. On a conflict, reread and reconcile the desired change. Do not silently replace the revision and resend obsolete content. Task updates replace authored fields while retaining recorded history; omitted authored fields are not a partial patch.
+
+The initial registered actor is the human Supervisor. Subsequent registration and grants require Supervisor authority. Registered agents can author work. Implementer and Verifier responsibility is attached to a task claim and actor session. Supervisor grants can be global, project-scoped or task-scoped; an agent cannot grant itself a role through an ordinary claim. A same-task verification waiver names one task and recipient and records a reason.
+
+This is enforcement over declared local identities, not authentication. Supplying another actor's ID is not proof of being that actor. See link:bootstrap-status.adoc[the trust boundary and remaining qualification work].
+
+== Work states
+
+[cols="1,3",options="header"]
+|===
+|State |Meaning
+|`planning` |Authored work, potentially incomplete; not scheduled.
+|`ready` |Complete handoff with scope, explicit steps and acceptance criteria. Dependency eligibility is checked separately at claim time.
+|`ongoing` |Exactly one active Implementer or Verifier claim, with a session ID.
+|`paused` |Needs an answer, correction or explicit continuation; ownership is released and session context retained.
+|`waiting` |Submitted work awaiting configured closure, or a timed wait with an RFC3339 retry time.
+|`done` |Submitted work satisfies its configured completion checks.
+|`cancelled` |Supervisor cancellation with a recorded reason.
+|===
+
+New tasks enter `planning`. `task ready` checks the handoff and unresolved import issues. Missing, cancelled or unfinished prerequisites do not satisfy a dependency; dependency cycles are rejected. Imported ambiguities can be quarantined for review rather than scheduled.
+
+An Implementer claims eligible work and submits evidence. Submission releases the claim. When two agent CLI names are configured and verification is enabled, verification becomes pending; a Verifier claims it and records a passed or failed verdict with evidence. Failed verification returns work for correction. Otherwise verification is explicitly unavailable or skipped, not passed.
+
+`task pause` records a reason and optionally a retry time. `task resume` retains the recorded actor's session when no replacement is supplied. Session identity is remembered per actor so returning implementation does not accidentally resume a verifier's conversation. Explicitly readying paused work permits a fresh claim; resumption is for continued responsibility.
+
+== Completion and changes
+
+Policy resolves from store through project, stage and task. Verification defaults on; review, environment preparation, PR and merge default off. A Supervisor can change policy or explicitly skip verification with a reason. Configured CLI names enable the verification requirement; the runner configuration must separately supply working commands.
+
+Review is a Supervisor decision. Environment, PR and merge evidence can be recorded by an Implementer or Supervisor. These operations record outcomes; they do not themselves build an environment, open a PR or merge it. A configured worker or human performs the action and supplies its evidence.
+
+Stage review and environment operations apply to the current member tasks and retain the covered membership. Stage review requires those members to have submitted unclaimed work. Later scope changes invalidate affected task results; new stage members do not inherit an old review automatically. Human review may request changes or modify the result.
+
+`task complete` checks the effective policy. Ordinary dependencies become satisfied by `done`, including work completed with disabled or waived verification. Terminal work requires an explicit Supervisor reopening with a reason before further workflow changes; historical notes can still be added.
+
+== Imported and recovered work
+
+Conversion is separate from import. Inspect the conversion report first. Import requires an empty project/task store and preserves the destination's authority rather than importing source actors or grants. Live source claims and sessions must be converted into inert provenance. Resolving held ambiguities requires a Supervisor-attributed edit and explanation.
+
+Export is a readable snapshot. Backup additionally preserves operation receipts; restore consumes that portable backup and refuses an existing destination. A restored copy retains the store's identity and is a recovery copy, not a newly independent project store. Avoid presenting both the original and its restored copy as separate live authorities.
+
+Monitor recovery additionally concerns processes, workspace locks and session sidecars. Database backup alone does not authorize taking over a possibly running worker. Follow link:../internal/runner/README.adoc[the monitor recovery procedure].
+
+The complete request and output field definitions are in link:../internal/core/types.go[the Go operation types]. Commands reject unknown JSON fields and require one complete JSON value. The current shell interface is documented in link:../README.adoc[the CLI guide] and `aplec help`.

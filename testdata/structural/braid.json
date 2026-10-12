@@ -1,0 +1,3575 @@
+{
+  "format_version": 1,
+  "kind": "braid",
+  "description": "Allowlisted structural projection; arbitrary source strings and source record content are excluded.",
+  "source_counts": {
+    "projects": 10,
+    "tasks": 97,
+    "tracker_only": 0,
+    "unresolved_tasks": 44,
+    "source_states": {
+      "backlog.available": 21,
+      "backlog.deferred": 23,
+      "cancelled": 6,
+      "current.awaiting_verification": 1,
+      "history.completed": 46
+    }
+  },
+  "issue_counts": {
+    "incomplete-handoff": 20,
+    "verification-state": 2
+  },
+  "snapshot": {
+    "schema_version": 1,
+    "store_id": "structural-braid",
+    "revision": 0,
+    "projects": {
+      "project-0001": {
+        "id": "project-0001",
+        "title": "Synthetic project project-0001"
+      },
+      "project-0002": {
+        "id": "project-0002",
+        "title": "Synthetic project project-0002"
+      },
+      "project-0003": {
+        "id": "project-0003",
+        "title": "Synthetic project project-0003"
+      },
+      "project-0004": {
+        "id": "project-0004",
+        "title": "Synthetic project project-0004"
+      },
+      "project-0005": {
+        "id": "project-0005",
+        "title": "Synthetic project project-0005"
+      },
+      "project-0006": {
+        "id": "project-0006",
+        "title": "Synthetic project project-0006"
+      },
+      "project-0007": {
+        "id": "project-0007",
+        "title": "Synthetic project project-0007"
+      },
+      "project-0008": {
+        "id": "project-0008",
+        "title": "Synthetic project project-0008"
+      },
+      "project-0009": {
+        "id": "project-0009",
+        "title": "Synthetic project project-0009"
+      },
+      "project-0010": {
+        "id": "project-0010",
+        "title": "Synthetic project project-0010"
+      }
+    },
+    "stages": {},
+    "tasks": {
+      "TASK-0001": {
+        "id": "TASK-0001",
+        "project_id": "project-0001",
+        "title": "Synthetic task TASK-0001",
+        "state": "paused",
+        "provenance": {
+          "kind": "braid",
+          "store_id": "structural-braid",
+          "source_state": "backlog.deferred"
+        },
+        "scope": "Synthetic retained task scope.",
+        "dependencies": [
+          "TASK-0003",
+          "TASK-0004"
+        ],
+        "unresolved": [
+          "source-project-gate"
+        ],
+        "verification": "unavailable"
+      },
+      "TASK-0002": {
+        "id": "TASK-0002",
+        "project_id": "project-0001",
+        "title": "Synthetic task TASK-0002",
+        "state": "paused",
+        "provenance": {
+          "kind": "braid",
+          "store_id": "structural-braid",
+          "source_state": "backlog.deferred"
+        },
+        "scope": "Synthetic retained task scope.",
+        "dependencies": [
+          "TASK-0005"
+        ],
+        "unresolved": [
+          "source-project-gate"
+        ],
+        "verification": "unavailable"
+      },
+      "TASK-0003": {
+        "id": "TASK-0003",
+        "project_id": "project-0001",
+        "title": "Synthetic task TASK-0003",
+        "state": "paused",
+        "provenance": {
+          "kind": "braid",
+          "store_id": "structural-braid",
+          "source_state": "backlog.deferred"
+        },
+        "scope": "Synthetic retained task scope.",
+        "dependencies": [
+          "TASK-0005",
+          "TASK-0002"
+        ],
+        "unresolved": [
+          "source-project-gate"
+        ],
+        "verification": "unavailable"
+      },
+      "TASK-0004": {
+        "id": "TASK-0004",
+        "project_id": "project-0001",
+        "title": "Synthetic task TASK-0004",
+        "state": "paused",
+        "provenance": {
+          "kind": "braid",
+          "store_id": "structural-braid",
+          "source_state": "backlog.deferred"
+        },
+        "scope": "Synthetic retained task scope.",
+        "dependencies": [
+          "TASK-0005",
+          "TASK-0002"
+        ],
+        "unresolved": [
+          "source-project-gate"
+        ],
+        "verification": "unavailable"
+      },
+      "TASK-0005": {
+        "id": "TASK-0005",
+        "project_id": "project-0001",
+        "title": "Synthetic task TASK-0005",
+        "state": "paused",
+        "provenance": {
+          "kind": "braid",
+          "store_id": "structural-braid",
+          "source_state": "backlog.deferred"
+        },
+        "scope": "Synthetic retained task scope.",
+        "unresolved": [
+          "source-project-gate"
+        ],
+        "verification": "unavailable"
+      },
+      "TASK-0006": {
+        "id": "TASK-0006",
+        "project_id": "project-0001",
+        "title": "Synthetic task TASK-0006",
+        "state": "paused",
+        "provenance": {
+          "kind": "braid",
+          "store_id": "structural-braid",
+          "source_state": "backlog.available"
+        },
+        "scope": "Synthetic retained task scope.",
+        "unresolved": [
+          "source-project-gate"
+        ],
+        "verification": "unavailable"
+      },
+      "TASK-0007": {
+        "id": "TASK-0007",
+        "project_id": "project-0002",
+        "title": "Synthetic task TASK-0007",
+        "state": "paused",
+        "provenance": {
+          "kind": "braid",
+          "store_id": "structural-braid",
+          "source_state": "backlog.deferred"
+        },
+        "scope": "Synthetic retained task scope.",
+        "dependencies": [
+          "TASK-0012"
+        ],
+        "unresolved": [
+          "source-project-gate"
+        ],
+        "verification": "unavailable"
+      },
+      "TASK-0008": {
+        "id": "TASK-0008",
+        "project_id": "project-0002",
+        "title": "Synthetic task TASK-0008",
+        "state": "paused",
+        "provenance": {
+          "kind": "braid",
+          "store_id": "structural-braid",
+          "source_state": "backlog.deferred"
+        },
+        "scope": "Synthetic retained task scope.",
+        "dependencies": [
+          "TASK-0009",
+          "TASK-0011"
+        ],
+        "unresolved": [
+          "source-project-gate"
+        ],
+        "verification": "unavailable"
+      },
+      "TASK-0009": {
+        "id": "TASK-0009",
+        "project_id": "project-0002",
+        "title": "Synthetic task TASK-0009",
+        "state": "paused",
+        "provenance": {
+          "kind": "braid",
+          "store_id": "structural-braid",
+          "source_state": "backlog.deferred"
+        },
+        "scope": "Synthetic retained task scope.",
+        "dependencies": [
+          "TASK-0010"
+        ],
+        "unresolved": [
+          "source-project-gate"
+        ],
+        "verification": "unavailable"
+      },
+      "TASK-0010": {
+        "id": "TASK-0010",
+        "project_id": "project-0002",
+        "title": "Synthetic task TASK-0010",
+        "state": "paused",
+        "provenance": {
+          "kind": "braid",
+          "store_id": "structural-braid",
+          "source_state": "backlog.deferred"
+        },
+        "scope": "Synthetic retained task scope.",
+        "dependencies": [
+          "TASK-0007"
+        ],
+        "unresolved": [
+          "source-project-gate"
+        ],
+        "verification": "unavailable"
+      },
+      "TASK-0011": {
+        "id": "TASK-0011",
+        "project_id": "project-0002",
+        "title": "Synthetic task TASK-0011",
+        "state": "paused",
+        "provenance": {
+          "kind": "braid",
+          "store_id": "structural-braid",
+          "source_state": "backlog.deferred"
+        },
+        "scope": "Synthetic retained task scope.",
+        "dependencies": [
+          "TASK-0009"
+        ],
+        "unresolved": [
+          "source-project-gate"
+        ],
+        "verification": "unavailable"
+      },
+      "TASK-0012": {
+        "id": "TASK-0012",
+        "project_id": "project-0003",
+        "title": "Synthetic task TASK-0012",
+        "state": "paused",
+        "provenance": {
+          "kind": "braid",
+          "store_id": "structural-braid",
+          "source_state": "backlog.deferred"
+        },
+        "scope": "Synthetic retained task scope.",
+        "dependencies": [
+          "TASK-0016"
+        ],
+        "unresolved": [
+          "source-project-gate"
+        ],
+        "verification": "unavailable"
+      },
+      "TASK-0013": {
+        "id": "TASK-0013",
+        "project_id": "project-0003",
+        "title": "Synthetic task TASK-0013",
+        "state": "paused",
+        "provenance": {
+          "kind": "braid",
+          "store_id": "structural-braid",
+          "source_state": "backlog.deferred"
+        },
+        "scope": "Synthetic retained task scope.",
+        "dependencies": [
+          "TASK-0021"
+        ],
+        "unresolved": [
+          "source-project-gate"
+        ],
+        "verification": "unavailable"
+      },
+      "TASK-0014": {
+        "id": "TASK-0014",
+        "project_id": "project-0003",
+        "title": "Synthetic task TASK-0014",
+        "state": "paused",
+        "provenance": {
+          "kind": "braid",
+          "store_id": "structural-braid",
+          "source_state": "backlog.deferred"
+        },
+        "scope": "Synthetic retained task scope.",
+        "dependencies": [
+          "TASK-0020"
+        ],
+        "unresolved": [
+          "source-project-gate"
+        ],
+        "verification": "unavailable"
+      },
+      "TASK-0015": {
+        "id": "TASK-0015",
+        "project_id": "project-0003",
+        "title": "Synthetic task TASK-0015",
+        "state": "paused",
+        "provenance": {
+          "kind": "braid",
+          "store_id": "structural-braid",
+          "source_state": "backlog.deferred"
+        },
+        "scope": "Synthetic retained task scope.",
+        "dependencies": [
+          "TASK-0019",
+          "TASK-0014",
+          "TASK-0017"
+        ],
+        "unresolved": [
+          "source-project-gate"
+        ],
+        "verification": "unavailable"
+      },
+      "TASK-0016": {
+        "id": "TASK-0016",
+        "project_id": "project-0003",
+        "title": "Synthetic task TASK-0016",
+        "state": "paused",
+        "provenance": {
+          "kind": "braid",
+          "store_id": "structural-braid",
+          "source_state": "backlog.deferred"
+        },
+        "scope": "Synthetic retained task scope.",
+        "dependencies": [
+          "TASK-0019",
+          "TASK-0014",
+          "TASK-0017",
+          "TASK-0013",
+          "TASK-0015"
+        ],
+        "unresolved": [
+          "source-project-gate"
+        ],
+        "verification": "unavailable"
+      },
+      "TASK-0017": {
+        "id": "TASK-0017",
+        "project_id": "project-0003",
+        "title": "Synthetic task TASK-0017",
+        "state": "paused",
+        "provenance": {
+          "kind": "braid",
+          "store_id": "structural-braid",
+          "source_state": "backlog.deferred"
+        },
+        "scope": "Synthetic retained task scope.",
+        "dependencies": [
+          "TASK-0019",
+          "TASK-0014"
+        ],
+        "unresolved": [
+          "source-project-gate"
+        ],
+        "verification": "unavailable"
+      },
+      "TASK-0018": {
+        "id": "TASK-0018",
+        "project_id": "project-0003",
+        "title": "Synthetic task TASK-0018",
+        "state": "paused",
+        "provenance": {
+          "kind": "braid",
+          "store_id": "structural-braid",
+          "source_state": "backlog.deferred"
+        },
+        "scope": "Synthetic retained task scope.",
+        "unresolved": [
+          "source-project-gate"
+        ],
+        "verification": "unavailable"
+      },
+      "TASK-0019": {
+        "id": "TASK-0019",
+        "project_id": "project-0003",
+        "title": "Synthetic task TASK-0019",
+        "state": "paused",
+        "provenance": {
+          "kind": "braid",
+          "store_id": "structural-braid",
+          "source_state": "backlog.deferred"
+        },
+        "scope": "Synthetic retained task scope.",
+        "dependencies": [
+          "TASK-0020"
+        ],
+        "unresolved": [
+          "source-project-gate"
+        ],
+        "verification": "unavailable"
+      },
+      "TASK-0020": {
+        "id": "TASK-0020",
+        "project_id": "project-0003",
+        "title": "Synthetic task TASK-0020",
+        "state": "paused",
+        "provenance": {
+          "kind": "braid",
+          "store_id": "structural-braid",
+          "source_state": "backlog.deferred"
+        },
+        "scope": "Synthetic retained task scope.",
+        "dependencies": [
+          "TASK-0018"
+        ],
+        "unresolved": [
+          "source-project-gate"
+        ],
+        "verification": "unavailable"
+      },
+      "TASK-0021": {
+        "id": "TASK-0021",
+        "project_id": "project-0003",
+        "title": "Synthetic task TASK-0021",
+        "state": "paused",
+        "provenance": {
+          "kind": "braid",
+          "store_id": "structural-braid",
+          "source_state": "backlog.deferred"
+        },
+        "scope": "Synthetic retained task scope.",
+        "unresolved": [
+          "source-project-gate"
+        ],
+        "verification": "unavailable"
+      },
+      "TASK-0022": {
+        "id": "TASK-0022",
+        "project_id": "project-0004",
+        "title": "Synthetic task TASK-0022",
+        "state": "paused",
+        "provenance": {
+          "kind": "braid",
+          "store_id": "structural-braid",
+          "source_state": "backlog.deferred"
+        },
+        "scope": "Synthetic retained task scope.",
+        "verification": "unavailable"
+      },
+      "TASK-0023": {
+        "id": "TASK-0023",
+        "project_id": "project-0004",
+        "title": "Synthetic task TASK-0023",
+        "state": "cancelled",
+        "provenance": {
+          "kind": "braid",
+          "store_id": "structural-braid",
+          "source_state": "cancelled"
+        },
+        "scope": "Synthetic retained task scope.",
+        "verification": "unavailable"
+      },
+      "TASK-0024": {
+        "id": "TASK-0024",
+        "project_id": "project-0004",
+        "title": "Synthetic task TASK-0024",
+        "state": "paused",
+        "provenance": {
+          "kind": "braid",
+          "store_id": "structural-braid",
+          "source_state": "backlog.deferred"
+        },
+        "scope": "Synthetic retained task scope.",
+        "verification": "unavailable"
+      },
+      "TASK-0025": {
+        "id": "TASK-0025",
+        "project_id": "project-0005",
+        "title": "Synthetic task TASK-0025",
+        "state": "done",
+        "provenance": {
+          "kind": "braid",
+          "store_id": "structural-braid",
+          "source_state": "history.completed"
+        },
+        "scope": "Synthetic retained task scope.",
+        "implementers": [
+          "actor-0001"
+        ],
+        "verification": "passed",
+        "history": [
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 1."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 2."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 3."
+          }
+        ],
+        "evidence": [
+          {
+            "kind": "source-evidence",
+            "summary": "Synthetic evidence 1."
+          }
+        ]
+      },
+      "TASK-0026": {
+        "id": "TASK-0026",
+        "project_id": "project-0005",
+        "title": "Synthetic task TASK-0026",
+        "state": "cancelled",
+        "provenance": {
+          "kind": "braid",
+          "store_id": "structural-braid",
+          "source_state": "cancelled"
+        },
+        "scope": "Synthetic retained task scope.",
+        "verification": "unavailable"
+      },
+      "TASK-0027": {
+        "id": "TASK-0027",
+        "project_id": "project-0005",
+        "title": "Synthetic task TASK-0027",
+        "state": "done",
+        "provenance": {
+          "kind": "braid",
+          "store_id": "structural-braid",
+          "source_state": "history.completed"
+        },
+        "scope": "Synthetic retained task scope.",
+        "implementers": [
+          "actor-0002"
+        ],
+        "verification": "passed",
+        "history": [
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 1."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 2."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 3."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 4."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 5."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 6."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 7."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 8."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 9."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 10."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 11."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 12."
+          }
+        ],
+        "evidence": [
+          {
+            "kind": "source-evidence",
+            "summary": "Synthetic evidence 1."
+          },
+          {
+            "kind": "source-evidence",
+            "summary": "Synthetic evidence 2."
+          },
+          {
+            "kind": "source-evidence",
+            "summary": "Synthetic evidence 3."
+          },
+          {
+            "kind": "source-evidence",
+            "summary": "Synthetic evidence 4."
+          }
+        ]
+      },
+      "TASK-0028": {
+        "id": "TASK-0028",
+        "project_id": "project-0005",
+        "title": "Synthetic task TASK-0028",
+        "state": "paused",
+        "provenance": {
+          "kind": "braid",
+          "store_id": "structural-braid",
+          "source_state": "backlog.available"
+        },
+        "scope": "Synthetic retained task scope.",
+        "unresolved": [
+          "incomplete-handoff"
+        ],
+        "verification": "unavailable"
+      },
+      "TASK-0029": {
+        "id": "TASK-0029",
+        "project_id": "project-0005",
+        "title": "Synthetic task TASK-0029",
+        "state": "paused",
+        "provenance": {
+          "kind": "braid",
+          "store_id": "structural-braid",
+          "source_state": "current.awaiting_verification"
+        },
+        "scope": "Synthetic retained task scope.",
+        "unresolved": [
+          "historical-claim"
+        ],
+        "implementers": [
+          "actor-0003"
+        ],
+        "verification": "unavailable",
+        "history": [
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 1."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 2."
+          }
+        ]
+      },
+      "TASK-0030": {
+        "id": "TASK-0030",
+        "project_id": "project-0005",
+        "title": "Synthetic task TASK-0030",
+        "state": "done",
+        "provenance": {
+          "kind": "braid",
+          "store_id": "structural-braid",
+          "source_state": "history.completed"
+        },
+        "scope": "Synthetic retained task scope.",
+        "implementers": [
+          "actor-0004",
+          "actor-0005"
+        ],
+        "verification": "passed",
+        "history": [
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 1."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 2."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 3."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 4."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 5."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 6."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 7."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 8."
+          }
+        ],
+        "evidence": [
+          {
+            "kind": "source-evidence",
+            "summary": "Synthetic evidence 1."
+          },
+          {
+            "kind": "source-evidence",
+            "summary": "Synthetic evidence 2."
+          }
+        ]
+      },
+      "TASK-0031": {
+        "id": "TASK-0031",
+        "project_id": "project-0005",
+        "title": "Synthetic task TASK-0031",
+        "state": "cancelled",
+        "provenance": {
+          "kind": "braid",
+          "store_id": "structural-braid",
+          "source_state": "cancelled"
+        },
+        "scope": "Synthetic retained task scope.",
+        "verification": "unavailable"
+      },
+      "TASK-0032": {
+        "id": "TASK-0032",
+        "project_id": "project-0005",
+        "title": "Synthetic task TASK-0032",
+        "state": "done",
+        "provenance": {
+          "kind": "braid",
+          "store_id": "structural-braid",
+          "source_state": "history.completed"
+        },
+        "scope": "Synthetic retained task scope.",
+        "implementers": [
+          "actor-0006",
+          "actor-0007"
+        ],
+        "verification": "passed",
+        "history": [
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 1."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 2."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 3."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 4."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 5."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 6."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 7."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 8."
+          }
+        ],
+        "evidence": [
+          {
+            "kind": "source-evidence",
+            "summary": "Synthetic evidence 1."
+          },
+          {
+            "kind": "source-evidence",
+            "summary": "Synthetic evidence 2."
+          }
+        ]
+      },
+      "TASK-0033": {
+        "id": "TASK-0033",
+        "project_id": "project-0005",
+        "title": "Synthetic task TASK-0033",
+        "state": "done",
+        "provenance": {
+          "kind": "braid",
+          "store_id": "structural-braid",
+          "source_state": "history.completed"
+        },
+        "scope": "Synthetic retained task scope.",
+        "implementers": [
+          "actor-0001"
+        ],
+        "verification": "passed",
+        "history": [
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 1."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 2."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 3."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 4."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 5."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 6."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 7."
+          }
+        ],
+        "evidence": [
+          {
+            "kind": "source-evidence",
+            "summary": "Synthetic evidence 1."
+          },
+          {
+            "kind": "source-evidence",
+            "summary": "Synthetic evidence 2."
+          }
+        ]
+      },
+      "TASK-0034": {
+        "id": "TASK-0034",
+        "project_id": "project-0005",
+        "title": "Synthetic task TASK-0034",
+        "state": "done",
+        "provenance": {
+          "kind": "braid",
+          "store_id": "structural-braid",
+          "source_state": "history.completed"
+        },
+        "scope": "Synthetic retained task scope.",
+        "implementers": [
+          "actor-0008",
+          "actor-0009"
+        ],
+        "verification": "passed",
+        "history": [
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 1."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 2."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 3."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 4."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 5."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 6."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 7."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 8."
+          }
+        ],
+        "evidence": [
+          {
+            "kind": "source-evidence",
+            "summary": "Synthetic evidence 1."
+          },
+          {
+            "kind": "source-evidence",
+            "summary": "Synthetic evidence 2."
+          }
+        ]
+      },
+      "TASK-0035": {
+        "id": "TASK-0035",
+        "project_id": "project-0005",
+        "title": "Synthetic task TASK-0035",
+        "state": "done",
+        "provenance": {
+          "kind": "braid",
+          "store_id": "structural-braid",
+          "source_state": "history.completed"
+        },
+        "scope": "Synthetic retained task scope.",
+        "implementers": [
+          "actor-0001"
+        ],
+        "verification": "passed",
+        "history": [
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 1."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 2."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 3."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 4."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 5."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 6."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 7."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 8."
+          }
+        ],
+        "evidence": [
+          {
+            "kind": "source-evidence",
+            "summary": "Synthetic evidence 1."
+          },
+          {
+            "kind": "source-evidence",
+            "summary": "Synthetic evidence 2."
+          }
+        ]
+      },
+      "TASK-0036": {
+        "id": "TASK-0036",
+        "project_id": "project-0005",
+        "title": "Synthetic task TASK-0036",
+        "state": "done",
+        "provenance": {
+          "kind": "braid",
+          "store_id": "structural-braid",
+          "source_state": "history.completed"
+        },
+        "scope": "Synthetic retained task scope.",
+        "implementers": [
+          "actor-0010"
+        ],
+        "verification": "passed",
+        "history": [
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 1."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 2."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 3."
+          }
+        ],
+        "evidence": [
+          {
+            "kind": "source-evidence",
+            "summary": "Synthetic evidence 1."
+          }
+        ]
+      },
+      "TASK-0037": {
+        "id": "TASK-0037",
+        "project_id": "project-0005",
+        "title": "Synthetic task TASK-0037",
+        "state": "done",
+        "provenance": {
+          "kind": "braid",
+          "store_id": "structural-braid",
+          "source_state": "history.completed"
+        },
+        "scope": "Synthetic retained task scope.",
+        "dependencies": [
+          "TASK-0032"
+        ],
+        "implementers": [
+          "actor-0011"
+        ],
+        "verification": "passed",
+        "history": [
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 1."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 2."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 3."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 4."
+          }
+        ],
+        "evidence": [
+          {
+            "kind": "source-evidence",
+            "summary": "Synthetic evidence 1."
+          }
+        ]
+      },
+      "TASK-0038": {
+        "id": "TASK-0038",
+        "project_id": "project-0005",
+        "title": "Synthetic task TASK-0038",
+        "state": "paused",
+        "provenance": {
+          "kind": "braid",
+          "store_id": "structural-braid",
+          "source_state": "backlog.available"
+        },
+        "scope": "Synthetic retained task scope.",
+        "unresolved": [
+          "incomplete-handoff"
+        ],
+        "verification": "unavailable"
+      },
+      "TASK-0039": {
+        "id": "TASK-0039",
+        "project_id": "project-0005",
+        "title": "Synthetic task TASK-0039",
+        "state": "done",
+        "provenance": {
+          "kind": "braid",
+          "store_id": "structural-braid",
+          "source_state": "history.completed"
+        },
+        "scope": "Synthetic retained task scope.",
+        "implementers": [
+          "actor-0001"
+        ],
+        "verification": "passed",
+        "history": [
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 1."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 2."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 3."
+          }
+        ],
+        "evidence": [
+          {
+            "kind": "source-evidence",
+            "summary": "Synthetic evidence 1."
+          }
+        ]
+      },
+      "TASK-0040": {
+        "id": "TASK-0040",
+        "project_id": "project-0005",
+        "title": "Synthetic task TASK-0040",
+        "state": "done",
+        "provenance": {
+          "kind": "braid",
+          "store_id": "structural-braid",
+          "source_state": "history.completed"
+        },
+        "scope": "Synthetic retained task scope.",
+        "implementers": [
+          "actor-0010"
+        ],
+        "verification": "passed",
+        "history": [
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 1."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 2."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 3."
+          }
+        ],
+        "evidence": [
+          {
+            "kind": "source-evidence",
+            "summary": "Synthetic evidence 1."
+          }
+        ]
+      },
+      "TASK-0041": {
+        "id": "TASK-0041",
+        "project_id": "project-0005",
+        "title": "Synthetic task TASK-0041",
+        "state": "done",
+        "provenance": {
+          "kind": "braid",
+          "store_id": "structural-braid",
+          "source_state": "history.completed"
+        },
+        "scope": "Synthetic retained task scope.",
+        "dependencies": [
+          "TASK-0030"
+        ],
+        "implementers": [
+          "actor-0012"
+        ],
+        "verification": "passed",
+        "history": [
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 1."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 2."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 3."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 4."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 5."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 6."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 7."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 8."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 9."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 10."
+          }
+        ],
+        "evidence": [
+          {
+            "kind": "source-evidence",
+            "summary": "Synthetic evidence 1."
+          },
+          {
+            "kind": "source-evidence",
+            "summary": "Synthetic evidence 2."
+          }
+        ]
+      },
+      "TASK-0042": {
+        "id": "TASK-0042",
+        "project_id": "project-0005",
+        "title": "Synthetic task TASK-0042",
+        "state": "done",
+        "provenance": {
+          "kind": "braid",
+          "store_id": "structural-braid",
+          "source_state": "history.completed"
+        },
+        "scope": "Synthetic retained task scope.",
+        "implementers": [
+          "actor-0013"
+        ],
+        "verification": "passed",
+        "history": [
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 1."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 2."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 3."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 4."
+          }
+        ],
+        "evidence": [
+          {
+            "kind": "source-evidence",
+            "summary": "Synthetic evidence 1."
+          }
+        ]
+      },
+      "TASK-0043": {
+        "id": "TASK-0043",
+        "project_id": "project-0005",
+        "title": "Synthetic task TASK-0043",
+        "state": "paused",
+        "provenance": {
+          "kind": "braid",
+          "store_id": "structural-braid",
+          "source_state": "backlog.available"
+        },
+        "scope": "Synthetic retained task scope.",
+        "unresolved": [
+          "incomplete-handoff"
+        ],
+        "verification": "unavailable"
+      },
+      "TASK-0044": {
+        "id": "TASK-0044",
+        "project_id": "project-0005",
+        "title": "Synthetic task TASK-0044",
+        "state": "paused",
+        "provenance": {
+          "kind": "braid",
+          "store_id": "structural-braid",
+          "source_state": "backlog.available"
+        },
+        "scope": "Synthetic retained task scope.",
+        "dependencies": [
+          "TASK-0043"
+        ],
+        "unresolved": [
+          "incomplete-handoff"
+        ],
+        "verification": "unavailable"
+      },
+      "TASK-0045": {
+        "id": "TASK-0045",
+        "project_id": "project-0005",
+        "title": "Synthetic task TASK-0045",
+        "state": "paused",
+        "provenance": {
+          "kind": "braid",
+          "store_id": "structural-braid",
+          "source_state": "backlog.available"
+        },
+        "scope": "Synthetic retained task scope.",
+        "dependencies": [
+          "TASK-0044"
+        ],
+        "unresolved": [
+          "incomplete-handoff"
+        ],
+        "verification": "unavailable"
+      },
+      "TASK-0046": {
+        "id": "TASK-0046",
+        "project_id": "project-0005",
+        "title": "Synthetic task TASK-0046",
+        "state": "paused",
+        "provenance": {
+          "kind": "braid",
+          "store_id": "structural-braid",
+          "source_state": "backlog.available"
+        },
+        "scope": "Synthetic retained task scope.",
+        "dependencies": [
+          "TASK-0045"
+        ],
+        "unresolved": [
+          "incomplete-handoff"
+        ],
+        "verification": "unavailable"
+      },
+      "TASK-0047": {
+        "id": "TASK-0047",
+        "project_id": "project-0005",
+        "title": "Synthetic task TASK-0047",
+        "state": "paused",
+        "provenance": {
+          "kind": "braid",
+          "store_id": "structural-braid",
+          "source_state": "backlog.available"
+        },
+        "scope": "Synthetic retained task scope.",
+        "unresolved": [
+          "incomplete-handoff"
+        ],
+        "verification": "unavailable"
+      },
+      "TASK-0048": {
+        "id": "TASK-0048",
+        "project_id": "project-0005",
+        "title": "Synthetic task TASK-0048",
+        "state": "paused",
+        "provenance": {
+          "kind": "braid",
+          "store_id": "structural-braid",
+          "source_state": "backlog.available"
+        },
+        "scope": "Synthetic retained task scope.",
+        "unresolved": [
+          "incomplete-handoff"
+        ],
+        "implementers": [
+          "actor-0003"
+        ],
+        "verification": "failed",
+        "history": [
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 1."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 2."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 3."
+          }
+        ],
+        "evidence": [
+          {
+            "kind": "source-evidence",
+            "summary": "Synthetic evidence 1."
+          }
+        ]
+      },
+      "TASK-0049": {
+        "id": "TASK-0049",
+        "project_id": "project-0005",
+        "title": "Synthetic task TASK-0049",
+        "state": "paused",
+        "provenance": {
+          "kind": "braid",
+          "store_id": "structural-braid",
+          "source_state": "history.completed"
+        },
+        "scope": "Synthetic retained task scope.",
+        "dependencies": [
+          "TASK-0041"
+        ],
+        "unresolved": [
+          "verification-state"
+        ],
+        "implementers": [
+          "actor-0014"
+        ],
+        "verification": "unavailable",
+        "history": [
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 1."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 2."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 3."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 4."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 5."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 6."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 7."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 8."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 9."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 10."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 11."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 12."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 13."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 14."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 15."
+          }
+        ],
+        "evidence": [
+          {
+            "kind": "source-evidence",
+            "summary": "Synthetic evidence 1."
+          },
+          {
+            "kind": "source-evidence",
+            "summary": "Synthetic evidence 2."
+          },
+          {
+            "kind": "source-evidence",
+            "summary": "Synthetic evidence 3."
+          }
+        ]
+      },
+      "TASK-0050": {
+        "id": "TASK-0050",
+        "project_id": "project-0005",
+        "title": "Synthetic task TASK-0050",
+        "state": "done",
+        "provenance": {
+          "kind": "braid",
+          "store_id": "structural-braid",
+          "source_state": "history.completed"
+        },
+        "scope": "Synthetic retained task scope.",
+        "implementers": [
+          "actor-0002"
+        ],
+        "verification": "passed",
+        "history": [
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 1."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 2."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 3."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 4."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 5."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 6."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 7."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 8."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 9."
+          }
+        ],
+        "evidence": [
+          {
+            "kind": "source-evidence",
+            "summary": "Synthetic evidence 1."
+          },
+          {
+            "kind": "source-evidence",
+            "summary": "Synthetic evidence 2."
+          },
+          {
+            "kind": "source-evidence",
+            "summary": "Synthetic evidence 3."
+          }
+        ]
+      },
+      "TASK-0051": {
+        "id": "TASK-0051",
+        "project_id": "project-0005",
+        "title": "Synthetic task TASK-0051",
+        "state": "done",
+        "provenance": {
+          "kind": "braid",
+          "store_id": "structural-braid",
+          "source_state": "history.completed"
+        },
+        "scope": "Synthetic retained task scope.",
+        "implementers": [
+          "actor-0015"
+        ],
+        "verification": "passed",
+        "history": [
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 1."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 2."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 3."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 4."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 5."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 6."
+          }
+        ],
+        "evidence": [
+          {
+            "kind": "source-evidence",
+            "summary": "Synthetic evidence 1."
+          }
+        ]
+      },
+      "TASK-0052": {
+        "id": "TASK-0052",
+        "project_id": "project-0006",
+        "title": "Synthetic task TASK-0052",
+        "state": "done",
+        "provenance": {
+          "kind": "braid",
+          "store_id": "structural-braid",
+          "source_state": "history.completed"
+        },
+        "scope": "Synthetic retained task scope.",
+        "implementers": [
+          "actor-0016"
+        ],
+        "verification": "passed",
+        "history": [
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 1."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 2."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 3."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 4."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 5."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 6."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 7."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 8."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 9."
+          }
+        ],
+        "evidence": [
+          {
+            "kind": "source-evidence",
+            "summary": "Synthetic evidence 1."
+          },
+          {
+            "kind": "source-evidence",
+            "summary": "Synthetic evidence 2."
+          },
+          {
+            "kind": "source-evidence",
+            "summary": "Synthetic evidence 3."
+          }
+        ]
+      },
+      "TASK-0053": {
+        "id": "TASK-0053",
+        "project_id": "project-0006",
+        "title": "Synthetic task TASK-0053",
+        "state": "done",
+        "provenance": {
+          "kind": "braid",
+          "store_id": "structural-braid",
+          "source_state": "history.completed"
+        },
+        "scope": "Synthetic retained task scope.",
+        "implementers": [
+          "actor-0017"
+        ],
+        "verification": "passed",
+        "history": [
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 1."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 2."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 3."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 4."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 5."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 6."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 7."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 8."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 9."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 10."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 11."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 12."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 13."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 14."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 15."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 16."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 17."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 18."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 19."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 20."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 21."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 22."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 23."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 24."
+          }
+        ],
+        "evidence": [
+          {
+            "kind": "source-evidence",
+            "summary": "Synthetic evidence 1."
+          },
+          {
+            "kind": "source-evidence",
+            "summary": "Synthetic evidence 2."
+          },
+          {
+            "kind": "source-evidence",
+            "summary": "Synthetic evidence 3."
+          },
+          {
+            "kind": "source-evidence",
+            "summary": "Synthetic evidence 4."
+          },
+          {
+            "kind": "source-evidence",
+            "summary": "Synthetic evidence 5."
+          },
+          {
+            "kind": "source-evidence",
+            "summary": "Synthetic evidence 6."
+          },
+          {
+            "kind": "source-evidence",
+            "summary": "Synthetic evidence 7."
+          },
+          {
+            "kind": "source-evidence",
+            "summary": "Synthetic evidence 8."
+          }
+        ]
+      },
+      "TASK-0054": {
+        "id": "TASK-0054",
+        "project_id": "project-0006",
+        "title": "Synthetic task TASK-0054",
+        "state": "done",
+        "provenance": {
+          "kind": "braid",
+          "store_id": "structural-braid",
+          "source_state": "history.completed"
+        },
+        "scope": "Synthetic retained task scope.",
+        "implementers": [
+          "actor-0018",
+          "actor-0019"
+        ],
+        "verification": "passed",
+        "history": [
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 1."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 2."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 3."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 4."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 5."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 6."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 7."
+          }
+        ],
+        "evidence": [
+          {
+            "kind": "source-evidence",
+            "summary": "Synthetic evidence 1."
+          },
+          {
+            "kind": "source-evidence",
+            "summary": "Synthetic evidence 2."
+          },
+          {
+            "kind": "source-evidence",
+            "summary": "Synthetic evidence 3."
+          }
+        ]
+      },
+      "TASK-0055": {
+        "id": "TASK-0055",
+        "project_id": "project-0006",
+        "title": "Synthetic task TASK-0055",
+        "state": "done",
+        "provenance": {
+          "kind": "braid",
+          "store_id": "structural-braid",
+          "source_state": "history.completed"
+        },
+        "scope": "Synthetic retained task scope.",
+        "implementers": [
+          "actor-0020"
+        ],
+        "verification": "passed",
+        "history": [
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 1."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 2."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 3."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 4."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 5."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 6."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 7."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 8."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 9."
+          }
+        ],
+        "evidence": [
+          {
+            "kind": "source-evidence",
+            "summary": "Synthetic evidence 1."
+          },
+          {
+            "kind": "source-evidence",
+            "summary": "Synthetic evidence 2."
+          },
+          {
+            "kind": "source-evidence",
+            "summary": "Synthetic evidence 3."
+          }
+        ]
+      },
+      "TASK-0056": {
+        "id": "TASK-0056",
+        "project_id": "project-0007",
+        "title": "Synthetic task TASK-0056",
+        "state": "done",
+        "provenance": {
+          "kind": "braid",
+          "store_id": "structural-braid",
+          "source_state": "history.completed"
+        },
+        "scope": "Synthetic retained task scope.",
+        "implementers": [
+          "actor-0019"
+        ],
+        "verification": "passed",
+        "history": [
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 1."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 2."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 3."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 4."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 5."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 6."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 7."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 8."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 9."
+          }
+        ],
+        "evidence": [
+          {
+            "kind": "source-evidence",
+            "summary": "Synthetic evidence 1."
+          },
+          {
+            "kind": "source-evidence",
+            "summary": "Synthetic evidence 2."
+          },
+          {
+            "kind": "source-evidence",
+            "summary": "Synthetic evidence 3."
+          }
+        ]
+      },
+      "TASK-0057": {
+        "id": "TASK-0057",
+        "project_id": "project-0007",
+        "title": "Synthetic task TASK-0057",
+        "state": "done",
+        "provenance": {
+          "kind": "braid",
+          "store_id": "structural-braid",
+          "source_state": "history.completed"
+        },
+        "scope": "Synthetic retained task scope.",
+        "implementers": [
+          "actor-0021"
+        ],
+        "verification": "passed",
+        "history": [
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 1."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 2."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 3."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 4."
+          }
+        ],
+        "evidence": [
+          {
+            "kind": "source-evidence",
+            "summary": "Synthetic evidence 1."
+          }
+        ]
+      },
+      "TASK-0058": {
+        "id": "TASK-0058",
+        "project_id": "project-0007",
+        "title": "Synthetic task TASK-0058",
+        "state": "done",
+        "provenance": {
+          "kind": "braid",
+          "store_id": "structural-braid",
+          "source_state": "history.completed"
+        },
+        "scope": "Synthetic retained task scope.",
+        "implementers": [
+          "actor-0001"
+        ],
+        "verification": "passed",
+        "history": [
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 1."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 2."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 3."
+          }
+        ],
+        "evidence": [
+          {
+            "kind": "source-evidence",
+            "summary": "Synthetic evidence 1."
+          }
+        ]
+      },
+      "TASK-0059": {
+        "id": "TASK-0059",
+        "project_id": "project-0007",
+        "title": "Synthetic task TASK-0059",
+        "state": "done",
+        "provenance": {
+          "kind": "braid",
+          "store_id": "structural-braid",
+          "source_state": "history.completed"
+        },
+        "scope": "Synthetic retained task scope.",
+        "implementers": [
+          "actor-0022"
+        ],
+        "verification": "passed",
+        "history": [
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 1."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 2."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 3."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 4."
+          }
+        ],
+        "evidence": [
+          {
+            "kind": "source-evidence",
+            "summary": "Synthetic evidence 1."
+          }
+        ]
+      },
+      "TASK-0060": {
+        "id": "TASK-0060",
+        "project_id": "project-0007",
+        "title": "Synthetic task TASK-0060",
+        "state": "done",
+        "provenance": {
+          "kind": "braid",
+          "store_id": "structural-braid",
+          "source_state": "history.completed"
+        },
+        "scope": "Synthetic retained task scope.",
+        "implementers": [
+          "actor-0023"
+        ],
+        "verification": "passed",
+        "history": [
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 1."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 2."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 3."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 4."
+          }
+        ],
+        "evidence": [
+          {
+            "kind": "source-evidence",
+            "summary": "Synthetic evidence 1."
+          }
+        ]
+      },
+      "TASK-0061": {
+        "id": "TASK-0061",
+        "project_id": "project-0007",
+        "title": "Synthetic task TASK-0061",
+        "state": "done",
+        "provenance": {
+          "kind": "braid",
+          "store_id": "structural-braid",
+          "source_state": "history.completed"
+        },
+        "scope": "Synthetic retained task scope.",
+        "implementers": [
+          "actor-0001"
+        ],
+        "verification": "passed",
+        "history": [
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 1."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 2."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 3."
+          }
+        ],
+        "evidence": [
+          {
+            "kind": "source-evidence",
+            "summary": "Synthetic evidence 1."
+          }
+        ]
+      },
+      "TASK-0062": {
+        "id": "TASK-0062",
+        "project_id": "project-0007",
+        "title": "Synthetic task TASK-0062",
+        "state": "done",
+        "provenance": {
+          "kind": "braid",
+          "store_id": "structural-braid",
+          "source_state": "history.completed"
+        },
+        "scope": "Synthetic retained task scope.",
+        "implementers": [
+          "actor-0024",
+          "actor-0025"
+        ],
+        "verification": "passed",
+        "history": [
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 1."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 2."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 3."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 4."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 5."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 6."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 7."
+          }
+        ],
+        "evidence": [
+          {
+            "kind": "source-evidence",
+            "summary": "Synthetic evidence 1."
+          }
+        ]
+      },
+      "TASK-0063": {
+        "id": "TASK-0063",
+        "project_id": "project-0007",
+        "title": "Synthetic task TASK-0063",
+        "state": "done",
+        "provenance": {
+          "kind": "braid",
+          "store_id": "structural-braid",
+          "source_state": "history.completed"
+        },
+        "scope": "Synthetic retained task scope.",
+        "implementers": [
+          "actor-0001"
+        ],
+        "verification": "passed",
+        "history": [
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 1."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 2."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 3."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 4."
+          }
+        ],
+        "evidence": [
+          {
+            "kind": "source-evidence",
+            "summary": "Synthetic evidence 1."
+          }
+        ]
+      },
+      "TASK-0064": {
+        "id": "TASK-0064",
+        "project_id": "project-0007",
+        "title": "Synthetic task TASK-0064",
+        "state": "done",
+        "provenance": {
+          "kind": "braid",
+          "store_id": "structural-braid",
+          "source_state": "history.completed"
+        },
+        "scope": "Synthetic retained task scope.",
+        "implementers": [
+          "actor-0026",
+          "actor-0003"
+        ],
+        "verification": "passed",
+        "history": [
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 1."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 2."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 3."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 4."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 5."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 6."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 7."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 8."
+          }
+        ],
+        "evidence": [
+          {
+            "kind": "source-evidence",
+            "summary": "Synthetic evidence 1."
+          },
+          {
+            "kind": "source-evidence",
+            "summary": "Synthetic evidence 2."
+          }
+        ]
+      },
+      "TASK-0065": {
+        "id": "TASK-0065",
+        "project_id": "project-0007",
+        "title": "Synthetic task TASK-0065",
+        "state": "done",
+        "provenance": {
+          "kind": "braid",
+          "store_id": "structural-braid",
+          "source_state": "history.completed"
+        },
+        "scope": "Synthetic retained task scope.",
+        "implementers": [
+          "actor-0001"
+        ],
+        "verification": "passed",
+        "history": [
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 1."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 2."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 3."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 4."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 5."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 6."
+          }
+        ],
+        "evidence": [
+          {
+            "kind": "source-evidence",
+            "summary": "Synthetic evidence 1."
+          }
+        ]
+      },
+      "TASK-0066": {
+        "id": "TASK-0066",
+        "project_id": "project-0007",
+        "title": "Synthetic task TASK-0066",
+        "state": "done",
+        "provenance": {
+          "kind": "braid",
+          "store_id": "structural-braid",
+          "source_state": "history.completed"
+        },
+        "scope": "Synthetic retained task scope.",
+        "implementers": [
+          "actor-0019"
+        ],
+        "verification": "passed",
+        "history": [
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 1."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 2."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 3."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 4."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 5."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 6."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 7."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 8."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 9."
+          }
+        ],
+        "evidence": [
+          {
+            "kind": "source-evidence",
+            "summary": "Synthetic evidence 1."
+          },
+          {
+            "kind": "source-evidence",
+            "summary": "Synthetic evidence 2."
+          },
+          {
+            "kind": "source-evidence",
+            "summary": "Synthetic evidence 3."
+          }
+        ]
+      },
+      "TASK-0067": {
+        "id": "TASK-0067",
+        "project_id": "project-0007",
+        "title": "Synthetic task TASK-0067",
+        "state": "paused",
+        "provenance": {
+          "kind": "braid",
+          "store_id": "structural-braid",
+          "source_state": "backlog.available"
+        },
+        "scope": "Synthetic retained task scope.",
+        "dependencies": [
+          "TASK-0064"
+        ],
+        "unresolved": [
+          "incomplete-handoff"
+        ],
+        "verification": "unavailable"
+      },
+      "TASK-0068": {
+        "id": "TASK-0068",
+        "project_id": "project-0007",
+        "title": "Synthetic task TASK-0068",
+        "state": "paused",
+        "provenance": {
+          "kind": "braid",
+          "store_id": "structural-braid",
+          "source_state": "backlog.available"
+        },
+        "scope": "Synthetic retained task scope.",
+        "unresolved": [
+          "incomplete-handoff"
+        ],
+        "verification": "unavailable"
+      },
+      "TASK-0069": {
+        "id": "TASK-0069",
+        "project_id": "project-0007",
+        "title": "Synthetic task TASK-0069",
+        "state": "done",
+        "provenance": {
+          "kind": "braid",
+          "store_id": "structural-braid",
+          "source_state": "history.completed"
+        },
+        "scope": "Synthetic retained task scope.",
+        "implementers": [
+          "actor-0027"
+        ],
+        "verification": "passed",
+        "history": [
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 1."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 2."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 3."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 4."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 5."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 6."
+          }
+        ],
+        "evidence": [
+          {
+            "kind": "source-evidence",
+            "summary": "Synthetic evidence 1."
+          }
+        ]
+      },
+      "TASK-0070": {
+        "id": "TASK-0070",
+        "project_id": "project-0007",
+        "title": "Synthetic task TASK-0070",
+        "state": "paused",
+        "provenance": {
+          "kind": "braid",
+          "store_id": "structural-braid",
+          "source_state": "backlog.available"
+        },
+        "scope": "Synthetic retained task scope.",
+        "unresolved": [
+          "incomplete-handoff"
+        ],
+        "verification": "unavailable"
+      },
+      "TASK-0071": {
+        "id": "TASK-0071",
+        "project_id": "project-0007",
+        "title": "Synthetic task TASK-0071",
+        "state": "done",
+        "provenance": {
+          "kind": "braid",
+          "store_id": "structural-braid",
+          "source_state": "history.completed"
+        },
+        "scope": "Synthetic retained task scope.",
+        "implementers": [
+          "actor-0019"
+        ],
+        "verification": "passed",
+        "history": [
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 1."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 2."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 3."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 4."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 5."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 6."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 7."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 8."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 9."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 10."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 11."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 12."
+          }
+        ],
+        "evidence": [
+          {
+            "kind": "source-evidence",
+            "summary": "Synthetic evidence 1."
+          },
+          {
+            "kind": "source-evidence",
+            "summary": "Synthetic evidence 2."
+          },
+          {
+            "kind": "source-evidence",
+            "summary": "Synthetic evidence 3."
+          },
+          {
+            "kind": "source-evidence",
+            "summary": "Synthetic evidence 4."
+          }
+        ]
+      },
+      "TASK-0072": {
+        "id": "TASK-0072",
+        "project_id": "project-0007",
+        "title": "Synthetic task TASK-0072",
+        "state": "done",
+        "provenance": {
+          "kind": "braid",
+          "store_id": "structural-braid",
+          "source_state": "history.completed"
+        },
+        "scope": "Synthetic retained task scope.",
+        "implementers": [
+          "actor-0028"
+        ],
+        "verification": "passed",
+        "history": [
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 1."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 2."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 3."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 4."
+          }
+        ],
+        "evidence": [
+          {
+            "kind": "source-evidence",
+            "summary": "Synthetic evidence 1."
+          }
+        ]
+      },
+      "TASK-0073": {
+        "id": "TASK-0073",
+        "project_id": "project-0007",
+        "title": "Synthetic task TASK-0073",
+        "state": "paused",
+        "provenance": {
+          "kind": "braid",
+          "store_id": "structural-braid",
+          "source_state": "backlog.available"
+        },
+        "scope": "Synthetic retained task scope.",
+        "unresolved": [
+          "incomplete-handoff"
+        ],
+        "verification": "unavailable"
+      },
+      "TASK-0074": {
+        "id": "TASK-0074",
+        "project_id": "project-0007",
+        "title": "Synthetic task TASK-0074",
+        "state": "paused",
+        "provenance": {
+          "kind": "braid",
+          "store_id": "structural-braid",
+          "source_state": "backlog.available"
+        },
+        "scope": "Synthetic retained task scope.",
+        "unresolved": [
+          "incomplete-handoff"
+        ],
+        "verification": "unavailable"
+      },
+      "TASK-0075": {
+        "id": "TASK-0075",
+        "project_id": "project-0007",
+        "title": "Synthetic task TASK-0075",
+        "state": "paused",
+        "provenance": {
+          "kind": "braid",
+          "store_id": "structural-braid",
+          "source_state": "backlog.available"
+        },
+        "scope": "Synthetic retained task scope.",
+        "dependencies": [
+          "TASK-0059",
+          "TASK-0082",
+          "TASK-0076",
+          "TASK-0061",
+          "TASK-0058",
+          "TASK-0065",
+          "TASK-0063",
+          "TASK-0042",
+          "TASK-0033",
+          "TASK-0083",
+          "TASK-0084",
+          "TASK-0062",
+          "TASK-0067",
+          "TASK-0081",
+          "TASK-0064",
+          "TASK-0077"
+        ],
+        "unresolved": [
+          "incomplete-handoff"
+        ],
+        "verification": "unavailable"
+      },
+      "TASK-0076": {
+        "id": "TASK-0076",
+        "project_id": "project-0007",
+        "title": "Synthetic task TASK-0076",
+        "state": "paused",
+        "provenance": {
+          "kind": "braid",
+          "store_id": "structural-braid",
+          "source_state": "cancelled"
+        },
+        "scope": "Synthetic retained task scope.",
+        "unresolved": [
+          "verification-state"
+        ],
+        "implementers": [
+          "actor-0001"
+        ],
+        "verification": "unavailable",
+        "history": [
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 1."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 2."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 3."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 4."
+          }
+        ],
+        "evidence": [
+          {
+            "kind": "source-evidence",
+            "summary": "Synthetic evidence 1."
+          }
+        ]
+      },
+      "TASK-0077": {
+        "id": "TASK-0077",
+        "project_id": "project-0007",
+        "title": "Synthetic task TASK-0077",
+        "state": "done",
+        "provenance": {
+          "kind": "braid",
+          "store_id": "structural-braid",
+          "source_state": "history.completed"
+        },
+        "scope": "Synthetic retained task scope.",
+        "implementers": [
+          "actor-0003"
+        ],
+        "verification": "passed",
+        "history": [
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 1."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 2."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 3."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 4."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 5."
+          }
+        ],
+        "evidence": [
+          {
+            "kind": "source-evidence",
+            "summary": "Synthetic evidence 1."
+          }
+        ]
+      },
+      "TASK-0078": {
+        "id": "TASK-0078",
+        "project_id": "project-0007",
+        "title": "Synthetic task TASK-0078",
+        "state": "paused",
+        "provenance": {
+          "kind": "braid",
+          "store_id": "structural-braid",
+          "source_state": "backlog.available"
+        },
+        "scope": "Synthetic retained task scope.",
+        "unresolved": [
+          "incomplete-handoff"
+        ],
+        "verification": "unavailable"
+      },
+      "TASK-0079": {
+        "id": "TASK-0079",
+        "project_id": "project-0007",
+        "title": "Synthetic task TASK-0079",
+        "state": "done",
+        "provenance": {
+          "kind": "braid",
+          "store_id": "structural-braid",
+          "source_state": "history.completed"
+        },
+        "scope": "Synthetic retained task scope.",
+        "implementers": [
+          "actor-0019",
+          "actor-0001"
+        ],
+        "verification": "passed",
+        "history": [
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 1."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 2."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 3."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 4."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 5."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 6."
+          }
+        ],
+        "evidence": [
+          {
+            "kind": "source-evidence",
+            "summary": "Synthetic evidence 1."
+          },
+          {
+            "kind": "source-evidence",
+            "summary": "Synthetic evidence 2."
+          }
+        ]
+      },
+      "TASK-0080": {
+        "id": "TASK-0080",
+        "project_id": "project-0007",
+        "title": "Synthetic task TASK-0080",
+        "state": "done",
+        "provenance": {
+          "kind": "braid",
+          "store_id": "structural-braid",
+          "source_state": "history.completed"
+        },
+        "scope": "Synthetic retained task scope.",
+        "implementers": [
+          "actor-0029"
+        ],
+        "verification": "passed",
+        "history": [
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 1."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 2."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 3."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 4."
+          }
+        ],
+        "evidence": [
+          {
+            "kind": "source-evidence",
+            "summary": "Synthetic evidence 1."
+          }
+        ]
+      },
+      "TASK-0081": {
+        "id": "TASK-0081",
+        "project_id": "project-0007",
+        "title": "Synthetic task TASK-0081",
+        "state": "cancelled",
+        "provenance": {
+          "kind": "braid",
+          "store_id": "structural-braid",
+          "source_state": "cancelled"
+        },
+        "scope": "Synthetic retained task scope.",
+        "dependencies": [
+          "TASK-0064"
+        ],
+        "verification": "unavailable"
+      },
+      "TASK-0082": {
+        "id": "TASK-0082",
+        "project_id": "project-0007",
+        "title": "Synthetic task TASK-0082",
+        "state": "done",
+        "provenance": {
+          "kind": "braid",
+          "store_id": "structural-braid",
+          "source_state": "history.completed"
+        },
+        "scope": "Synthetic retained task scope.",
+        "implementers": [
+          "actor-0030"
+        ],
+        "verification": "passed",
+        "history": [
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 1."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 2."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 3."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 4."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 5."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 6."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 7."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 8."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 9."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 10."
+          }
+        ],
+        "evidence": [
+          {
+            "kind": "source-evidence",
+            "summary": "Synthetic evidence 1."
+          },
+          {
+            "kind": "source-evidence",
+            "summary": "Synthetic evidence 2."
+          }
+        ]
+      },
+      "TASK-0083": {
+        "id": "TASK-0083",
+        "project_id": "project-0007",
+        "title": "Synthetic task TASK-0083",
+        "state": "done",
+        "provenance": {
+          "kind": "braid",
+          "store_id": "structural-braid",
+          "source_state": "history.completed"
+        },
+        "scope": "Synthetic retained task scope.",
+        "dependencies": [
+          "TASK-0042",
+          "TASK-0033"
+        ],
+        "implementers": [
+          "actor-0001"
+        ],
+        "verification": "passed",
+        "history": [
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 1."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 2."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 3."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 4."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 5."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 6."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 7."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 8."
+          }
+        ],
+        "evidence": [
+          {
+            "kind": "source-evidence",
+            "summary": "Synthetic evidence 1."
+          },
+          {
+            "kind": "source-evidence",
+            "summary": "Synthetic evidence 2."
+          }
+        ]
+      },
+      "TASK-0084": {
+        "id": "TASK-0084",
+        "project_id": "project-0007",
+        "title": "Synthetic task TASK-0084",
+        "state": "done",
+        "provenance": {
+          "kind": "braid",
+          "store_id": "structural-braid",
+          "source_state": "history.completed"
+        },
+        "scope": "Synthetic retained task scope.",
+        "implementers": [
+          "actor-0001"
+        ],
+        "verification": "passed",
+        "history": [
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 1."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 2."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 3."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 4."
+          }
+        ],
+        "evidence": [
+          {
+            "kind": "source-evidence",
+            "summary": "Synthetic evidence 1."
+          }
+        ]
+      },
+      "TASK-0085": {
+        "id": "TASK-0085",
+        "project_id": "project-0007",
+        "title": "Synthetic task TASK-0085",
+        "state": "paused",
+        "provenance": {
+          "kind": "braid",
+          "store_id": "structural-braid",
+          "source_state": "backlog.available"
+        },
+        "scope": "Synthetic retained task scope.",
+        "unresolved": [
+          "incomplete-handoff"
+        ],
+        "verification": "unavailable"
+      },
+      "TASK-0086": {
+        "id": "TASK-0086",
+        "project_id": "project-0007",
+        "title": "Synthetic task TASK-0086",
+        "state": "done",
+        "provenance": {
+          "kind": "braid",
+          "store_id": "structural-braid",
+          "source_state": "history.completed"
+        },
+        "scope": "Synthetic retained task scope.",
+        "implementers": [
+          "actor-0031"
+        ],
+        "verification": "passed",
+        "history": [
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 1."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 2."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 3."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 4."
+          }
+        ],
+        "evidence": [
+          {
+            "kind": "source-evidence",
+            "summary": "Synthetic evidence 1."
+          }
+        ]
+      },
+      "TASK-0087": {
+        "id": "TASK-0087",
+        "project_id": "project-0007",
+        "title": "Synthetic task TASK-0087",
+        "state": "done",
+        "provenance": {
+          "kind": "braid",
+          "store_id": "structural-braid",
+          "source_state": "history.completed"
+        },
+        "scope": "Synthetic retained task scope.",
+        "implementers": [
+          "actor-0019"
+        ],
+        "verification": "passed",
+        "history": [
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 1."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 2."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 3."
+          }
+        ],
+        "evidence": [
+          {
+            "kind": "source-evidence",
+            "summary": "Synthetic evidence 1."
+          }
+        ]
+      },
+      "TASK-0088": {
+        "id": "TASK-0088",
+        "project_id": "project-0008",
+        "title": "Synthetic task TASK-0088",
+        "state": "done",
+        "provenance": {
+          "kind": "braid",
+          "store_id": "structural-braid",
+          "source_state": "history.completed"
+        },
+        "scope": "Synthetic retained task scope.",
+        "implementers": [
+          "actor-0002"
+        ],
+        "verification": "passed",
+        "history": [
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 1."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 2."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 3."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 4."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 5."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 6."
+          }
+        ],
+        "evidence": [
+          {
+            "kind": "source-evidence",
+            "summary": "Synthetic evidence 1."
+          },
+          {
+            "kind": "source-evidence",
+            "summary": "Synthetic evidence 2."
+          }
+        ]
+      },
+      "TASK-0089": {
+        "id": "TASK-0089",
+        "project_id": "project-0008",
+        "title": "Synthetic task TASK-0089",
+        "state": "done",
+        "provenance": {
+          "kind": "braid",
+          "store_id": "structural-braid",
+          "source_state": "history.completed"
+        },
+        "scope": "Synthetic retained task scope.",
+        "implementers": [
+          "actor-0032"
+        ],
+        "verification": "passed",
+        "history": [
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 1."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 2."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 3."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 4."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 5."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 6."
+          }
+        ],
+        "evidence": [
+          {
+            "kind": "source-evidence",
+            "summary": "Synthetic evidence 1."
+          },
+          {
+            "kind": "source-evidence",
+            "summary": "Synthetic evidence 2."
+          }
+        ]
+      },
+      "TASK-0090": {
+        "id": "TASK-0090",
+        "project_id": "project-0008",
+        "title": "Synthetic task TASK-0090",
+        "state": "done",
+        "provenance": {
+          "kind": "braid",
+          "store_id": "structural-braid",
+          "source_state": "history.completed"
+        },
+        "scope": "Synthetic retained task scope.",
+        "implementers": [
+          "actor-0033",
+          "actor-0001"
+        ],
+        "verification": "passed",
+        "history": [
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 1."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 2."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 3."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 4."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 5."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 6."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 7."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 8."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 9."
+          }
+        ],
+        "evidence": [
+          {
+            "kind": "source-evidence",
+            "summary": "Synthetic evidence 1."
+          },
+          {
+            "kind": "source-evidence",
+            "summary": "Synthetic evidence 2."
+          },
+          {
+            "kind": "source-evidence",
+            "summary": "Synthetic evidence 3."
+          }
+        ]
+      },
+      "TASK-0091": {
+        "id": "TASK-0091",
+        "project_id": "project-0009",
+        "title": "Synthetic task TASK-0091",
+        "state": "done",
+        "provenance": {
+          "kind": "braid",
+          "store_id": "structural-braid",
+          "source_state": "history.completed"
+        },
+        "scope": "Synthetic retained task scope.",
+        "implementers": [
+          "actor-0034"
+        ],
+        "verification": "passed",
+        "history": [
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 1."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 2."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 3."
+          }
+        ],
+        "evidence": [
+          {
+            "kind": "source-evidence",
+            "summary": "Synthetic evidence 1."
+          }
+        ]
+      },
+      "TASK-0092": {
+        "id": "TASK-0092",
+        "project_id": "project-0010",
+        "title": "Synthetic task TASK-0092",
+        "state": "paused",
+        "provenance": {
+          "kind": "braid",
+          "store_id": "structural-braid",
+          "source_state": "backlog.deferred"
+        },
+        "scope": "Synthetic retained task scope.",
+        "verification": "unavailable"
+      },
+      "TASK-0093": {
+        "id": "TASK-0093",
+        "project_id": "project-0010",
+        "title": "Synthetic task TASK-0093",
+        "state": "cancelled",
+        "provenance": {
+          "kind": "braid",
+          "store_id": "structural-braid",
+          "source_state": "cancelled"
+        },
+        "scope": "Synthetic retained task scope.",
+        "verification": "unavailable"
+      },
+      "TASK-0094": {
+        "id": "TASK-0094",
+        "project_id": "project-0010",
+        "title": "Synthetic task TASK-0094",
+        "state": "paused",
+        "provenance": {
+          "kind": "braid",
+          "store_id": "structural-braid",
+          "source_state": "backlog.available"
+        },
+        "scope": "Synthetic retained task scope.",
+        "dependencies": [
+          "TASK-0092",
+          "TASK-0079"
+        ],
+        "unresolved": [
+          "incomplete-handoff"
+        ],
+        "verification": "unavailable"
+      },
+      "TASK-0095": {
+        "id": "TASK-0095",
+        "project_id": "project-0010",
+        "title": "Synthetic task TASK-0095",
+        "state": "paused",
+        "provenance": {
+          "kind": "braid",
+          "store_id": "structural-braid",
+          "source_state": "backlog.available"
+        },
+        "scope": "Synthetic retained task scope.",
+        "dependencies": [
+          "TASK-0096",
+          "TASK-0094",
+          "TASK-0097"
+        ],
+        "unresolved": [
+          "incomplete-handoff"
+        ],
+        "verification": "unavailable"
+      },
+      "TASK-0096": {
+        "id": "TASK-0096",
+        "project_id": "project-0010",
+        "title": "Synthetic task TASK-0096",
+        "state": "paused",
+        "provenance": {
+          "kind": "braid",
+          "store_id": "structural-braid",
+          "source_state": "backlog.available"
+        },
+        "scope": "Synthetic retained task scope.",
+        "dependencies": [
+          "TASK-0092"
+        ],
+        "unresolved": [
+          "incomplete-handoff"
+        ],
+        "verification": "unavailable"
+      },
+      "TASK-0097": {
+        "id": "TASK-0097",
+        "project_id": "project-0010",
+        "title": "Synthetic task TASK-0097",
+        "state": "paused",
+        "provenance": {
+          "kind": "braid",
+          "store_id": "structural-braid",
+          "source_state": "backlog.available"
+        },
+        "scope": "Synthetic retained task scope.",
+        "dependencies": [
+          "TASK-0092"
+        ],
+        "unresolved": [
+          "incomplete-handoff"
+        ],
+        "verification": "unavailable"
+      }
+    },
+    "actors": {},
+    "policy": {}
+  }
+}

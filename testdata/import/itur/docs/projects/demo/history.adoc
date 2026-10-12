@@ -1,0 +1,17 @@
+= History
+
+== DEMO-A005: Conflicting completion
+
+Completed:: 2026-01-02
+Verification:: passed
+Outcome:: The same task also remains in backlog.
+
+== DEMO-A006: Completion pending review
+
+Completed:: 2026-01-03
+Verification:: pending
+
+== DEMO-A007: Explicit Supervisor waiver
+
+Completed:: 2026-01-03
+Verification:: waived by synthetic-supervisor: documentation-only scope

@@ -1,0 +1,38 @@
+= Deliver a sample component
+:status: done
+:claimed-by: agent/example/session-old
+
+_Stage 1._
+
+== Description
+
+.Steps
+* Build the sample component.
+* Confirm its output.
+
+=== Acceptance criteria
+
+- [x] The sample output matches the expected value.
+
+== Metrics
+
+[source,yaml]
+----
+- run: implementer
+  tool: example-cli
+  model: example-model
+  session_id: synthetic-session-1
+  measured:
+    api_calls: 12
+    tracker_api_calls: 2
+----
+
+== History
+
+|===
+| When | Status | Comment
+| 2026-01-01T10:00:00Z | ongoing | Started
+| 2026-01-01T10:10:00Z | paused | Awaiting review: inspect the sample
+| 2026-01-01T10:12:00Z | ongoing | Accepted: continue
+| 2026-01-01T10:15:00Z | done | Completed
+|===

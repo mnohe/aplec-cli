@@ -1,0 +1,21 @@
+= DEMO-A001 — Corrected verifier finding
+
+== Attempt 1 — 2026-01-04
+
+A sample result was submitted.
+
+== Review of attempt 1 — 2026-01-04
+
+Rejected after inspecting an obsolete target.
+
+== Implementer response — 2026-01-04
+
+The submitted local revision differs from the obsolete target.
+
+== Independent verification — 2026-01-05
+
+The corrected target passes the sample checks.
+
+== Attempt 2 — preserved earlier attempt
+
+The earlier record remains visible.

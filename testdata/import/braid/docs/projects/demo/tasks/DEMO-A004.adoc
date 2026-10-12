@@ -1,0 +1,11 @@
+---
+braid:
+  identifier: DEMO-A004
+  owner_project: demo
+  title: "Historical claim"
+  state: current.implementation
+  active_implementation_claims:
+    - synthetic-worker
+  dependencies: []
+---
+= DEMO-A004: Historical claim

@@ -1,0 +1,2804 @@
+{
+  "format_version": 1,
+  "kind": "cvai",
+  "description": "Allowlisted structural projection; arbitrary source strings and source record content are excluded.",
+  "source_counts": {
+    "projects": 36,
+    "tasks": 105,
+    "tracker_only": 63,
+    "unresolved_tasks": 66,
+    "source_states": {
+      "backlog": 60,
+      "completed": 39,
+      "current": 6
+    }
+  },
+  "issue_counts": {
+    "incomplete-handoff": 6,
+    "conflicting-lifecycle": 1
+  },
+  "snapshot": {
+    "schema_version": 1,
+    "store_id": "structural-cvai",
+    "revision": 0,
+    "projects": {
+      "project-0001": {
+        "id": "project-0001",
+        "title": "Synthetic project project-0001"
+      },
+      "project-0002": {
+        "id": "project-0002",
+        "title": "Synthetic project project-0002"
+      },
+      "project-0003": {
+        "id": "project-0003",
+        "title": "Synthetic project project-0003"
+      },
+      "project-0004": {
+        "id": "project-0004",
+        "title": "Synthetic project project-0004"
+      },
+      "project-0005": {
+        "id": "project-0005",
+        "title": "Synthetic project project-0005"
+      },
+      "project-0006": {
+        "id": "project-0006",
+        "title": "Synthetic project project-0006"
+      },
+      "project-0007": {
+        "id": "project-0007",
+        "title": "Synthetic project project-0007"
+      },
+      "project-0008": {
+        "id": "project-0008",
+        "title": "Synthetic project project-0008"
+      },
+      "project-0009": {
+        "id": "project-0009",
+        "title": "Synthetic project project-0009"
+      },
+      "project-0010": {
+        "id": "project-0010",
+        "title": "Synthetic project project-0010"
+      },
+      "project-0011": {
+        "id": "project-0011",
+        "title": "Synthetic project project-0011"
+      },
+      "project-0012": {
+        "id": "project-0012",
+        "title": "Synthetic project project-0012"
+      },
+      "project-0013": {
+        "id": "project-0013",
+        "title": "Synthetic project project-0013"
+      },
+      "project-0014": {
+        "id": "project-0014",
+        "title": "Synthetic project project-0014"
+      },
+      "project-0015": {
+        "id": "project-0015",
+        "title": "Synthetic project project-0015"
+      },
+      "project-0016": {
+        "id": "project-0016",
+        "title": "Synthetic project project-0016"
+      },
+      "project-0017": {
+        "id": "project-0017",
+        "title": "Synthetic project project-0017"
+      },
+      "project-0018": {
+        "id": "project-0018",
+        "title": "Synthetic project project-0018"
+      },
+      "project-0019": {
+        "id": "project-0019",
+        "title": "Synthetic project project-0019"
+      },
+      "project-0020": {
+        "id": "project-0020",
+        "title": "Synthetic project project-0020"
+      },
+      "project-0021": {
+        "id": "project-0021",
+        "title": "Synthetic project project-0021"
+      },
+      "project-0022": {
+        "id": "project-0022",
+        "title": "Synthetic project project-0022"
+      },
+      "project-0023": {
+        "id": "project-0023",
+        "title": "Synthetic project project-0023"
+      },
+      "project-0024": {
+        "id": "project-0024",
+        "title": "Synthetic project project-0024"
+      },
+      "project-0025": {
+        "id": "project-0025",
+        "title": "Synthetic project project-0025"
+      },
+      "project-0026": {
+        "id": "project-0026",
+        "title": "Synthetic project project-0026"
+      },
+      "project-0027": {
+        "id": "project-0027",
+        "title": "Synthetic project project-0027"
+      },
+      "project-0028": {
+        "id": "project-0028",
+        "title": "Synthetic project project-0028"
+      },
+      "project-0029": {
+        "id": "project-0029",
+        "title": "Synthetic project project-0029"
+      },
+      "project-0030": {
+        "id": "project-0030",
+        "title": "Synthetic project project-0030"
+      },
+      "project-0031": {
+        "id": "project-0031",
+        "title": "Synthetic project project-0031"
+      },
+      "project-0032": {
+        "id": "project-0032",
+        "title": "Synthetic project project-0032"
+      },
+      "project-0033": {
+        "id": "project-0033",
+        "title": "Synthetic project project-0033"
+      },
+      "project-0034": {
+        "id": "project-0034",
+        "title": "Synthetic project project-0034"
+      },
+      "project-0035": {
+        "id": "project-0035",
+        "title": "Synthetic project project-0035"
+      },
+      "project-0036": {
+        "id": "project-0036",
+        "title": "Synthetic project project-0036"
+      }
+    },
+    "stages": {},
+    "tasks": {
+      "TASK-0001": {
+        "id": "TASK-0001",
+        "project_id": "project-0001",
+        "title": "Synthetic task TASK-0001",
+        "state": "paused",
+        "provenance": {
+          "kind": "cvai",
+          "store_id": "structural-cvai",
+          "source_state": "backlog"
+        },
+        "scope": "Synthetic retained task scope.",
+        "unresolved": [
+          "source-project-gate"
+        ]
+      },
+      "TASK-0002": {
+        "id": "TASK-0002",
+        "project_id": "project-0001",
+        "title": "Synthetic task TASK-0002",
+        "state": "paused",
+        "provenance": {
+          "kind": "cvai",
+          "store_id": "structural-cvai",
+          "source_state": "backlog"
+        },
+        "scope": "Synthetic retained task scope.",
+        "dependencies": [
+          "TASK-0003"
+        ],
+        "unresolved": [
+          "source-project-gate"
+        ]
+      },
+      "TASK-0003": {
+        "id": "TASK-0003",
+        "project_id": "project-0001",
+        "title": "Synthetic task TASK-0003",
+        "state": "paused",
+        "provenance": {
+          "kind": "cvai",
+          "store_id": "structural-cvai",
+          "source_state": "backlog"
+        },
+        "scope": "Synthetic retained task scope.",
+        "dependencies": [
+          "TASK-0001"
+        ],
+        "unresolved": [
+          "source-project-gate"
+        ]
+      },
+      "TASK-0004": {
+        "id": "TASK-0004",
+        "project_id": "project-0002",
+        "title": "Synthetic task TASK-0004",
+        "state": "paused",
+        "provenance": {
+          "kind": "cvai",
+          "store_id": "structural-cvai",
+          "source_state": "backlog"
+        },
+        "scope": "Synthetic retained task scope.",
+        "dependencies": [
+          "TASK-0007"
+        ],
+        "unresolved": [
+          "source-project-gate"
+        ]
+      },
+      "TASK-0005": {
+        "id": "TASK-0005",
+        "project_id": "project-0002",
+        "title": "Synthetic task TASK-0005",
+        "state": "paused",
+        "provenance": {
+          "kind": "cvai",
+          "store_id": "structural-cvai",
+          "source_state": "backlog"
+        },
+        "scope": "Synthetic retained task scope.",
+        "unresolved": [
+          "source-project-gate"
+        ]
+      },
+      "TASK-0006": {
+        "id": "TASK-0006",
+        "project_id": "project-0002",
+        "title": "Synthetic task TASK-0006",
+        "state": "paused",
+        "provenance": {
+          "kind": "cvai",
+          "store_id": "structural-cvai",
+          "source_state": "backlog"
+        },
+        "scope": "Synthetic retained task scope.",
+        "dependencies": [
+          "TASK-0004"
+        ],
+        "unresolved": [
+          "source-project-gate"
+        ],
+        "history": [
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 1."
+          }
+        ]
+      },
+      "TASK-0007": {
+        "id": "TASK-0007",
+        "project_id": "project-0002",
+        "title": "Synthetic task TASK-0007",
+        "state": "paused",
+        "provenance": {
+          "kind": "cvai",
+          "store_id": "structural-cvai",
+          "source_state": "backlog"
+        },
+        "scope": "Synthetic retained task scope.",
+        "dependencies": [
+          "TASK-0005"
+        ],
+        "unresolved": [
+          "source-project-gate"
+        ]
+      },
+      "TASK-0008": {
+        "id": "TASK-0008",
+        "project_id": "project-0003",
+        "title": "Synthetic task TASK-0008",
+        "state": "done",
+        "provenance": {
+          "kind": "cvai",
+          "store_id": "structural-cvai",
+          "source_state": "completed"
+        },
+        "scope": "Synthetic retained task scope.",
+        "verification": "unavailable",
+        "history": [
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 1."
+          }
+        ]
+      },
+      "TASK-0009": {
+        "id": "TASK-0009",
+        "project_id": "project-0004",
+        "title": "Synthetic task TASK-0009",
+        "state": "done",
+        "provenance": {
+          "kind": "cvai",
+          "store_id": "structural-cvai",
+          "source_state": "completed"
+        },
+        "scope": "Synthetic retained task scope.",
+        "verification": "unavailable",
+        "history": [
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 1."
+          }
+        ]
+      },
+      "TASK-0010": {
+        "id": "TASK-0010",
+        "project_id": "project-0006",
+        "title": "Synthetic task TASK-0010",
+        "state": "done",
+        "provenance": {
+          "kind": "cvai",
+          "store_id": "structural-cvai",
+          "source_state": "completed"
+        },
+        "scope": "Synthetic retained task scope.",
+        "acceptance_criteria": [
+          "Synthetic criterion 1.",
+          "Synthetic criterion 2.",
+          "Synthetic criterion 3.",
+          "Synthetic criterion 4.",
+          "Synthetic criterion 5.",
+          "Synthetic criterion 6.",
+          "Synthetic criterion 7.",
+          "Synthetic criterion 8.",
+          "Synthetic criterion 9."
+        ],
+        "verification": "unavailable",
+        "history": [
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 1."
+          }
+        ]
+      },
+      "TASK-0011": {
+        "id": "TASK-0011",
+        "project_id": "project-0007",
+        "title": "Synthetic task TASK-0011",
+        "state": "paused",
+        "provenance": {
+          "kind": "cvai",
+          "store_id": "structural-cvai",
+          "source_state": "backlog"
+        },
+        "scope": "Synthetic retained task scope.",
+        "dependencies": [
+          "TASK-0015"
+        ],
+        "unresolved": [
+          "source-project-gate"
+        ]
+      },
+      "TASK-0012": {
+        "id": "TASK-0012",
+        "project_id": "project-0007",
+        "title": "Synthetic task TASK-0012",
+        "state": "paused",
+        "provenance": {
+          "kind": "cvai",
+          "store_id": "structural-cvai",
+          "source_state": "backlog"
+        },
+        "scope": "Synthetic retained task scope.",
+        "dependencies": [
+          "TASK-0014",
+          "TASK-0056",
+          "TASK-0101"
+        ],
+        "unresolved": [
+          "source-project-gate"
+        ],
+        "history": [
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 1."
+          }
+        ]
+      },
+      "TASK-0013": {
+        "id": "TASK-0013",
+        "project_id": "project-0007",
+        "title": "Synthetic task TASK-0013",
+        "state": "paused",
+        "provenance": {
+          "kind": "cvai",
+          "store_id": "structural-cvai",
+          "source_state": "backlog"
+        },
+        "scope": "Synthetic retained task scope.",
+        "dependencies": [
+          "TASK-0095",
+          "TASK-0062",
+          "TASK-0081",
+          "TASK-0080"
+        ],
+        "unresolved": [
+          "source-project-gate"
+        ]
+      },
+      "TASK-0014": {
+        "id": "TASK-0014",
+        "project_id": "project-0007",
+        "title": "Synthetic task TASK-0014",
+        "state": "paused",
+        "provenance": {
+          "kind": "cvai",
+          "store_id": "structural-cvai",
+          "source_state": "backlog"
+        },
+        "scope": "Synthetic retained task scope.",
+        "dependencies": [
+          "TASK-0011"
+        ],
+        "unresolved": [
+          "source-project-gate"
+        ],
+        "history": [
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 1."
+          }
+        ]
+      },
+      "TASK-0015": {
+        "id": "TASK-0015",
+        "project_id": "project-0007",
+        "title": "Synthetic task TASK-0015",
+        "state": "paused",
+        "provenance": {
+          "kind": "cvai",
+          "store_id": "structural-cvai",
+          "source_state": "backlog"
+        },
+        "scope": "Synthetic retained task scope.",
+        "dependencies": [
+          "TASK-0013",
+          "TASK-0031"
+        ],
+        "unresolved": [
+          "source-project-gate"
+        ],
+        "history": [
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 1."
+          }
+        ]
+      },
+      "TASK-0016": {
+        "id": "TASK-0016",
+        "project_id": "project-0008",
+        "title": "Synthetic task TASK-0016",
+        "state": "paused",
+        "provenance": {
+          "kind": "cvai",
+          "store_id": "structural-cvai",
+          "source_state": "backlog"
+        },
+        "scope": "Synthetic retained task scope.",
+        "dependencies": [
+          "TASK-0014",
+          "TASK-0101"
+        ],
+        "unresolved": [
+          "source-project-gate"
+        ]
+      },
+      "TASK-0017": {
+        "id": "TASK-0017",
+        "project_id": "project-0008",
+        "title": "Synthetic task TASK-0017",
+        "state": "paused",
+        "provenance": {
+          "kind": "cvai",
+          "store_id": "structural-cvai",
+          "source_state": "backlog"
+        },
+        "scope": "Synthetic retained task scope.",
+        "dependencies": [
+          "TASK-0016",
+          "TASK-0088",
+          "TASK-0080"
+        ],
+        "unresolved": [
+          "source-project-gate"
+        ],
+        "history": [
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 1."
+          }
+        ]
+      },
+      "TASK-0018": {
+        "id": "TASK-0018",
+        "project_id": "project-0009",
+        "title": "Synthetic task TASK-0018",
+        "state": "done",
+        "provenance": {
+          "kind": "cvai",
+          "store_id": "structural-cvai",
+          "source_state": "completed"
+        },
+        "scope": "Synthetic retained task scope.",
+        "verification": "unavailable"
+      },
+      "TASK-0019": {
+        "id": "TASK-0019",
+        "project_id": "project-0010",
+        "title": "Synthetic task TASK-0019",
+        "state": "paused",
+        "provenance": {
+          "kind": "cvai",
+          "store_id": "structural-cvai",
+          "source_state": "backlog"
+        },
+        "scope": "Synthetic retained task scope.",
+        "dependencies": [
+          "TASK-0020"
+        ],
+        "unresolved": [
+          "source-project-gate"
+        ]
+      },
+      "TASK-0020": {
+        "id": "TASK-0020",
+        "project_id": "project-0010",
+        "title": "Synthetic task TASK-0020",
+        "state": "paused",
+        "provenance": {
+          "kind": "cvai",
+          "store_id": "structural-cvai",
+          "source_state": "backlog"
+        },
+        "scope": "Synthetic retained task scope.",
+        "unresolved": [
+          "source-project-gate"
+        ]
+      },
+      "TASK-0021": {
+        "id": "TASK-0021",
+        "project_id": "project-0010",
+        "title": "Synthetic task TASK-0021",
+        "state": "paused",
+        "provenance": {
+          "kind": "cvai",
+          "store_id": "structural-cvai",
+          "source_state": "backlog"
+        },
+        "scope": "Synthetic retained task scope.",
+        "dependencies": [
+          "TASK-0019"
+        ],
+        "unresolved": [
+          "source-project-gate"
+        ],
+        "history": [
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 1."
+          }
+        ]
+      },
+      "TASK-0022": {
+        "id": "TASK-0022",
+        "project_id": "project-0011",
+        "title": "Synthetic task TASK-0022",
+        "state": "paused",
+        "provenance": {
+          "kind": "cvai",
+          "store_id": "structural-cvai",
+          "source_state": "backlog"
+        },
+        "scope": "Synthetic retained task scope.",
+        "unresolved": [
+          "incomplete-handoff"
+        ]
+      },
+      "TASK-0023": {
+        "id": "TASK-0023",
+        "project_id": "project-0011",
+        "title": "Synthetic task TASK-0023",
+        "state": "paused",
+        "provenance": {
+          "kind": "cvai",
+          "store_id": "structural-cvai",
+          "source_state": "backlog"
+        },
+        "scope": "Synthetic retained task scope.",
+        "unresolved": [
+          "incomplete-handoff"
+        ]
+      },
+      "TASK-0024": {
+        "id": "TASK-0024",
+        "project_id": "project-0011",
+        "title": "Synthetic task TASK-0024",
+        "state": "done",
+        "provenance": {
+          "kind": "cvai",
+          "store_id": "structural-cvai",
+          "source_state": "completed"
+        },
+        "scope": "Synthetic retained task scope.",
+        "verification": "unavailable",
+        "history": [
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 1."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 2."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 3."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 4."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 5."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 6."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 7."
+          }
+        ]
+      },
+      "TASK-0025": {
+        "id": "TASK-0025",
+        "project_id": "project-0011",
+        "title": "Synthetic task TASK-0025",
+        "state": "paused",
+        "provenance": {
+          "kind": "cvai",
+          "store_id": "structural-cvai",
+          "source_state": "backlog"
+        },
+        "scope": "Synthetic retained task scope.",
+        "unresolved": [
+          "incomplete-handoff"
+        ]
+      },
+      "TASK-0026": {
+        "id": "TASK-0026",
+        "project_id": "project-0011",
+        "title": "Synthetic task TASK-0026",
+        "state": "paused",
+        "provenance": {
+          "kind": "cvai",
+          "store_id": "structural-cvai",
+          "source_state": "current"
+        },
+        "scope": "Synthetic retained task scope.",
+        "unresolved": [
+          "historical-claim"
+        ]
+      },
+      "TASK-0027": {
+        "id": "TASK-0027",
+        "project_id": "project-0011",
+        "title": "Synthetic task TASK-0027",
+        "state": "paused",
+        "provenance": {
+          "kind": "cvai",
+          "store_id": "structural-cvai",
+          "source_state": "backlog"
+        },
+        "scope": "Synthetic retained task scope.",
+        "unresolved": [
+          "incomplete-handoff"
+        ]
+      },
+      "TASK-0028": {
+        "id": "TASK-0028",
+        "project_id": "project-0011",
+        "title": "Synthetic task TASK-0028",
+        "state": "paused",
+        "provenance": {
+          "kind": "cvai",
+          "store_id": "structural-cvai",
+          "source_state": "current"
+        },
+        "scope": "Synthetic retained task scope.",
+        "unresolved": [
+          "historical-claim"
+        ]
+      },
+      "TASK-0029": {
+        "id": "TASK-0029",
+        "project_id": "project-0011",
+        "title": "Synthetic task TASK-0029",
+        "state": "done",
+        "provenance": {
+          "kind": "cvai",
+          "store_id": "structural-cvai",
+          "source_state": "completed"
+        },
+        "scope": "Synthetic retained task scope.",
+        "verification": "unavailable",
+        "history": [
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 1."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 2."
+          }
+        ]
+      },
+      "TASK-0030": {
+        "id": "TASK-0030",
+        "project_id": "project-0012",
+        "title": "Synthetic task TASK-0030",
+        "state": "done",
+        "provenance": {
+          "kind": "cvai",
+          "store_id": "structural-cvai",
+          "source_state": "completed"
+        },
+        "scope": "Synthetic retained task scope.",
+        "verification": "unavailable",
+        "history": [
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 1."
+          }
+        ]
+      },
+      "TASK-0031": {
+        "id": "TASK-0031",
+        "project_id": "project-0013",
+        "title": "Synthetic task TASK-0031",
+        "state": "done",
+        "provenance": {
+          "kind": "cvai",
+          "store_id": "structural-cvai",
+          "source_state": "completed"
+        },
+        "scope": "Synthetic retained task scope.",
+        "acceptance_criteria": [
+          "Synthetic criterion 1.",
+          "Synthetic criterion 2.",
+          "Synthetic criterion 3.",
+          "Synthetic criterion 4.",
+          "Synthetic criterion 5.",
+          "Synthetic criterion 6.",
+          "Synthetic criterion 7.",
+          "Synthetic criterion 8.",
+          "Synthetic criterion 9.",
+          "Synthetic criterion 10.",
+          "Synthetic criterion 11."
+        ],
+        "verification": "unavailable",
+        "history": [
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 1."
+          }
+        ]
+      },
+      "TASK-0032": {
+        "id": "TASK-0032",
+        "project_id": "project-0014",
+        "title": "Synthetic task TASK-0032",
+        "state": "done",
+        "provenance": {
+          "kind": "cvai",
+          "store_id": "structural-cvai",
+          "source_state": "completed"
+        },
+        "scope": "Synthetic retained task scope.",
+        "verification": "unavailable",
+        "history": [
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 1."
+          }
+        ]
+      },
+      "TASK-0033": {
+        "id": "TASK-0033",
+        "project_id": "project-0015",
+        "title": "Synthetic task TASK-0033",
+        "state": "done",
+        "provenance": {
+          "kind": "cvai",
+          "store_id": "structural-cvai",
+          "source_state": "completed"
+        },
+        "scope": "Synthetic retained task scope.",
+        "verification": "unavailable",
+        "history": [
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 1."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 2."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 3."
+          }
+        ]
+      },
+      "TASK-0034": {
+        "id": "TASK-0034",
+        "project_id": "project-0015",
+        "title": "Synthetic task TASK-0034",
+        "state": "paused",
+        "provenance": {
+          "kind": "cvai",
+          "store_id": "structural-cvai",
+          "source_state": "backlog"
+        },
+        "scope": "Synthetic retained task scope.",
+        "unresolved": [
+          "incomplete-handoff"
+        ]
+      },
+      "TASK-0035": {
+        "id": "TASK-0035",
+        "project_id": "project-0015",
+        "title": "Synthetic task TASK-0035",
+        "state": "paused",
+        "provenance": {
+          "kind": "cvai",
+          "store_id": "structural-cvai",
+          "source_state": "backlog"
+        },
+        "scope": "Synthetic retained task scope.",
+        "unresolved": [
+          "incomplete-handoff"
+        ]
+      },
+      "TASK-0036": {
+        "id": "TASK-0036",
+        "project_id": "project-0015",
+        "title": "Synthetic task TASK-0036",
+        "state": "done",
+        "provenance": {
+          "kind": "cvai",
+          "store_id": "structural-cvai",
+          "source_state": "completed"
+        },
+        "scope": "Synthetic retained task scope.",
+        "verification": "unavailable",
+        "history": [
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 1."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 2."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 3."
+          }
+        ]
+      },
+      "TASK-0037": {
+        "id": "TASK-0037",
+        "project_id": "project-0015",
+        "title": "Synthetic task TASK-0037",
+        "state": "paused",
+        "provenance": {
+          "kind": "cvai",
+          "store_id": "structural-cvai",
+          "source_state": "current"
+        },
+        "scope": "Synthetic retained task scope.",
+        "unresolved": [
+          "historical-claim"
+        ]
+      },
+      "TASK-0038": {
+        "id": "TASK-0038",
+        "project_id": "project-0016",
+        "title": "Synthetic task TASK-0038",
+        "state": "done",
+        "provenance": {
+          "kind": "cvai",
+          "store_id": "structural-cvai",
+          "source_state": "completed"
+        },
+        "scope": "Synthetic retained task scope.",
+        "verification": "unavailable",
+        "history": [
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 1."
+          }
+        ]
+      },
+      "TASK-0039": {
+        "id": "TASK-0039",
+        "project_id": "project-0017",
+        "title": "Synthetic task TASK-0039",
+        "state": "done",
+        "provenance": {
+          "kind": "cvai",
+          "store_id": "structural-cvai",
+          "source_state": "completed"
+        },
+        "scope": "Synthetic retained task scope.",
+        "dependencies": [
+          "TASK-0031"
+        ],
+        "verification": "unavailable",
+        "history": [
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 1."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 2."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 3."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 4."
+          }
+        ]
+      },
+      "TASK-0040": {
+        "id": "TASK-0040",
+        "project_id": "project-0017",
+        "title": "Synthetic task TASK-0040",
+        "state": "done",
+        "provenance": {
+          "kind": "cvai",
+          "store_id": "structural-cvai",
+          "source_state": "completed"
+        },
+        "scope": "Synthetic retained task scope.",
+        "dependencies": [
+          "TASK-0039"
+        ],
+        "verification": "unavailable",
+        "history": [
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 1."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 2."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 3."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 4."
+          }
+        ]
+      },
+      "TASK-0041": {
+        "id": "TASK-0041",
+        "project_id": "project-0017",
+        "title": "Synthetic task TASK-0041",
+        "state": "done",
+        "provenance": {
+          "kind": "cvai",
+          "store_id": "structural-cvai",
+          "source_state": "completed"
+        },
+        "scope": "Synthetic retained task scope.",
+        "dependencies": [
+          "TASK-0040",
+          "TASK-0010"
+        ],
+        "verification": "unavailable",
+        "history": [
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 1."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 2."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 3."
+          }
+        ]
+      },
+      "TASK-0042": {
+        "id": "TASK-0042",
+        "project_id": "project-0018",
+        "title": "Synthetic task TASK-0042",
+        "state": "paused",
+        "provenance": {
+          "kind": "cvai",
+          "store_id": "structural-cvai",
+          "source_state": "backlog"
+        },
+        "scope": "Synthetic retained task scope.",
+        "dependencies": [
+          "TASK-0014",
+          "TASK-0017",
+          "TASK-0082"
+        ],
+        "unresolved": [
+          "source-project-gate"
+        ]
+      },
+      "TASK-0043": {
+        "id": "TASK-0043",
+        "project_id": "project-0018",
+        "title": "Synthetic task TASK-0043",
+        "state": "paused",
+        "provenance": {
+          "kind": "cvai",
+          "store_id": "structural-cvai",
+          "source_state": "backlog"
+        },
+        "scope": "Synthetic retained task scope.",
+        "dependencies": [
+          "TASK-0042"
+        ],
+        "unresolved": [
+          "source-project-gate"
+        ]
+      },
+      "TASK-0044": {
+        "id": "TASK-0044",
+        "project_id": "project-0019",
+        "title": "Synthetic task TASK-0044",
+        "state": "paused",
+        "provenance": {
+          "kind": "cvai",
+          "store_id": "structural-cvai",
+          "source_state": "backlog"
+        },
+        "scope": "Synthetic retained task scope.",
+        "dependencies": [
+          "TASK-0045"
+        ],
+        "unresolved": [
+          "source-project-gate"
+        ],
+        "history": [
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 1."
+          }
+        ]
+      },
+      "TASK-0045": {
+        "id": "TASK-0045",
+        "project_id": "project-0019",
+        "title": "Synthetic task TASK-0045",
+        "state": "paused",
+        "provenance": {
+          "kind": "cvai",
+          "store_id": "structural-cvai",
+          "source_state": "backlog"
+        },
+        "scope": "Synthetic retained task scope.",
+        "dependencies": [
+          "TASK-0101",
+          "TASK-0031",
+          "TASK-0081",
+          "TASK-0080"
+        ],
+        "unresolved": [
+          "source-project-gate"
+        ]
+      },
+      "TASK-0046": {
+        "id": "TASK-0046",
+        "project_id": "project-0020",
+        "title": "Synthetic task TASK-0046",
+        "state": "done",
+        "provenance": {
+          "kind": "cvai",
+          "store_id": "structural-cvai",
+          "source_state": "completed"
+        },
+        "scope": "Synthetic retained task scope.",
+        "dependencies": [
+          "TASK-0009",
+          "TASK-0010"
+        ],
+        "verification": "unavailable",
+        "history": [
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 1."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 2."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 3."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 4."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 5."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 6."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 7."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 8."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 9."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 10."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 11."
+          }
+        ]
+      },
+      "TASK-0047": {
+        "id": "TASK-0047",
+        "project_id": "project-0020",
+        "title": "Synthetic task TASK-0047",
+        "state": "done",
+        "provenance": {
+          "kind": "cvai",
+          "store_id": "structural-cvai",
+          "source_state": "completed"
+        },
+        "scope": "Synthetic retained task scope.",
+        "dependencies": [
+          "TASK-0050"
+        ],
+        "verification": "unavailable",
+        "history": [
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 1."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 2."
+          }
+        ]
+      },
+      "TASK-0048": {
+        "id": "TASK-0048",
+        "project_id": "project-0020",
+        "title": "Synthetic task TASK-0048",
+        "state": "done",
+        "provenance": {
+          "kind": "cvai",
+          "store_id": "structural-cvai",
+          "source_state": "completed"
+        },
+        "scope": "Synthetic retained task scope.",
+        "dependencies": [
+          "TASK-0046"
+        ],
+        "verification": "unavailable",
+        "history": [
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 1."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 2."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 3."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 4."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 5."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 6."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 7."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 8."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 9."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 10."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 11."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 12."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 13."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 14."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 15."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 16."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 17."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 18."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 19."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 20."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 21."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 22."
+          }
+        ]
+      },
+      "TASK-0049": {
+        "id": "TASK-0049",
+        "project_id": "project-0020",
+        "title": "Synthetic task TASK-0049",
+        "state": "paused",
+        "provenance": {
+          "kind": "cvai",
+          "store_id": "structural-cvai",
+          "source_state": "current"
+        },
+        "scope": "Synthetic retained task scope.",
+        "unresolved": [
+          "historical-claim"
+        ],
+        "history": [
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 1."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 2."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 3."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 4."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 5."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 6."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 7."
+          }
+        ]
+      },
+      "TASK-0050": {
+        "id": "TASK-0050",
+        "project_id": "project-0020",
+        "title": "Synthetic task TASK-0050",
+        "state": "done",
+        "provenance": {
+          "kind": "cvai",
+          "store_id": "structural-cvai",
+          "source_state": "completed"
+        },
+        "scope": "Synthetic retained task scope.",
+        "verification": "unavailable",
+        "history": [
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 1."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 2."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 3."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 4."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 5."
+          }
+        ]
+      },
+      "TASK-0051": {
+        "id": "TASK-0051",
+        "project_id": "project-0020",
+        "title": "Synthetic task TASK-0051",
+        "state": "paused",
+        "provenance": {
+          "kind": "cvai",
+          "store_id": "structural-cvai",
+          "source_state": "backlog"
+        },
+        "scope": "Synthetic retained task scope.",
+        "dependencies": [
+          "TASK-0050"
+        ],
+        "unresolved": [
+          "unmapped-source-issue"
+        ],
+        "history": [
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 1."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 2."
+          }
+        ]
+      },
+      "TASK-0052": {
+        "id": "TASK-0052",
+        "project_id": "project-0020",
+        "title": "Synthetic task TASK-0052",
+        "state": "done",
+        "provenance": {
+          "kind": "cvai",
+          "store_id": "structural-cvai",
+          "source_state": "completed"
+        },
+        "scope": "Synthetic retained task scope.",
+        "dependencies": [
+          "TASK-0048"
+        ],
+        "verification": "unavailable",
+        "history": [
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 1."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 2."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 3."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 4."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 5."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 6."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 7."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 8."
+          }
+        ]
+      },
+      "TASK-0053": {
+        "id": "TASK-0053",
+        "project_id": "project-0021",
+        "title": "Synthetic task TASK-0053",
+        "state": "done",
+        "provenance": {
+          "kind": "cvai",
+          "store_id": "structural-cvai",
+          "source_state": "completed"
+        },
+        "scope": "Synthetic retained task scope.",
+        "dependencies": [
+          "TASK-0054"
+        ],
+        "verification": "unavailable",
+        "history": [
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 1."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 2."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 3."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 4."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 5."
+          }
+        ]
+      },
+      "TASK-0054": {
+        "id": "TASK-0054",
+        "project_id": "project-0021",
+        "title": "Synthetic task TASK-0054",
+        "state": "done",
+        "provenance": {
+          "kind": "cvai",
+          "store_id": "structural-cvai",
+          "source_state": "completed"
+        },
+        "scope": "Synthetic retained task scope.",
+        "verification": "unavailable",
+        "history": [
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 1."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 2."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 3."
+          }
+        ]
+      },
+      "TASK-0055": {
+        "id": "TASK-0055",
+        "project_id": "project-0022",
+        "title": "Synthetic task TASK-0055",
+        "state": "paused",
+        "provenance": {
+          "kind": "cvai",
+          "store_id": "structural-cvai",
+          "source_state": "backlog"
+        },
+        "scope": "Synthetic retained task scope.",
+        "dependencies": [
+          "TASK-0095"
+        ],
+        "unresolved": [
+          "source-project-gate"
+        ]
+      },
+      "TASK-0056": {
+        "id": "TASK-0056",
+        "project_id": "project-0022",
+        "title": "Synthetic task TASK-0056",
+        "state": "paused",
+        "provenance": {
+          "kind": "cvai",
+          "store_id": "structural-cvai",
+          "source_state": "backlog"
+        },
+        "scope": "Synthetic retained task scope.",
+        "dependencies": [
+          "TASK-0057"
+        ],
+        "unresolved": [
+          "source-project-gate"
+        ],
+        "history": [
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 1."
+          }
+        ]
+      },
+      "TASK-0057": {
+        "id": "TASK-0057",
+        "project_id": "project-0022",
+        "title": "Synthetic task TASK-0057",
+        "state": "paused",
+        "provenance": {
+          "kind": "cvai",
+          "store_id": "structural-cvai",
+          "source_state": "backlog"
+        },
+        "scope": "Synthetic retained task scope.",
+        "dependencies": [
+          "TASK-0055"
+        ],
+        "unresolved": [
+          "source-project-gate"
+        ]
+      },
+      "TASK-0058": {
+        "id": "TASK-0058",
+        "project_id": "project-0023",
+        "title": "Synthetic task TASK-0058",
+        "state": "paused",
+        "provenance": {
+          "kind": "cvai",
+          "store_id": "structural-cvai",
+          "source_state": "backlog"
+        },
+        "scope": "Synthetic retained task scope.",
+        "dependencies": [
+          "TASK-0018",
+          "TASK-0061"
+        ],
+        "unresolved": [
+          "source-project-gate"
+        ]
+      },
+      "TASK-0059": {
+        "id": "TASK-0059",
+        "project_id": "project-0023",
+        "title": "Synthetic task TASK-0059",
+        "state": "paused",
+        "provenance": {
+          "kind": "cvai",
+          "store_id": "structural-cvai",
+          "source_state": "backlog"
+        },
+        "scope": "Synthetic retained task scope.",
+        "dependencies": [
+          "TASK-0082"
+        ],
+        "unresolved": [
+          "source-project-gate"
+        ]
+      },
+      "TASK-0060": {
+        "id": "TASK-0060",
+        "project_id": "project-0023",
+        "title": "Synthetic task TASK-0060",
+        "state": "paused",
+        "provenance": {
+          "kind": "cvai",
+          "store_id": "structural-cvai",
+          "source_state": "backlog"
+        },
+        "scope": "Synthetic retained task scope.",
+        "dependencies": [
+          "TASK-0058"
+        ],
+        "unresolved": [
+          "source-project-gate"
+        ]
+      },
+      "TASK-0061": {
+        "id": "TASK-0061",
+        "project_id": "project-0023",
+        "title": "Synthetic task TASK-0061",
+        "state": "paused",
+        "provenance": {
+          "kind": "cvai",
+          "store_id": "structural-cvai",
+          "source_state": "backlog"
+        },
+        "scope": "Synthetic retained task scope.",
+        "dependencies": [
+          "TASK-0059"
+        ],
+        "unresolved": [
+          "source-project-gate"
+        ]
+      },
+      "TASK-0062": {
+        "id": "TASK-0062",
+        "project_id": "project-0023",
+        "title": "Synthetic task TASK-0062",
+        "state": "paused",
+        "provenance": {
+          "kind": "cvai",
+          "store_id": "structural-cvai",
+          "source_state": "backlog"
+        },
+        "scope": "Synthetic retained task scope.",
+        "dependencies": [
+          "TASK-0060"
+        ],
+        "unresolved": [
+          "source-project-gate"
+        ],
+        "history": [
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 1."
+          }
+        ]
+      },
+      "TASK-0063": {
+        "id": "TASK-0063",
+        "project_id": "project-0024",
+        "title": "Synthetic task TASK-0063",
+        "state": "done",
+        "provenance": {
+          "kind": "cvai",
+          "store_id": "structural-cvai",
+          "source_state": "completed"
+        },
+        "scope": "Synthetic retained task scope.",
+        "verification": "unavailable"
+      },
+      "TASK-0064": {
+        "id": "TASK-0064",
+        "project_id": "project-0024",
+        "title": "Synthetic task TASK-0064",
+        "state": "done",
+        "provenance": {
+          "kind": "cvai",
+          "store_id": "structural-cvai",
+          "source_state": "completed"
+        },
+        "scope": "Synthetic retained task scope.",
+        "verification": "unavailable",
+        "history": [
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 1."
+          }
+        ]
+      },
+      "TASK-0065": {
+        "id": "TASK-0065",
+        "project_id": "project-0025",
+        "title": "Synthetic task TASK-0065",
+        "state": "paused",
+        "provenance": {
+          "kind": "cvai",
+          "store_id": "structural-cvai",
+          "source_state": "backlog"
+        },
+        "scope": "Synthetic retained task scope.",
+        "dependencies": [
+          "TASK-0067"
+        ],
+        "unresolved": [
+          "source-project-gate"
+        ]
+      },
+      "TASK-0066": {
+        "id": "TASK-0066",
+        "project_id": "project-0025",
+        "title": "Synthetic task TASK-0066",
+        "state": "paused",
+        "provenance": {
+          "kind": "cvai",
+          "store_id": "structural-cvai",
+          "source_state": "backlog"
+        },
+        "scope": "Synthetic retained task scope.",
+        "dependencies": [
+          "TASK-0065",
+          "TASK-0068"
+        ],
+        "unresolved": [
+          "source-project-gate"
+        ],
+        "history": [
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 1."
+          }
+        ]
+      },
+      "TASK-0067": {
+        "id": "TASK-0067",
+        "project_id": "project-0025",
+        "title": "Synthetic task TASK-0067",
+        "state": "paused",
+        "provenance": {
+          "kind": "cvai",
+          "store_id": "structural-cvai",
+          "source_state": "backlog"
+        },
+        "scope": "Synthetic retained task scope.",
+        "dependencies": [
+          "TASK-0010"
+        ],
+        "unresolved": [
+          "source-project-gate"
+        ]
+      },
+      "TASK-0068": {
+        "id": "TASK-0068",
+        "project_id": "project-0025",
+        "title": "Synthetic task TASK-0068",
+        "state": "paused",
+        "provenance": {
+          "kind": "cvai",
+          "store_id": "structural-cvai",
+          "source_state": "backlog"
+        },
+        "scope": "Synthetic retained task scope.",
+        "dependencies": [
+          "TASK-0067"
+        ],
+        "unresolved": [
+          "source-project-gate"
+        ]
+      },
+      "TASK-0069": {
+        "id": "TASK-0069",
+        "project_id": "project-0026",
+        "title": "Synthetic task TASK-0069",
+        "state": "done",
+        "provenance": {
+          "kind": "cvai",
+          "store_id": "structural-cvai",
+          "source_state": "completed"
+        },
+        "scope": "Synthetic retained task scope.",
+        "verification": "unavailable"
+      },
+      "TASK-0070": {
+        "id": "TASK-0070",
+        "project_id": "project-0026",
+        "title": "Synthetic task TASK-0070",
+        "state": "done",
+        "provenance": {
+          "kind": "cvai",
+          "store_id": "structural-cvai",
+          "source_state": "completed"
+        },
+        "scope": "Synthetic retained task scope.",
+        "acceptance_criteria": [
+          "Synthetic criterion 1.",
+          "Synthetic criterion 2.",
+          "Synthetic criterion 3.",
+          "Synthetic criterion 4.",
+          "Synthetic criterion 5.",
+          "Synthetic criterion 6.",
+          "Synthetic criterion 7.",
+          "Synthetic criterion 8.",
+          "Synthetic criterion 9.",
+          "Synthetic criterion 10.",
+          "Synthetic criterion 11."
+        ],
+        "verification": "unavailable",
+        "history": [
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 1."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 2."
+          }
+        ]
+      },
+      "TASK-0071": {
+        "id": "TASK-0071",
+        "project_id": "project-0027",
+        "title": "Synthetic task TASK-0071",
+        "state": "paused",
+        "provenance": {
+          "kind": "cvai",
+          "store_id": "structural-cvai",
+          "source_state": "backlog"
+        },
+        "scope": "Synthetic retained task scope.",
+        "dependencies": [
+          "TASK-0072"
+        ],
+        "unresolved": [
+          "source-project-gate"
+        ],
+        "history": [
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 1."
+          }
+        ]
+      },
+      "TASK-0072": {
+        "id": "TASK-0072",
+        "project_id": "project-0027",
+        "title": "Synthetic task TASK-0072",
+        "state": "paused",
+        "provenance": {
+          "kind": "cvai",
+          "store_id": "structural-cvai",
+          "source_state": "current"
+        },
+        "scope": "Synthetic retained task scope.",
+        "unresolved": [
+          "historical-claim",
+          "source-project-gate"
+        ],
+        "history": [
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 1."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 2."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 3."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 4."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 5."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 6."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 7."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 8."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 9."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 10."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 11."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 12."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 13."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 14."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 15."
+          }
+        ]
+      },
+      "TASK-0073": {
+        "id": "TASK-0073",
+        "project_id": "project-0027",
+        "title": "Synthetic task TASK-0073",
+        "state": "paused",
+        "provenance": {
+          "kind": "cvai",
+          "store_id": "structural-cvai",
+          "source_state": "backlog"
+        },
+        "scope": "Synthetic retained task scope.",
+        "unresolved": [
+          "source-project-gate"
+        ]
+      },
+      "TASK-0074": {
+        "id": "TASK-0074",
+        "project_id": "project-0027",
+        "title": "Synthetic task TASK-0074",
+        "state": "paused",
+        "provenance": {
+          "kind": "cvai",
+          "store_id": "structural-cvai",
+          "source_state": "backlog"
+        },
+        "scope": "Synthetic retained task scope.",
+        "dependencies": [
+          "TASK-0072"
+        ],
+        "unresolved": [
+          "source-project-gate"
+        ],
+        "history": [
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 1."
+          }
+        ]
+      },
+      "TASK-0075": {
+        "id": "TASK-0075",
+        "project_id": "project-0027",
+        "title": "Synthetic task TASK-0075",
+        "state": "paused",
+        "provenance": {
+          "kind": "cvai",
+          "store_id": "structural-cvai",
+          "source_state": "backlog"
+        },
+        "scope": "Synthetic retained task scope.",
+        "dependencies": [
+          "TASK-0073"
+        ],
+        "unresolved": [
+          "source-project-gate"
+        ]
+      },
+      "TASK-0076": {
+        "id": "TASK-0076",
+        "project_id": "project-0027",
+        "title": "Synthetic task TASK-0076",
+        "state": "paused",
+        "provenance": {
+          "kind": "cvai",
+          "store_id": "structural-cvai",
+          "source_state": "backlog"
+        },
+        "scope": "Synthetic retained task scope.",
+        "dependencies": [
+          "TASK-0072"
+        ],
+        "unresolved": [
+          "source-project-gate"
+        ],
+        "history": [
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 1."
+          }
+        ]
+      },
+      "TASK-0077": {
+        "id": "TASK-0077",
+        "project_id": "project-0028",
+        "title": "Synthetic task TASK-0077",
+        "state": "done",
+        "provenance": {
+          "kind": "cvai",
+          "store_id": "structural-cvai",
+          "source_state": "completed"
+        },
+        "scope": "Synthetic retained task scope.",
+        "verification": "unavailable",
+        "history": [
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 1."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 2."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 3."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 4."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 5."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 6."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 7."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 8."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 9."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 10."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 11."
+          }
+        ]
+      },
+      "TASK-0078": {
+        "id": "TASK-0078",
+        "project_id": "project-0028",
+        "title": "Synthetic task TASK-0078",
+        "state": "done",
+        "provenance": {
+          "kind": "cvai",
+          "store_id": "structural-cvai",
+          "source_state": "completed"
+        },
+        "scope": "Synthetic retained task scope.",
+        "verification": "unavailable",
+        "history": [
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 1."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 2."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 3."
+          }
+        ]
+      },
+      "TASK-0079": {
+        "id": "TASK-0079",
+        "project_id": "project-0028",
+        "title": "Synthetic task TASK-0079",
+        "state": "done",
+        "provenance": {
+          "kind": "cvai",
+          "store_id": "structural-cvai",
+          "source_state": "completed"
+        },
+        "scope": "Synthetic retained task scope.",
+        "verification": "unavailable",
+        "history": [
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 1."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 2."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 3."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 4."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 5."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 6."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 7."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 8."
+          }
+        ]
+      },
+      "TASK-0080": {
+        "id": "TASK-0080",
+        "project_id": "project-0028",
+        "title": "Synthetic task TASK-0080",
+        "state": "done",
+        "provenance": {
+          "kind": "cvai",
+          "store_id": "structural-cvai",
+          "source_state": "completed"
+        },
+        "scope": "Synthetic retained task scope.",
+        "verification": "unavailable",
+        "history": [
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 1."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 2."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 3."
+          }
+        ]
+      },
+      "TASK-0081": {
+        "id": "TASK-0081",
+        "project_id": "project-0028",
+        "title": "Synthetic task TASK-0081",
+        "state": "done",
+        "provenance": {
+          "kind": "cvai",
+          "store_id": "structural-cvai",
+          "source_state": "completed"
+        },
+        "scope": "Synthetic retained task scope.",
+        "verification": "unavailable",
+        "history": [
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 1."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 2."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 3."
+          }
+        ]
+      },
+      "TASK-0082": {
+        "id": "TASK-0082",
+        "project_id": "project-0028",
+        "title": "Synthetic task TASK-0082",
+        "state": "done",
+        "provenance": {
+          "kind": "cvai",
+          "store_id": "structural-cvai",
+          "source_state": "completed"
+        },
+        "scope": "Synthetic retained task scope.",
+        "verification": "unavailable",
+        "history": [
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 1."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 2."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 3."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 4."
+          }
+        ]
+      },
+      "TASK-0083": {
+        "id": "TASK-0083",
+        "project_id": "project-0029",
+        "title": "Synthetic task TASK-0083",
+        "state": "done",
+        "provenance": {
+          "kind": "cvai",
+          "store_id": "structural-cvai",
+          "source_state": "completed"
+        },
+        "scope": "Synthetic retained task scope.",
+        "verification": "unavailable",
+        "history": [
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 1."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 2."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 3."
+          }
+        ]
+      },
+      "TASK-0084": {
+        "id": "TASK-0084",
+        "project_id": "project-0029",
+        "title": "Synthetic task TASK-0084",
+        "state": "done",
+        "provenance": {
+          "kind": "cvai",
+          "store_id": "structural-cvai",
+          "source_state": "completed"
+        },
+        "scope": "Synthetic retained task scope.",
+        "verification": "unavailable",
+        "history": [
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 1."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 2."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 3."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 4."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 5."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 6."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 7."
+          }
+        ]
+      },
+      "TASK-0085": {
+        "id": "TASK-0085",
+        "project_id": "project-0029",
+        "title": "Synthetic task TASK-0085",
+        "state": "done",
+        "provenance": {
+          "kind": "cvai",
+          "store_id": "structural-cvai",
+          "source_state": "completed"
+        },
+        "scope": "Synthetic retained task scope.",
+        "verification": "unavailable",
+        "history": [
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 1."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 2."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 3."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 4."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 5."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 6."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 7."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 8."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 9."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 10."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 11."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 12."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 13."
+          }
+        ]
+      },
+      "TASK-0086": {
+        "id": "TASK-0086",
+        "project_id": "project-0029",
+        "title": "Synthetic task TASK-0086",
+        "state": "done",
+        "provenance": {
+          "kind": "cvai",
+          "store_id": "structural-cvai",
+          "source_state": "completed"
+        },
+        "scope": "Synthetic retained task scope.",
+        "verification": "unavailable",
+        "history": [
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 1."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 2."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 3."
+          }
+        ]
+      },
+      "TASK-0087": {
+        "id": "TASK-0087",
+        "project_id": "project-0029",
+        "title": "Synthetic task TASK-0087",
+        "state": "done",
+        "provenance": {
+          "kind": "cvai",
+          "store_id": "structural-cvai",
+          "source_state": "completed"
+        },
+        "scope": "Synthetic retained task scope.",
+        "verification": "unavailable",
+        "history": [
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 1."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 2."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 3."
+          }
+        ]
+      },
+      "TASK-0088": {
+        "id": "TASK-0088",
+        "project_id": "project-0030",
+        "title": "Synthetic task TASK-0088",
+        "state": "paused",
+        "provenance": {
+          "kind": "cvai",
+          "store_id": "structural-cvai",
+          "source_state": "backlog"
+        },
+        "scope": "Synthetic retained task scope.",
+        "dependencies": [
+          "TASK-0089"
+        ],
+        "unresolved": [
+          "source-project-gate"
+        ],
+        "history": [
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 1."
+          }
+        ]
+      },
+      "TASK-0089": {
+        "id": "TASK-0089",
+        "project_id": "project-0030",
+        "title": "Synthetic task TASK-0089",
+        "state": "paused",
+        "provenance": {
+          "kind": "cvai",
+          "store_id": "structural-cvai",
+          "source_state": "backlog"
+        },
+        "scope": "Synthetic retained task scope.",
+        "dependencies": [
+          "TASK-0014"
+        ],
+        "unresolved": [
+          "source-project-gate"
+        ]
+      },
+      "TASK-0090": {
+        "id": "TASK-0090",
+        "project_id": "project-0031",
+        "title": "Synthetic task TASK-0090",
+        "state": "paused",
+        "provenance": {
+          "kind": "cvai",
+          "store_id": "structural-cvai",
+          "source_state": "backlog"
+        },
+        "scope": "Synthetic retained task scope.",
+        "dependencies": [
+          "TASK-0093"
+        ],
+        "unresolved": [
+          "source-project-gate"
+        ]
+      },
+      "TASK-0091": {
+        "id": "TASK-0091",
+        "project_id": "project-0031",
+        "title": "Synthetic task TASK-0091",
+        "state": "paused",
+        "provenance": {
+          "kind": "cvai",
+          "store_id": "structural-cvai",
+          "source_state": "backlog"
+        },
+        "scope": "Synthetic retained task scope.",
+        "unresolved": [
+          "source-project-gate"
+        ]
+      },
+      "TASK-0092": {
+        "id": "TASK-0092",
+        "project_id": "project-0031",
+        "title": "Synthetic task TASK-0092",
+        "state": "paused",
+        "provenance": {
+          "kind": "cvai",
+          "store_id": "structural-cvai",
+          "source_state": "backlog"
+        },
+        "scope": "Synthetic retained task scope.",
+        "dependencies": [
+          "TASK-0090"
+        ],
+        "unresolved": [
+          "source-project-gate"
+        ],
+        "history": [
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 1."
+          }
+        ]
+      },
+      "TASK-0093": {
+        "id": "TASK-0093",
+        "project_id": "project-0031",
+        "title": "Synthetic task TASK-0093",
+        "state": "paused",
+        "provenance": {
+          "kind": "cvai",
+          "store_id": "structural-cvai",
+          "source_state": "backlog"
+        },
+        "scope": "Synthetic retained task scope.",
+        "dependencies": [
+          "TASK-0091"
+        ],
+        "unresolved": [
+          "source-project-gate"
+        ]
+      },
+      "TASK-0094": {
+        "id": "TASK-0094",
+        "project_id": "project-0032",
+        "title": "Synthetic task TASK-0094",
+        "state": "paused",
+        "provenance": {
+          "kind": "cvai",
+          "store_id": "structural-cvai",
+          "source_state": "backlog"
+        },
+        "scope": "Synthetic retained task scope.",
+        "dependencies": [
+          "TASK-0096"
+        ],
+        "unresolved": [
+          "source-project-gate"
+        ]
+      },
+      "TASK-0095": {
+        "id": "TASK-0095",
+        "project_id": "project-0032",
+        "title": "Synthetic task TASK-0095",
+        "state": "paused",
+        "provenance": {
+          "kind": "cvai",
+          "store_id": "structural-cvai",
+          "source_state": "backlog"
+        },
+        "scope": "Synthetic retained task scope.",
+        "dependencies": [
+          "TASK-0094"
+        ],
+        "unresolved": [
+          "source-project-gate"
+        ],
+        "history": [
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 1."
+          }
+        ]
+      },
+      "TASK-0096": {
+        "id": "TASK-0096",
+        "project_id": "project-0032",
+        "title": "Synthetic task TASK-0096",
+        "state": "paused",
+        "provenance": {
+          "kind": "cvai",
+          "store_id": "structural-cvai",
+          "source_state": "backlog"
+        },
+        "scope": "Synthetic retained task scope.",
+        "dependencies": [
+          "TASK-0009"
+        ],
+        "unresolved": [
+          "source-project-gate"
+        ]
+      },
+      "TASK-0097": {
+        "id": "TASK-0097",
+        "project_id": "project-0033",
+        "title": "Synthetic task TASK-0097",
+        "state": "done",
+        "provenance": {
+          "kind": "cvai",
+          "store_id": "structural-cvai",
+          "source_state": "completed"
+        },
+        "scope": "Synthetic retained task scope.",
+        "verification": "unavailable"
+      },
+      "TASK-0098": {
+        "id": "TASK-0098",
+        "project_id": "project-0034",
+        "title": "Synthetic task TASK-0098",
+        "state": "paused",
+        "provenance": {
+          "kind": "cvai",
+          "store_id": "structural-cvai",
+          "source_state": "backlog"
+        },
+        "scope": "Synthetic retained task scope.",
+        "dependencies": [
+          "TASK-0099"
+        ],
+        "unresolved": [
+          "source-project-gate"
+        ]
+      },
+      "TASK-0099": {
+        "id": "TASK-0099",
+        "project_id": "project-0034",
+        "title": "Synthetic task TASK-0099",
+        "state": "paused",
+        "provenance": {
+          "kind": "cvai",
+          "store_id": "structural-cvai",
+          "source_state": "backlog"
+        },
+        "scope": "Synthetic retained task scope.",
+        "unresolved": [
+          "source-project-gate"
+        ]
+      },
+      "TASK-0100": {
+        "id": "TASK-0100",
+        "project_id": "project-0034",
+        "title": "Synthetic task TASK-0100",
+        "state": "paused",
+        "provenance": {
+          "kind": "cvai",
+          "store_id": "structural-cvai",
+          "source_state": "backlog"
+        },
+        "scope": "Synthetic retained task scope.",
+        "dependencies": [
+          "TASK-0098"
+        ],
+        "unresolved": [
+          "source-project-gate"
+        ],
+        "history": [
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 1."
+          }
+        ]
+      },
+      "TASK-0101": {
+        "id": "TASK-0101",
+        "project_id": "project-0035",
+        "title": "Synthetic task TASK-0101",
+        "state": "paused",
+        "provenance": {
+          "kind": "cvai",
+          "store_id": "structural-cvai",
+          "source_state": "backlog"
+        },
+        "scope": "Synthetic retained task scope.",
+        "dependencies": [
+          "TASK-0103"
+        ],
+        "unresolved": [
+          "source-project-gate"
+        ],
+        "history": [
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 1."
+          }
+        ]
+      },
+      "TASK-0102": {
+        "id": "TASK-0102",
+        "project_id": "project-0035",
+        "title": "Synthetic task TASK-0102",
+        "state": "paused",
+        "provenance": {
+          "kind": "cvai",
+          "store_id": "structural-cvai",
+          "source_state": "backlog"
+        },
+        "scope": "Synthetic retained task scope.",
+        "dependencies": [
+          "TASK-0095"
+        ],
+        "unresolved": [
+          "source-project-gate"
+        ]
+      },
+      "TASK-0103": {
+        "id": "TASK-0103",
+        "project_id": "project-0035",
+        "title": "Synthetic task TASK-0103",
+        "state": "paused",
+        "provenance": {
+          "kind": "cvai",
+          "store_id": "structural-cvai",
+          "source_state": "backlog"
+        },
+        "scope": "Synthetic retained task scope.",
+        "dependencies": [
+          "TASK-0102",
+          "TASK-0014",
+          "TASK-0081",
+          "TASK-0080"
+        ],
+        "unresolved": [
+          "source-project-gate"
+        ]
+      },
+      "TASK-0104": {
+        "id": "TASK-0104",
+        "project_id": "project-0036",
+        "title": "Synthetic task TASK-0104",
+        "state": "done",
+        "provenance": {
+          "kind": "cvai",
+          "store_id": "structural-cvai",
+          "source_state": "completed"
+        },
+        "scope": "Synthetic retained task scope.",
+        "verification": "unavailable",
+        "history": [
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 1."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 2."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 3."
+          }
+        ]
+      },
+      "TASK-0105": {
+        "id": "TASK-0105",
+        "project_id": "project-0036",
+        "title": "Synthetic task TASK-0105",
+        "state": "paused",
+        "provenance": {
+          "kind": "cvai",
+          "store_id": "structural-cvai",
+          "source_state": "current"
+        },
+        "scope": "Synthetic retained task scope.",
+        "unresolved": [
+          "historical-claim"
+        ]
+      }
+    },
+    "actors": {},
+    "policy": {}
+  }
+}

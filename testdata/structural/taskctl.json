@@ -1,0 +1,3625 @@
+{
+  "format_version": 1,
+  "kind": "taskctl",
+  "description": "Allowlisted structural projection; arbitrary source strings and source record content are excluded.",
+  "source_counts": {
+    "projects": 4,
+    "tasks": 98,
+    "tracker_only": 0,
+    "unresolved_tasks": 3,
+    "source_states": {
+      "cancelled": 4,
+      "done": 43,
+      "ongoing": 1,
+      "paused": 4,
+      "planning": 46
+    }
+  },
+  "issue_counts": {},
+  "snapshot": {
+    "schema_version": 1,
+    "store_id": "structural-taskctl",
+    "revision": 0,
+    "projects": {
+      "project-0001": {
+        "id": "project-0001",
+        "title": "Synthetic project project-0001"
+      },
+      "project-0002": {
+        "id": "project-0002",
+        "title": "Synthetic project project-0002"
+      },
+      "project-0003": {
+        "id": "project-0003",
+        "title": "Synthetic project project-0003"
+      },
+      "project-0004": {
+        "id": "project-0004",
+        "title": "Synthetic project project-0004"
+      }
+    },
+    "stages": {
+      "stage-0001": {
+        "id": "stage-0001",
+        "project_id": "project-0002",
+        "title": "Synthetic stage stage-0001"
+      },
+      "stage-0002": {
+        "id": "stage-0002",
+        "project_id": "project-0002",
+        "title": "Synthetic stage stage-0002"
+      },
+      "stage-0003": {
+        "id": "stage-0003",
+        "project_id": "project-0002",
+        "title": "Synthetic stage stage-0003"
+      },
+      "stage-0004": {
+        "id": "stage-0004",
+        "project_id": "project-0002",
+        "title": "Synthetic stage stage-0004"
+      },
+      "stage-0005": {
+        "id": "stage-0005",
+        "project_id": "project-0002",
+        "title": "Synthetic stage stage-0005"
+      },
+      "stage-0006": {
+        "id": "stage-0006",
+        "project_id": "project-0002",
+        "title": "Synthetic stage stage-0006"
+      },
+      "stage-0007": {
+        "id": "stage-0007",
+        "project_id": "project-0002",
+        "title": "Synthetic stage stage-0007"
+      },
+      "stage-0008": {
+        "id": "stage-0008",
+        "project_id": "project-0003",
+        "title": "Synthetic stage stage-0008"
+      },
+      "stage-0009": {
+        "id": "stage-0009",
+        "project_id": "project-0003",
+        "title": "Synthetic stage stage-0009"
+      },
+      "stage-0010": {
+        "id": "stage-0010",
+        "project_id": "project-0003",
+        "title": "Synthetic stage stage-0010"
+      }
+    },
+    "tasks": {
+      "TASK-0001": {
+        "id": "TASK-0001",
+        "project_id": "project-0001",
+        "title": "Synthetic task TASK-0001",
+        "state": "paused",
+        "provenance": {
+          "kind": "taskctl",
+          "store_id": "structural-taskctl",
+          "source_state": "paused"
+        },
+        "scope": "Synthetic retained task scope.",
+        "steps": [
+          "Synthetic step 1.",
+          "Synthetic step 2.",
+          "Synthetic step 3.",
+          "Synthetic step 4."
+        ],
+        "acceptance_criteria": [
+          "Synthetic criterion 1.",
+          "Synthetic criterion 2.",
+          "Synthetic criterion 3.",
+          "Synthetic criterion 4.",
+          "Synthetic criterion 5.",
+          "Synthetic criterion 6.",
+          "Synthetic criterion 7.",
+          "Synthetic criterion 8."
+        ],
+        "unresolved": [
+          "historical-claim"
+        ],
+        "wait_reason": "Synthetic external condition.",
+        "history": [
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 1."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 2."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 3."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 4."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 5."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 6."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 7."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 8."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 9."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 10."
+          }
+        ]
+      },
+      "TASK-0002": {
+        "id": "TASK-0002",
+        "project_id": "project-0001",
+        "title": "Synthetic task TASK-0002",
+        "state": "done",
+        "provenance": {
+          "kind": "taskctl",
+          "store_id": "structural-taskctl",
+          "source_state": "done"
+        },
+        "scope": "Synthetic retained task scope.",
+        "steps": [
+          "Synthetic step 1.",
+          "Synthetic step 2.",
+          "Synthetic step 3.",
+          "Synthetic step 4."
+        ],
+        "acceptance_criteria": [
+          "Synthetic criterion 1.",
+          "Synthetic criterion 2."
+        ],
+        "history": [
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 1."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 2."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 3."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 4."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 5."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 6."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 7."
+          }
+        ]
+      },
+      "TASK-0003": {
+        "id": "TASK-0003",
+        "project_id": "project-0001",
+        "title": "Synthetic task TASK-0003",
+        "state": "cancelled",
+        "provenance": {
+          "kind": "taskctl",
+          "store_id": "structural-taskctl",
+          "source_state": "cancelled"
+        },
+        "scope": "Synthetic retained task scope.",
+        "steps": [
+          "Synthetic step 1.",
+          "Synthetic step 2."
+        ],
+        "acceptance_criteria": [
+          "Synthetic criterion 1.",
+          "Synthetic criterion 2.",
+          "Synthetic criterion 3."
+        ],
+        "history": [
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 1."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 2."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 3."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 4."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 5."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 6."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 7."
+          }
+        ]
+      },
+      "TASK-0004": {
+        "id": "TASK-0004",
+        "project_id": "project-0001",
+        "title": "Synthetic task TASK-0004",
+        "state": "paused",
+        "provenance": {
+          "kind": "taskctl",
+          "store_id": "structural-taskctl",
+          "source_state": "paused"
+        },
+        "scope": "Synthetic retained task scope.",
+        "steps": [
+          "Synthetic step 1.",
+          "Synthetic step 2.",
+          "Synthetic step 3."
+        ],
+        "acceptance_criteria": [
+          "Synthetic criterion 1.",
+          "Synthetic criterion 2.",
+          "Synthetic criterion 3.",
+          "Synthetic criterion 4.",
+          "Synthetic criterion 5."
+        ],
+        "unresolved": [
+          "historical-claim"
+        ],
+        "wait_reason": "Synthetic external condition.",
+        "history": [
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 1."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 2."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 3."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 4."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 5."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 6."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 7."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 8."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 9."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 10."
+          }
+        ]
+      },
+      "TASK-0005": {
+        "id": "TASK-0005",
+        "project_id": "project-0001",
+        "title": "Synthetic task TASK-0005",
+        "state": "planning",
+        "provenance": {
+          "kind": "taskctl",
+          "store_id": "structural-taskctl",
+          "source_state": "planning"
+        },
+        "scope": "Synthetic retained task scope.",
+        "steps": [
+          "Synthetic step 1.",
+          "Synthetic step 2.",
+          "Synthetic step 3."
+        ],
+        "acceptance_criteria": [
+          "Synthetic criterion 1.",
+          "Synthetic criterion 2.",
+          "Synthetic criterion 3."
+        ],
+        "dependencies": [
+          "TASK-0004"
+        ]
+      },
+      "TASK-0006": {
+        "id": "TASK-0006",
+        "project_id": "project-0002",
+        "title": "Synthetic task TASK-0006",
+        "state": "done",
+        "provenance": {
+          "kind": "taskctl",
+          "store_id": "structural-taskctl",
+          "source_state": "done"
+        },
+        "stage_id": "stage-0001",
+        "scope": "Synthetic retained task scope.",
+        "steps": [
+          "Synthetic step 1.",
+          "Synthetic step 2.",
+          "Synthetic step 3.",
+          "Synthetic step 4.",
+          "Synthetic step 5."
+        ],
+        "acceptance_criteria": [
+          "Synthetic criterion 1.",
+          "Synthetic criterion 2.",
+          "Synthetic criterion 3.",
+          "Synthetic criterion 4.",
+          "Synthetic criterion 5."
+        ],
+        "history": [
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 1."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 2."
+          }
+        ]
+      },
+      "TASK-0007": {
+        "id": "TASK-0007",
+        "project_id": "project-0002",
+        "title": "Synthetic task TASK-0007",
+        "state": "done",
+        "provenance": {
+          "kind": "taskctl",
+          "store_id": "structural-taskctl",
+          "source_state": "done"
+        },
+        "stage_id": "stage-0002",
+        "scope": "Synthetic retained task scope.",
+        "steps": [
+          "Synthetic step 1.",
+          "Synthetic step 2.",
+          "Synthetic step 3.",
+          "Synthetic step 4."
+        ],
+        "acceptance_criteria": [
+          "Synthetic criterion 1.",
+          "Synthetic criterion 2.",
+          "Synthetic criterion 3.",
+          "Synthetic criterion 4.",
+          "Synthetic criterion 5."
+        ],
+        "dependencies": [
+          "TASK-0052",
+          "TASK-0057"
+        ],
+        "history": [
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 1."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 2."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 3."
+          }
+        ]
+      },
+      "TASK-0008": {
+        "id": "TASK-0008",
+        "project_id": "project-0002",
+        "title": "Synthetic task TASK-0008",
+        "state": "done",
+        "provenance": {
+          "kind": "taskctl",
+          "store_id": "structural-taskctl",
+          "source_state": "done"
+        },
+        "stage_id": "stage-0003",
+        "scope": "Synthetic retained task scope.",
+        "steps": [
+          "Synthetic step 1.",
+          "Synthetic step 2.",
+          "Synthetic step 3.",
+          "Synthetic step 4.",
+          "Synthetic step 5."
+        ],
+        "acceptance_criteria": [
+          "Synthetic criterion 1.",
+          "Synthetic criterion 2.",
+          "Synthetic criterion 3.",
+          "Synthetic criterion 4."
+        ],
+        "dependencies": [
+          "TASK-0020",
+          "TASK-0030",
+          "TASK-0041",
+          "TASK-0052",
+          "TASK-0056",
+          "TASK-0057",
+          "TASK-0058",
+          "TASK-0007"
+        ],
+        "history": [
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 1."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 2."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 3."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 4."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 5."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 6."
+          }
+        ]
+      },
+      "TASK-0009": {
+        "id": "TASK-0009",
+        "project_id": "project-0002",
+        "title": "Synthetic task TASK-0009",
+        "state": "done",
+        "provenance": {
+          "kind": "taskctl",
+          "store_id": "structural-taskctl",
+          "source_state": "done"
+        },
+        "stage_id": "stage-0003",
+        "scope": "Synthetic retained task scope.",
+        "steps": [
+          "Synthetic step 1.",
+          "Synthetic step 2.",
+          "Synthetic step 3.",
+          "Synthetic step 4."
+        ],
+        "acceptance_criteria": [
+          "Synthetic criterion 1.",
+          "Synthetic criterion 2.",
+          "Synthetic criterion 3.",
+          "Synthetic criterion 4."
+        ],
+        "dependencies": [
+          "TASK-0008"
+        ],
+        "history": [
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 1."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 2."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 3."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 4."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 5."
+          }
+        ]
+      },
+      "TASK-0010": {
+        "id": "TASK-0010",
+        "project_id": "project-0002",
+        "title": "Synthetic task TASK-0010",
+        "state": "done",
+        "provenance": {
+          "kind": "taskctl",
+          "store_id": "structural-taskctl",
+          "source_state": "done"
+        },
+        "stage_id": "stage-0004",
+        "scope": "Synthetic retained task scope.",
+        "steps": [
+          "Synthetic step 1.",
+          "Synthetic step 2.",
+          "Synthetic step 3.",
+          "Synthetic step 4."
+        ],
+        "acceptance_criteria": [
+          "Synthetic criterion 1.",
+          "Synthetic criterion 2.",
+          "Synthetic criterion 3.",
+          "Synthetic criterion 4."
+        ],
+        "dependencies": [
+          "TASK-0008",
+          "TASK-0009"
+        ],
+        "history": [
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 1."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 2."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 3."
+          }
+        ]
+      },
+      "TASK-0011": {
+        "id": "TASK-0011",
+        "project_id": "project-0002",
+        "title": "Synthetic task TASK-0011",
+        "state": "done",
+        "provenance": {
+          "kind": "taskctl",
+          "store_id": "structural-taskctl",
+          "source_state": "done"
+        },
+        "stage_id": "stage-0004",
+        "scope": "Synthetic retained task scope.",
+        "steps": [
+          "Synthetic step 1.",
+          "Synthetic step 2.",
+          "Synthetic step 3."
+        ],
+        "acceptance_criteria": [
+          "Synthetic criterion 1.",
+          "Synthetic criterion 2.",
+          "Synthetic criterion 3."
+        ],
+        "dependencies": [
+          "TASK-0010"
+        ],
+        "history": [
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 1."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 2."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 3."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 4."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 5."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 6."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 7."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 8."
+          }
+        ]
+      },
+      "TASK-0012": {
+        "id": "TASK-0012",
+        "project_id": "project-0002",
+        "title": "Synthetic task TASK-0012",
+        "state": "done",
+        "provenance": {
+          "kind": "taskctl",
+          "store_id": "structural-taskctl",
+          "source_state": "done"
+        },
+        "stage_id": "stage-0005",
+        "scope": "Synthetic retained task scope.",
+        "steps": [
+          "Synthetic step 1.",
+          "Synthetic step 2."
+        ],
+        "acceptance_criteria": [
+          "Synthetic criterion 1.",
+          "Synthetic criterion 2.",
+          "Synthetic criterion 3."
+        ],
+        "dependencies": [
+          "TASK-0010",
+          "TASK-0011"
+        ],
+        "history": [
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 1."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 2."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 3."
+          }
+        ]
+      },
+      "TASK-0013": {
+        "id": "TASK-0013",
+        "project_id": "project-0002",
+        "title": "Synthetic task TASK-0013",
+        "state": "done",
+        "provenance": {
+          "kind": "taskctl",
+          "store_id": "structural-taskctl",
+          "source_state": "done"
+        },
+        "stage_id": "stage-0005",
+        "scope": "Synthetic retained task scope.",
+        "steps": [
+          "Synthetic step 1.",
+          "Synthetic step 2.",
+          "Synthetic step 3.",
+          "Synthetic step 4."
+        ],
+        "acceptance_criteria": [
+          "Synthetic criterion 1.",
+          "Synthetic criterion 2.",
+          "Synthetic criterion 3.",
+          "Synthetic criterion 4.",
+          "Synthetic criterion 5.",
+          "Synthetic criterion 6.",
+          "Synthetic criterion 7.",
+          "Synthetic criterion 8."
+        ],
+        "dependencies": [
+          "TASK-0010",
+          "TASK-0011"
+        ],
+        "history": [
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 1."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 2."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 3."
+          }
+        ]
+      },
+      "TASK-0014": {
+        "id": "TASK-0014",
+        "project_id": "project-0002",
+        "title": "Synthetic task TASK-0014",
+        "state": "done",
+        "provenance": {
+          "kind": "taskctl",
+          "store_id": "structural-taskctl",
+          "source_state": "done"
+        },
+        "stage_id": "stage-0006",
+        "scope": "Synthetic retained task scope.",
+        "steps": [
+          "Synthetic step 1.",
+          "Synthetic step 2.",
+          "Synthetic step 3.",
+          "Synthetic step 4.",
+          "Synthetic step 5.",
+          "Synthetic step 6.",
+          "Synthetic step 7."
+        ],
+        "acceptance_criteria": [
+          "Synthetic criterion 1.",
+          "Synthetic criterion 2.",
+          "Synthetic criterion 3.",
+          "Synthetic criterion 4.",
+          "Synthetic criterion 5.",
+          "Synthetic criterion 6.",
+          "Synthetic criterion 7.",
+          "Synthetic criterion 8."
+        ],
+        "dependencies": [
+          "TASK-0012",
+          "TASK-0013"
+        ],
+        "history": [
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 1."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 2."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 3."
+          }
+        ]
+      },
+      "TASK-0015": {
+        "id": "TASK-0015",
+        "project_id": "project-0002",
+        "title": "Synthetic task TASK-0015",
+        "state": "done",
+        "provenance": {
+          "kind": "taskctl",
+          "store_id": "structural-taskctl",
+          "source_state": "done"
+        },
+        "scope": "Synthetic retained task scope.",
+        "steps": [
+          "Synthetic step 1.",
+          "Synthetic step 2.",
+          "Synthetic step 3."
+        ],
+        "acceptance_criteria": [
+          "Synthetic criterion 1.",
+          "Synthetic criterion 2.",
+          "Synthetic criterion 3."
+        ],
+        "history": [
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 1."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 2."
+          }
+        ]
+      },
+      "TASK-0016": {
+        "id": "TASK-0016",
+        "project_id": "project-0002",
+        "title": "Synthetic task TASK-0016",
+        "state": "done",
+        "provenance": {
+          "kind": "taskctl",
+          "store_id": "structural-taskctl",
+          "source_state": "done"
+        },
+        "stage_id": "stage-0007",
+        "scope": "Synthetic retained task scope.",
+        "steps": [
+          "Synthetic step 1.",
+          "Synthetic step 2.",
+          "Synthetic step 3."
+        ],
+        "acceptance_criteria": [
+          "Synthetic criterion 1.",
+          "Synthetic criterion 2.",
+          "Synthetic criterion 3."
+        ],
+        "dependencies": [
+          "TASK-0014"
+        ],
+        "history": [
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 1."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 2."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 3."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 4."
+          }
+        ]
+      },
+      "TASK-0017": {
+        "id": "TASK-0017",
+        "project_id": "project-0002",
+        "title": "Synthetic task TASK-0017",
+        "state": "done",
+        "provenance": {
+          "kind": "taskctl",
+          "store_id": "structural-taskctl",
+          "source_state": "done"
+        },
+        "stage_id": "stage-0007",
+        "scope": "Synthetic retained task scope.",
+        "steps": [
+          "Synthetic step 1.",
+          "Synthetic step 2."
+        ],
+        "acceptance_criteria": [
+          "Synthetic criterion 1.",
+          "Synthetic criterion 2."
+        ],
+        "dependencies": [
+          "TASK-0014"
+        ],
+        "history": [
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 1."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 2."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 3."
+          }
+        ]
+      },
+      "TASK-0018": {
+        "id": "TASK-0018",
+        "project_id": "project-0002",
+        "title": "Synthetic task TASK-0018",
+        "state": "done",
+        "provenance": {
+          "kind": "taskctl",
+          "store_id": "structural-taskctl",
+          "source_state": "done"
+        },
+        "stage_id": "stage-0002",
+        "scope": "Synthetic retained task scope.",
+        "steps": [
+          "Synthetic step 1.",
+          "Synthetic step 2.",
+          "Synthetic step 3.",
+          "Synthetic step 4."
+        ],
+        "acceptance_criteria": [
+          "Synthetic criterion 1.",
+          "Synthetic criterion 2.",
+          "Synthetic criterion 3.",
+          "Synthetic criterion 4."
+        ],
+        "dependencies": [
+          "TASK-0007"
+        ],
+        "history": [
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 1."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 2."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 3."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 4."
+          }
+        ]
+      },
+      "TASK-0019": {
+        "id": "TASK-0019",
+        "project_id": "project-0002",
+        "title": "Synthetic task TASK-0019",
+        "state": "done",
+        "provenance": {
+          "kind": "taskctl",
+          "store_id": "structural-taskctl",
+          "source_state": "done"
+        },
+        "stage_id": "stage-0005",
+        "scope": "Synthetic retained task scope.",
+        "steps": [
+          "Synthetic step 1.",
+          "Synthetic step 2.",
+          "Synthetic step 3."
+        ],
+        "acceptance_criteria": [
+          "Synthetic criterion 1.",
+          "Synthetic criterion 2.",
+          "Synthetic criterion 3."
+        ],
+        "history": [
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 1."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 2."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 3."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 4."
+          }
+        ]
+      },
+      "TASK-0020": {
+        "id": "TASK-0020",
+        "project_id": "project-0002",
+        "title": "Synthetic task TASK-0020",
+        "state": "done",
+        "provenance": {
+          "kind": "taskctl",
+          "store_id": "structural-taskctl",
+          "source_state": "done"
+        },
+        "stage_id": "stage-0002",
+        "scope": "Synthetic retained task scope.",
+        "steps": [
+          "Synthetic step 1.",
+          "Synthetic step 2.",
+          "Synthetic step 3.",
+          "Synthetic step 4.",
+          "Synthetic step 5."
+        ],
+        "acceptance_criteria": [
+          "Synthetic criterion 1.",
+          "Synthetic criterion 2.",
+          "Synthetic criterion 3.",
+          "Synthetic criterion 4."
+        ],
+        "dependencies": [
+          "TASK-0006",
+          "TASK-0015"
+        ],
+        "history": [
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 1."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 2."
+          }
+        ]
+      },
+      "TASK-0021": {
+        "id": "TASK-0021",
+        "project_id": "project-0002",
+        "title": "Synthetic task TASK-0021",
+        "state": "done",
+        "provenance": {
+          "kind": "taskctl",
+          "store_id": "structural-taskctl",
+          "source_state": "done"
+        },
+        "scope": "Synthetic retained task scope.",
+        "steps": [
+          "Synthetic step 1.",
+          "Synthetic step 2.",
+          "Synthetic step 3.",
+          "Synthetic step 4.",
+          "Synthetic step 5.",
+          "Synthetic step 6."
+        ],
+        "acceptance_criteria": [
+          "Synthetic criterion 1.",
+          "Synthetic criterion 2."
+        ],
+        "dependencies": [
+          "TASK-0014"
+        ],
+        "history": [
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 1."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 2."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 3."
+          }
+        ]
+      },
+      "TASK-0022": {
+        "id": "TASK-0022",
+        "project_id": "project-0002",
+        "title": "Synthetic task TASK-0022",
+        "state": "paused",
+        "provenance": {
+          "kind": "taskctl",
+          "store_id": "structural-taskctl",
+          "source_state": "ongoing"
+        },
+        "scope": "Synthetic retained task scope.",
+        "steps": [
+          "Synthetic step 1.",
+          "Synthetic step 2.",
+          "Synthetic step 3.",
+          "Synthetic step 4.",
+          "Synthetic step 5.",
+          "Synthetic step 6.",
+          "Synthetic step 7.",
+          "Synthetic step 8.",
+          "Synthetic step 9."
+        ],
+        "acceptance_criteria": [
+          "Synthetic criterion 1.",
+          "Synthetic criterion 2.",
+          "Synthetic criterion 3."
+        ],
+        "dependencies": [
+          "TASK-0006",
+          "TASK-0015",
+          "TASK-0024",
+          "TASK-0026",
+          "TASK-0027"
+        ],
+        "unresolved": [
+          "historical-claim"
+        ],
+        "history": [
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 1."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 2."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 3."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 4."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 5."
+          }
+        ]
+      },
+      "TASK-0023": {
+        "id": "TASK-0023",
+        "project_id": "project-0002",
+        "title": "Synthetic task TASK-0023",
+        "state": "done",
+        "provenance": {
+          "kind": "taskctl",
+          "store_id": "structural-taskctl",
+          "source_state": "done"
+        },
+        "scope": "Synthetic retained task scope.",
+        "steps": [
+          "Synthetic step 1.",
+          "Synthetic step 2.",
+          "Synthetic step 3.",
+          "Synthetic step 4.",
+          "Synthetic step 5."
+        ],
+        "acceptance_criteria": [
+          "Synthetic criterion 1.",
+          "Synthetic criterion 2.",
+          "Synthetic criterion 3."
+        ],
+        "history": [
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 1."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 2."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 3."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 4."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 5."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 6."
+          }
+        ]
+      },
+      "TASK-0024": {
+        "id": "TASK-0024",
+        "project_id": "project-0002",
+        "title": "Synthetic task TASK-0024",
+        "state": "done",
+        "provenance": {
+          "kind": "taskctl",
+          "store_id": "structural-taskctl",
+          "source_state": "done"
+        },
+        "scope": "Synthetic retained task scope.",
+        "steps": [
+          "Synthetic step 1.",
+          "Synthetic step 2.",
+          "Synthetic step 3.",
+          "Synthetic step 4.",
+          "Synthetic step 5."
+        ],
+        "acceptance_criteria": [
+          "Synthetic criterion 1.",
+          "Synthetic criterion 2.",
+          "Synthetic criterion 3."
+        ],
+        "dependencies": [
+          "TASK-0023"
+        ],
+        "history": [
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 1."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 2."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 3."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 4."
+          }
+        ]
+      },
+      "TASK-0025": {
+        "id": "TASK-0025",
+        "project_id": "project-0002",
+        "title": "Synthetic task TASK-0025",
+        "state": "done",
+        "provenance": {
+          "kind": "taskctl",
+          "store_id": "structural-taskctl",
+          "source_state": "done"
+        },
+        "scope": "Synthetic retained task scope.",
+        "steps": [
+          "Synthetic step 1.",
+          "Synthetic step 2.",
+          "Synthetic step 3."
+        ],
+        "acceptance_criteria": [
+          "Synthetic criterion 1.",
+          "Synthetic criterion 2."
+        ],
+        "history": [
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 1."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 2."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 3."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 4."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 5."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 6."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 7."
+          }
+        ]
+      },
+      "TASK-0026": {
+        "id": "TASK-0026",
+        "project_id": "project-0002",
+        "title": "Synthetic task TASK-0026",
+        "state": "done",
+        "provenance": {
+          "kind": "taskctl",
+          "store_id": "structural-taskctl",
+          "source_state": "done"
+        },
+        "scope": "Synthetic retained task scope.",
+        "steps": [
+          "Synthetic step 1.",
+          "Synthetic step 2."
+        ],
+        "acceptance_criteria": [
+          "Synthetic criterion 1.",
+          "Synthetic criterion 2."
+        ],
+        "dependencies": [
+          "TASK-0025"
+        ],
+        "history": [
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 1."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 2."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 3."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 4."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 5."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 6."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 7."
+          }
+        ]
+      },
+      "TASK-0027": {
+        "id": "TASK-0027",
+        "project_id": "project-0002",
+        "title": "Synthetic task TASK-0027",
+        "state": "done",
+        "provenance": {
+          "kind": "taskctl",
+          "store_id": "structural-taskctl",
+          "source_state": "done"
+        },
+        "scope": "Synthetic retained task scope.",
+        "steps": [
+          "Synthetic step 1.",
+          "Synthetic step 2.",
+          "Synthetic step 3."
+        ],
+        "acceptance_criteria": [
+          "Synthetic criterion 1.",
+          "Synthetic criterion 2."
+        ],
+        "dependencies": [
+          "TASK-0023"
+        ],
+        "history": [
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 1."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 2."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 3."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 4."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 5."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 6."
+          }
+        ]
+      },
+      "TASK-0028": {
+        "id": "TASK-0028",
+        "project_id": "project-0002",
+        "title": "Synthetic task TASK-0028",
+        "state": "done",
+        "provenance": {
+          "kind": "taskctl",
+          "store_id": "structural-taskctl",
+          "source_state": "done"
+        },
+        "scope": "Synthetic retained task scope.",
+        "steps": [
+          "Synthetic step 1.",
+          "Synthetic step 2.",
+          "Synthetic step 3.",
+          "Synthetic step 4."
+        ],
+        "acceptance_criteria": [
+          "Synthetic criterion 1.",
+          "Synthetic criterion 2.",
+          "Synthetic criterion 3."
+        ],
+        "history": [
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 1."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 2."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 3."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 4."
+          }
+        ]
+      },
+      "TASK-0029": {
+        "id": "TASK-0029",
+        "project_id": "project-0002",
+        "title": "Synthetic task TASK-0029",
+        "state": "done",
+        "provenance": {
+          "kind": "taskctl",
+          "store_id": "structural-taskctl",
+          "source_state": "done"
+        },
+        "scope": "Synthetic retained task scope.",
+        "steps": [
+          "Synthetic step 1.",
+          "Synthetic step 2.",
+          "Synthetic step 3.",
+          "Synthetic step 4.",
+          "Synthetic step 5.",
+          "Synthetic step 6.",
+          "Synthetic step 7.",
+          "Synthetic step 8.",
+          "Synthetic step 9.",
+          "Synthetic step 10.",
+          "Synthetic step 11.",
+          "Synthetic step 12."
+        ],
+        "acceptance_criteria": [
+          "Synthetic criterion 1.",
+          "Synthetic criterion 2.",
+          "Synthetic criterion 3.",
+          "Synthetic criterion 4.",
+          "Synthetic criterion 5.",
+          "Synthetic criterion 6.",
+          "Synthetic criterion 7.",
+          "Synthetic criterion 8.",
+          "Synthetic criterion 9."
+        ],
+        "dependencies": [
+          "TASK-0026"
+        ],
+        "history": [
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 1."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 2."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 3."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 4."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 5."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 6."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 7."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 8."
+          }
+        ]
+      },
+      "TASK-0030": {
+        "id": "TASK-0030",
+        "project_id": "project-0002",
+        "title": "Synthetic task TASK-0030",
+        "state": "done",
+        "provenance": {
+          "kind": "taskctl",
+          "store_id": "structural-taskctl",
+          "source_state": "done"
+        },
+        "stage_id": "stage-0002",
+        "scope": "Synthetic retained task scope.",
+        "steps": [
+          "Synthetic step 1.",
+          "Synthetic step 2.",
+          "Synthetic step 3.",
+          "Synthetic step 4."
+        ],
+        "acceptance_criteria": [
+          "Synthetic criterion 1.",
+          "Synthetic criterion 2.",
+          "Synthetic criterion 3.",
+          "Synthetic criterion 4."
+        ],
+        "dependencies": [
+          "TASK-0006",
+          "TASK-0015"
+        ],
+        "history": [
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 1."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 2."
+          }
+        ]
+      },
+      "TASK-0031": {
+        "id": "TASK-0031",
+        "project_id": "project-0002",
+        "title": "Synthetic task TASK-0031",
+        "state": "done",
+        "provenance": {
+          "kind": "taskctl",
+          "store_id": "structural-taskctl",
+          "source_state": "done"
+        },
+        "scope": "Synthetic retained task scope.",
+        "steps": [
+          "Synthetic step 1.",
+          "Synthetic step 2.",
+          "Synthetic step 3.",
+          "Synthetic step 4.",
+          "Synthetic step 5.",
+          "Synthetic step 6."
+        ],
+        "acceptance_criteria": [
+          "Synthetic criterion 1.",
+          "Synthetic criterion 2.",
+          "Synthetic criterion 3.",
+          "Synthetic criterion 4.",
+          "Synthetic criterion 5.",
+          "Synthetic criterion 6.",
+          "Synthetic criterion 7.",
+          "Synthetic criterion 8."
+        ],
+        "dependencies": [
+          "TASK-0029"
+        ],
+        "history": [
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 1."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 2."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 3."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 4."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 5."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 6."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 7."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 8."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 9."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 10."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 11."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 12."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 13."
+          }
+        ]
+      },
+      "TASK-0032": {
+        "id": "TASK-0032",
+        "project_id": "project-0002",
+        "title": "Synthetic task TASK-0032",
+        "state": "done",
+        "provenance": {
+          "kind": "taskctl",
+          "store_id": "structural-taskctl",
+          "source_state": "done"
+        },
+        "scope": "Synthetic retained task scope.",
+        "steps": [
+          "Synthetic step 1.",
+          "Synthetic step 2.",
+          "Synthetic step 3.",
+          "Synthetic step 4.",
+          "Synthetic step 5."
+        ],
+        "acceptance_criteria": [
+          "Synthetic criterion 1.",
+          "Synthetic criterion 2.",
+          "Synthetic criterion 3.",
+          "Synthetic criterion 4.",
+          "Synthetic criterion 5.",
+          "Synthetic criterion 6."
+        ],
+        "dependencies": [
+          "TASK-0029"
+        ],
+        "history": [
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 1."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 2."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 3."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 4."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 5."
+          }
+        ]
+      },
+      "TASK-0033": {
+        "id": "TASK-0033",
+        "project_id": "project-0002",
+        "title": "Synthetic task TASK-0033",
+        "state": "done",
+        "provenance": {
+          "kind": "taskctl",
+          "store_id": "structural-taskctl",
+          "source_state": "done"
+        },
+        "scope": "Synthetic retained task scope.",
+        "steps": [
+          "Synthetic step 1.",
+          "Synthetic step 2.",
+          "Synthetic step 3.",
+          "Synthetic step 4."
+        ],
+        "acceptance_criteria": [
+          "Synthetic criterion 1.",
+          "Synthetic criterion 2.",
+          "Synthetic criterion 3."
+        ],
+        "dependencies": [
+          "TASK-0024"
+        ],
+        "history": [
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 1."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 2."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 3."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 4."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 5."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 6."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 7."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 8."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 9."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 10."
+          }
+        ]
+      },
+      "TASK-0034": {
+        "id": "TASK-0034",
+        "project_id": "project-0002",
+        "title": "Synthetic task TASK-0034",
+        "state": "done",
+        "provenance": {
+          "kind": "taskctl",
+          "store_id": "structural-taskctl",
+          "source_state": "done"
+        },
+        "scope": "Synthetic retained task scope.",
+        "steps": [
+          "Synthetic step 1.",
+          "Synthetic step 2."
+        ],
+        "acceptance_criteria": [
+          "Synthetic criterion 1.",
+          "Synthetic criterion 2.",
+          "Synthetic criterion 3."
+        ],
+        "history": [
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 1."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 2."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 3."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 4."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 5."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 6."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 7."
+          }
+        ]
+      },
+      "TASK-0035": {
+        "id": "TASK-0035",
+        "project_id": "project-0002",
+        "title": "Synthetic task TASK-0035",
+        "state": "cancelled",
+        "provenance": {
+          "kind": "taskctl",
+          "store_id": "structural-taskctl",
+          "source_state": "cancelled"
+        },
+        "scope": "Synthetic retained task scope.",
+        "steps": [
+          "Synthetic step 1.",
+          "Synthetic step 2.",
+          "Synthetic step 3.",
+          "Synthetic step 4."
+        ],
+        "acceptance_criteria": [
+          "Synthetic criterion 1.",
+          "Synthetic criterion 2.",
+          "Synthetic criterion 3."
+        ],
+        "history": [
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 1."
+          }
+        ]
+      },
+      "TASK-0036": {
+        "id": "TASK-0036",
+        "project_id": "project-0002",
+        "title": "Synthetic task TASK-0036",
+        "state": "planning",
+        "provenance": {
+          "kind": "taskctl",
+          "store_id": "structural-taskctl",
+          "source_state": "planning"
+        },
+        "scope": "Synthetic retained task scope.",
+        "steps": [
+          "Synthetic step 1.",
+          "Synthetic step 2.",
+          "Synthetic step 3."
+        ],
+        "acceptance_criteria": [
+          "Synthetic criterion 1.",
+          "Synthetic criterion 2.",
+          "Synthetic criterion 3."
+        ]
+      },
+      "TASK-0037": {
+        "id": "TASK-0037",
+        "project_id": "project-0002",
+        "title": "Synthetic task TASK-0037",
+        "state": "planning",
+        "provenance": {
+          "kind": "taskctl",
+          "store_id": "structural-taskctl",
+          "source_state": "planning"
+        },
+        "scope": "Synthetic retained task scope.",
+        "steps": [
+          "Synthetic step 1.",
+          "Synthetic step 2.",
+          "Synthetic step 3."
+        ],
+        "acceptance_criteria": [
+          "Synthetic criterion 1.",
+          "Synthetic criterion 2.",
+          "Synthetic criterion 3."
+        ]
+      },
+      "TASK-0038": {
+        "id": "TASK-0038",
+        "project_id": "project-0002",
+        "title": "Synthetic task TASK-0038",
+        "state": "planning",
+        "provenance": {
+          "kind": "taskctl",
+          "store_id": "structural-taskctl",
+          "source_state": "planning"
+        },
+        "scope": "Synthetic retained task scope.",
+        "steps": [
+          "Synthetic step 1.",
+          "Synthetic step 2.",
+          "Synthetic step 3."
+        ],
+        "acceptance_criteria": [
+          "Synthetic criterion 1.",
+          "Synthetic criterion 2.",
+          "Synthetic criterion 3."
+        ]
+      },
+      "TASK-0039": {
+        "id": "TASK-0039",
+        "project_id": "project-0002",
+        "title": "Synthetic task TASK-0039",
+        "state": "planning",
+        "provenance": {
+          "kind": "taskctl",
+          "store_id": "structural-taskctl",
+          "source_state": "planning"
+        },
+        "scope": "Synthetic retained task scope.",
+        "steps": [
+          "Synthetic step 1.",
+          "Synthetic step 2.",
+          "Synthetic step 3."
+        ],
+        "acceptance_criteria": [
+          "Synthetic criterion 1.",
+          "Synthetic criterion 2.",
+          "Synthetic criterion 3."
+        ]
+      },
+      "TASK-0040": {
+        "id": "TASK-0040",
+        "project_id": "project-0002",
+        "title": "Synthetic task TASK-0040",
+        "state": "planning",
+        "provenance": {
+          "kind": "taskctl",
+          "store_id": "structural-taskctl",
+          "source_state": "planning"
+        },
+        "scope": "Synthetic retained task scope.",
+        "steps": [
+          "Synthetic step 1.",
+          "Synthetic step 2.",
+          "Synthetic step 3.",
+          "Synthetic step 4.",
+          "Synthetic step 5."
+        ],
+        "acceptance_criteria": [
+          "Synthetic criterion 1.",
+          "Synthetic criterion 2.",
+          "Synthetic criterion 3.",
+          "Synthetic criterion 4."
+        ]
+      },
+      "TASK-0041": {
+        "id": "TASK-0041",
+        "project_id": "project-0002",
+        "title": "Synthetic task TASK-0041",
+        "state": "done",
+        "provenance": {
+          "kind": "taskctl",
+          "store_id": "structural-taskctl",
+          "source_state": "done"
+        },
+        "stage_id": "stage-0002",
+        "scope": "Synthetic retained task scope.",
+        "steps": [
+          "Synthetic step 1.",
+          "Synthetic step 2.",
+          "Synthetic step 3.",
+          "Synthetic step 4."
+        ],
+        "acceptance_criteria": [
+          "Synthetic criterion 1.",
+          "Synthetic criterion 2.",
+          "Synthetic criterion 3.",
+          "Synthetic criterion 4."
+        ],
+        "dependencies": [
+          "TASK-0020"
+        ],
+        "history": [
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 1."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 2."
+          }
+        ]
+      },
+      "TASK-0042": {
+        "id": "TASK-0042",
+        "project_id": "project-0002",
+        "title": "Synthetic task TASK-0042",
+        "state": "planning",
+        "provenance": {
+          "kind": "taskctl",
+          "store_id": "structural-taskctl",
+          "source_state": "planning"
+        },
+        "scope": "Synthetic retained task scope.",
+        "steps": [
+          "Synthetic step 1.",
+          "Synthetic step 2.",
+          "Synthetic step 3."
+        ],
+        "acceptance_criteria": [
+          "Synthetic criterion 1.",
+          "Synthetic criterion 2.",
+          "Synthetic criterion 3."
+        ]
+      },
+      "TASK-0043": {
+        "id": "TASK-0043",
+        "project_id": "project-0002",
+        "title": "Synthetic task TASK-0043",
+        "state": "planning",
+        "provenance": {
+          "kind": "taskctl",
+          "store_id": "structural-taskctl",
+          "source_state": "planning"
+        },
+        "scope": "Synthetic retained task scope.",
+        "steps": [
+          "Synthetic step 1.",
+          "Synthetic step 2.",
+          "Synthetic step 3."
+        ],
+        "acceptance_criteria": [
+          "Synthetic criterion 1.",
+          "Synthetic criterion 2.",
+          "Synthetic criterion 3."
+        ]
+      },
+      "TASK-0044": {
+        "id": "TASK-0044",
+        "project_id": "project-0002",
+        "title": "Synthetic task TASK-0044",
+        "state": "planning",
+        "provenance": {
+          "kind": "taskctl",
+          "store_id": "structural-taskctl",
+          "source_state": "planning"
+        },
+        "scope": "Synthetic retained task scope.",
+        "steps": [
+          "Synthetic step 1.",
+          "Synthetic step 2.",
+          "Synthetic step 3."
+        ],
+        "acceptance_criteria": [
+          "Synthetic criterion 1.",
+          "Synthetic criterion 2.",
+          "Synthetic criterion 3."
+        ]
+      },
+      "TASK-0045": {
+        "id": "TASK-0045",
+        "project_id": "project-0002",
+        "title": "Synthetic task TASK-0045",
+        "state": "planning",
+        "provenance": {
+          "kind": "taskctl",
+          "store_id": "structural-taskctl",
+          "source_state": "planning"
+        },
+        "scope": "Synthetic retained task scope.",
+        "steps": [
+          "Synthetic step 1.",
+          "Synthetic step 2.",
+          "Synthetic step 3."
+        ],
+        "acceptance_criteria": [
+          "Synthetic criterion 1.",
+          "Synthetic criterion 2.",
+          "Synthetic criterion 3."
+        ],
+        "dependencies": [
+          "TASK-0040"
+        ]
+      },
+      "TASK-0046": {
+        "id": "TASK-0046",
+        "project_id": "project-0002",
+        "title": "Synthetic task TASK-0046",
+        "state": "planning",
+        "provenance": {
+          "kind": "taskctl",
+          "store_id": "structural-taskctl",
+          "source_state": "planning"
+        },
+        "scope": "Synthetic retained task scope.",
+        "steps": [
+          "Synthetic step 1.",
+          "Synthetic step 2.",
+          "Synthetic step 3."
+        ],
+        "acceptance_criteria": [
+          "Synthetic criterion 1.",
+          "Synthetic criterion 2.",
+          "Synthetic criterion 3."
+        ],
+        "dependencies": [
+          "TASK-0037"
+        ]
+      },
+      "TASK-0047": {
+        "id": "TASK-0047",
+        "project_id": "project-0002",
+        "title": "Synthetic task TASK-0047",
+        "state": "planning",
+        "provenance": {
+          "kind": "taskctl",
+          "store_id": "structural-taskctl",
+          "source_state": "planning"
+        },
+        "scope": "Synthetic retained task scope.",
+        "steps": [
+          "Synthetic step 1.",
+          "Synthetic step 2.",
+          "Synthetic step 3."
+        ],
+        "acceptance_criteria": [
+          "Synthetic criterion 1.",
+          "Synthetic criterion 2.",
+          "Synthetic criterion 3."
+        ]
+      },
+      "TASK-0048": {
+        "id": "TASK-0048",
+        "project_id": "project-0002",
+        "title": "Synthetic task TASK-0048",
+        "state": "planning",
+        "provenance": {
+          "kind": "taskctl",
+          "store_id": "structural-taskctl",
+          "source_state": "planning"
+        },
+        "scope": "Synthetic retained task scope.",
+        "steps": [
+          "Synthetic step 1.",
+          "Synthetic step 2.",
+          "Synthetic step 3."
+        ],
+        "acceptance_criteria": [
+          "Synthetic criterion 1.",
+          "Synthetic criterion 2.",
+          "Synthetic criterion 3."
+        ]
+      },
+      "TASK-0049": {
+        "id": "TASK-0049",
+        "project_id": "project-0002",
+        "title": "Synthetic task TASK-0049",
+        "state": "planning",
+        "provenance": {
+          "kind": "taskctl",
+          "store_id": "structural-taskctl",
+          "source_state": "planning"
+        },
+        "scope": "Synthetic retained task scope.",
+        "steps": [
+          "Synthetic step 1.",
+          "Synthetic step 2.",
+          "Synthetic step 3."
+        ],
+        "acceptance_criteria": [
+          "Synthetic criterion 1.",
+          "Synthetic criterion 2.",
+          "Synthetic criterion 3."
+        ]
+      },
+      "TASK-0050": {
+        "id": "TASK-0050",
+        "project_id": "project-0002",
+        "title": "Synthetic task TASK-0050",
+        "state": "planning",
+        "provenance": {
+          "kind": "taskctl",
+          "store_id": "structural-taskctl",
+          "source_state": "planning"
+        },
+        "scope": "Synthetic retained task scope.",
+        "steps": [
+          "Synthetic step 1.",
+          "Synthetic step 2.",
+          "Synthetic step 3."
+        ],
+        "acceptance_criteria": [
+          "Synthetic criterion 1.",
+          "Synthetic criterion 2."
+        ]
+      },
+      "TASK-0051": {
+        "id": "TASK-0051",
+        "project_id": "project-0002",
+        "title": "Synthetic task TASK-0051",
+        "state": "planning",
+        "provenance": {
+          "kind": "taskctl",
+          "store_id": "structural-taskctl",
+          "source_state": "planning"
+        },
+        "scope": "Synthetic retained task scope.",
+        "steps": [
+          "Synthetic step 1.",
+          "Synthetic step 2.",
+          "Synthetic step 3."
+        ],
+        "acceptance_criteria": [
+          "Synthetic criterion 1.",
+          "Synthetic criterion 2."
+        ],
+        "dependencies": [
+          "TASK-0039"
+        ]
+      },
+      "TASK-0052": {
+        "id": "TASK-0052",
+        "project_id": "project-0002",
+        "title": "Synthetic task TASK-0052",
+        "state": "done",
+        "provenance": {
+          "kind": "taskctl",
+          "store_id": "structural-taskctl",
+          "source_state": "done"
+        },
+        "stage_id": "stage-0002",
+        "scope": "Synthetic retained task scope.",
+        "steps": [
+          "Synthetic step 1.",
+          "Synthetic step 2.",
+          "Synthetic step 3.",
+          "Synthetic step 4."
+        ],
+        "acceptance_criteria": [
+          "Synthetic criterion 1.",
+          "Synthetic criterion 2.",
+          "Synthetic criterion 3.",
+          "Synthetic criterion 4."
+        ],
+        "dependencies": [
+          "TASK-0041"
+        ],
+        "history": [
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 1."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 2."
+          }
+        ]
+      },
+      "TASK-0053": {
+        "id": "TASK-0053",
+        "project_id": "project-0002",
+        "title": "Synthetic task TASK-0053",
+        "state": "planning",
+        "provenance": {
+          "kind": "taskctl",
+          "store_id": "structural-taskctl",
+          "source_state": "planning"
+        },
+        "scope": "Synthetic retained task scope.",
+        "steps": [
+          "Synthetic step 1.",
+          "Synthetic step 2.",
+          "Synthetic step 3."
+        ],
+        "acceptance_criteria": [
+          "Synthetic criterion 1.",
+          "Synthetic criterion 2."
+        ]
+      },
+      "TASK-0054": {
+        "id": "TASK-0054",
+        "project_id": "project-0002",
+        "title": "Synthetic task TASK-0054",
+        "state": "planning",
+        "provenance": {
+          "kind": "taskctl",
+          "store_id": "structural-taskctl",
+          "source_state": "planning"
+        },
+        "scope": "Synthetic retained task scope.",
+        "steps": [
+          "Synthetic step 1.",
+          "Synthetic step 2.",
+          "Synthetic step 3."
+        ],
+        "acceptance_criteria": [
+          "Synthetic criterion 1.",
+          "Synthetic criterion 2.",
+          "Synthetic criterion 3."
+        ],
+        "dependencies": [
+          "TASK-0042",
+          "TASK-0043",
+          "TASK-0044",
+          "TASK-0047"
+        ]
+      },
+      "TASK-0055": {
+        "id": "TASK-0055",
+        "project_id": "project-0002",
+        "title": "Synthetic task TASK-0055",
+        "state": "planning",
+        "provenance": {
+          "kind": "taskctl",
+          "store_id": "structural-taskctl",
+          "source_state": "planning"
+        },
+        "scope": "Synthetic retained task scope.",
+        "steps": [
+          "Synthetic step 1.",
+          "Synthetic step 2.",
+          "Synthetic step 3."
+        ],
+        "acceptance_criteria": [
+          "Synthetic criterion 1.",
+          "Synthetic criterion 2."
+        ]
+      },
+      "TASK-0056": {
+        "id": "TASK-0056",
+        "project_id": "project-0002",
+        "title": "Synthetic task TASK-0056",
+        "state": "done",
+        "provenance": {
+          "kind": "taskctl",
+          "store_id": "structural-taskctl",
+          "source_state": "done"
+        },
+        "stage_id": "stage-0002",
+        "scope": "Synthetic retained task scope.",
+        "steps": [
+          "Synthetic step 1.",
+          "Synthetic step 2."
+        ],
+        "acceptance_criteria": [
+          "Synthetic criterion 1.",
+          "Synthetic criterion 2."
+        ],
+        "dependencies": [
+          "TASK-0020"
+        ],
+        "history": [
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 1."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 2."
+          }
+        ]
+      },
+      "TASK-0057": {
+        "id": "TASK-0057",
+        "project_id": "project-0002",
+        "title": "Synthetic task TASK-0057",
+        "state": "done",
+        "provenance": {
+          "kind": "taskctl",
+          "store_id": "structural-taskctl",
+          "source_state": "done"
+        },
+        "stage_id": "stage-0002",
+        "scope": "Synthetic retained task scope.",
+        "steps": [
+          "Synthetic step 1.",
+          "Synthetic step 2.",
+          "Synthetic step 3."
+        ],
+        "acceptance_criteria": [
+          "Synthetic criterion 1.",
+          "Synthetic criterion 2.",
+          "Synthetic criterion 3.",
+          "Synthetic criterion 4."
+        ],
+        "dependencies": [
+          "TASK-0030",
+          "TASK-0041"
+        ],
+        "history": [
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 1."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 2."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 3."
+          }
+        ]
+      },
+      "TASK-0058": {
+        "id": "TASK-0058",
+        "project_id": "project-0002",
+        "title": "Synthetic task TASK-0058",
+        "state": "done",
+        "provenance": {
+          "kind": "taskctl",
+          "store_id": "structural-taskctl",
+          "source_state": "done"
+        },
+        "stage_id": "stage-0002",
+        "scope": "Synthetic retained task scope.",
+        "steps": [
+          "Synthetic step 1.",
+          "Synthetic step 2.",
+          "Synthetic step 3.",
+          "Synthetic step 4.",
+          "Synthetic step 5."
+        ],
+        "acceptance_criteria": [
+          "Synthetic criterion 1.",
+          "Synthetic criterion 2.",
+          "Synthetic criterion 3.",
+          "Synthetic criterion 4."
+        ],
+        "dependencies": [
+          "TASK-0006",
+          "TASK-0015"
+        ],
+        "history": [
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 1."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 2."
+          }
+        ]
+      },
+      "TASK-0059": {
+        "id": "TASK-0059",
+        "project_id": "project-0003",
+        "title": "Synthetic task TASK-0059",
+        "state": "done",
+        "provenance": {
+          "kind": "taskctl",
+          "store_id": "structural-taskctl",
+          "source_state": "done"
+        },
+        "stage_id": "stage-0008",
+        "scope": "Synthetic retained task scope.",
+        "steps": [
+          "Synthetic step 1.",
+          "Synthetic step 2.",
+          "Synthetic step 3.",
+          "Synthetic step 4."
+        ],
+        "acceptance_criteria": [
+          "Synthetic criterion 1.",
+          "Synthetic criterion 2.",
+          "Synthetic criterion 3.",
+          "Synthetic criterion 4."
+        ],
+        "history": [
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 1."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 2."
+          }
+        ]
+      },
+      "TASK-0060": {
+        "id": "TASK-0060",
+        "project_id": "project-0003",
+        "title": "Synthetic task TASK-0060",
+        "state": "paused",
+        "provenance": {
+          "kind": "taskctl",
+          "store_id": "structural-taskctl",
+          "source_state": "paused"
+        },
+        "stage_id": "stage-0010",
+        "scope": "Synthetic retained task scope.",
+        "steps": [
+          "Synthetic step 1.",
+          "Synthetic step 2.",
+          "Synthetic step 3.",
+          "Synthetic step 4.",
+          "Synthetic step 5.",
+          "Synthetic step 6."
+        ],
+        "acceptance_criteria": [
+          "Synthetic criterion 1.",
+          "Synthetic criterion 2.",
+          "Synthetic criterion 3.",
+          "Synthetic criterion 4.",
+          "Synthetic criterion 5.",
+          "Synthetic criterion 6.",
+          "Synthetic criterion 7.",
+          "Synthetic criterion 8.",
+          "Synthetic criterion 9.",
+          "Synthetic criterion 10.",
+          "Synthetic criterion 11."
+        ],
+        "dependencies": [
+          "TASK-0072",
+          "TASK-0073",
+          "TASK-0074"
+        ],
+        "wait_reason": "Synthetic external condition.",
+        "history": [
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 1."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 2."
+          }
+        ]
+      },
+      "TASK-0061": {
+        "id": "TASK-0061",
+        "project_id": "project-0003",
+        "title": "Synthetic task TASK-0061",
+        "state": "planning",
+        "provenance": {
+          "kind": "taskctl",
+          "store_id": "structural-taskctl",
+          "source_state": "planning"
+        },
+        "stage_id": "stage-0010",
+        "scope": "Synthetic retained task scope.",
+        "acceptance_criteria": [
+          "Synthetic criterion 1.",
+          "Synthetic criterion 2."
+        ],
+        "dependencies": [
+          "TASK-0060"
+        ]
+      },
+      "TASK-0062": {
+        "id": "TASK-0062",
+        "project_id": "project-0003",
+        "title": "Synthetic task TASK-0062",
+        "state": "done",
+        "provenance": {
+          "kind": "taskctl",
+          "store_id": "structural-taskctl",
+          "source_state": "done"
+        },
+        "stage_id": "stage-0008",
+        "scope": "Synthetic retained task scope.",
+        "steps": [
+          "Synthetic step 1.",
+          "Synthetic step 2.",
+          "Synthetic step 3."
+        ],
+        "acceptance_criteria": [
+          "Synthetic criterion 1.",
+          "Synthetic criterion 2.",
+          "Synthetic criterion 3."
+        ],
+        "dependencies": [
+          "TASK-0067"
+        ],
+        "history": [
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 1."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 2."
+          }
+        ]
+      },
+      "TASK-0063": {
+        "id": "TASK-0063",
+        "project_id": "project-0003",
+        "title": "Synthetic task TASK-0063",
+        "state": "cancelled",
+        "provenance": {
+          "kind": "taskctl",
+          "store_id": "structural-taskctl",
+          "source_state": "cancelled"
+        },
+        "stage_id": "stage-0008",
+        "scope": "Synthetic retained task scope.",
+        "steps": [
+          "Synthetic step 1.",
+          "Synthetic step 2.",
+          "Synthetic step 3.",
+          "Synthetic step 4."
+        ],
+        "acceptance_criteria": [
+          "Synthetic criterion 1.",
+          "Synthetic criterion 2.",
+          "Synthetic criterion 3.",
+          "Synthetic criterion 4."
+        ],
+        "dependencies": [
+          "TASK-0069"
+        ],
+        "history": [
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 1."
+          }
+        ]
+      },
+      "TASK-0064": {
+        "id": "TASK-0064",
+        "project_id": "project-0003",
+        "title": "Synthetic task TASK-0064",
+        "state": "planning",
+        "provenance": {
+          "kind": "taskctl",
+          "store_id": "structural-taskctl",
+          "source_state": "planning"
+        },
+        "stage_id": "stage-0010",
+        "scope": "Synthetic retained task scope.",
+        "steps": [
+          "Synthetic step 1.",
+          "Synthetic step 2.",
+          "Synthetic step 3.",
+          "Synthetic step 4."
+        ],
+        "acceptance_criteria": [
+          "Synthetic criterion 1.",
+          "Synthetic criterion 2.",
+          "Synthetic criterion 3."
+        ],
+        "dependencies": [
+          "TASK-0060"
+        ]
+      },
+      "TASK-0065": {
+        "id": "TASK-0065",
+        "project_id": "project-0003",
+        "title": "Synthetic task TASK-0065",
+        "state": "done",
+        "provenance": {
+          "kind": "taskctl",
+          "store_id": "structural-taskctl",
+          "source_state": "done"
+        },
+        "stage_id": "stage-0010",
+        "scope": "Synthetic retained task scope.",
+        "steps": [
+          "Synthetic step 1.",
+          "Synthetic step 2.",
+          "Synthetic step 3.",
+          "Synthetic step 4."
+        ],
+        "acceptance_criteria": [
+          "Synthetic criterion 1.",
+          "Synthetic criterion 2.",
+          "Synthetic criterion 3.",
+          "Synthetic criterion 4."
+        ],
+        "dependencies": [
+          "TASK-0060"
+        ],
+        "history": [
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 1."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 2."
+          }
+        ]
+      },
+      "TASK-0066": {
+        "id": "TASK-0066",
+        "project_id": "project-0003",
+        "title": "Synthetic task TASK-0066",
+        "state": "planning",
+        "provenance": {
+          "kind": "taskctl",
+          "store_id": "structural-taskctl",
+          "source_state": "planning"
+        },
+        "stage_id": "stage-0009",
+        "scope": "Synthetic retained task scope.",
+        "steps": [
+          "Synthetic step 1.",
+          "Synthetic step 2.",
+          "Synthetic step 3.",
+          "Synthetic step 4."
+        ],
+        "acceptance_criteria": [
+          "Synthetic criterion 1.",
+          "Synthetic criterion 2.",
+          "Synthetic criterion 3."
+        ]
+      },
+      "TASK-0067": {
+        "id": "TASK-0067",
+        "project_id": "project-0003",
+        "title": "Synthetic task TASK-0067",
+        "state": "done",
+        "provenance": {
+          "kind": "taskctl",
+          "store_id": "structural-taskctl",
+          "source_state": "done"
+        },
+        "stage_id": "stage-0008",
+        "scope": "Synthetic retained task scope.",
+        "steps": [
+          "Synthetic step 1.",
+          "Synthetic step 2.",
+          "Synthetic step 3."
+        ],
+        "acceptance_criteria": [
+          "Synthetic criterion 1.",
+          "Synthetic criterion 2.",
+          "Synthetic criterion 3."
+        ],
+        "history": [
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 1."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 2."
+          }
+        ]
+      },
+      "TASK-0068": {
+        "id": "TASK-0068",
+        "project_id": "project-0003",
+        "title": "Synthetic task TASK-0068",
+        "state": "done",
+        "provenance": {
+          "kind": "taskctl",
+          "store_id": "structural-taskctl",
+          "source_state": "done"
+        },
+        "stage_id": "stage-0008",
+        "scope": "Synthetic retained task scope.",
+        "steps": [
+          "Synthetic step 1.",
+          "Synthetic step 2.",
+          "Synthetic step 3.",
+          "Synthetic step 4."
+        ],
+        "acceptance_criteria": [
+          "Synthetic criterion 1.",
+          "Synthetic criterion 2.",
+          "Synthetic criterion 3."
+        ],
+        "dependencies": [
+          "TASK-0059",
+          "TASK-0067"
+        ],
+        "history": [
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 1."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 2."
+          }
+        ]
+      },
+      "TASK-0069": {
+        "id": "TASK-0069",
+        "project_id": "project-0003",
+        "title": "Synthetic task TASK-0069",
+        "state": "cancelled",
+        "provenance": {
+          "kind": "taskctl",
+          "store_id": "structural-taskctl",
+          "source_state": "cancelled"
+        },
+        "stage_id": "stage-0008",
+        "scope": "Synthetic retained task scope.",
+        "steps": [
+          "Synthetic step 1.",
+          "Synthetic step 2.",
+          "Synthetic step 3.",
+          "Synthetic step 4.",
+          "Synthetic step 5."
+        ],
+        "acceptance_criteria": [
+          "Synthetic criterion 1.",
+          "Synthetic criterion 2.",
+          "Synthetic criterion 3.",
+          "Synthetic criterion 4.",
+          "Synthetic criterion 5.",
+          "Synthetic criterion 6."
+        ],
+        "history": [
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 1."
+          }
+        ]
+      },
+      "TASK-0070": {
+        "id": "TASK-0070",
+        "project_id": "project-0003",
+        "title": "Synthetic task TASK-0070",
+        "state": "done",
+        "provenance": {
+          "kind": "taskctl",
+          "store_id": "structural-taskctl",
+          "source_state": "done"
+        },
+        "stage_id": "stage-0008",
+        "scope": "Synthetic retained task scope.",
+        "steps": [
+          "Synthetic step 1.",
+          "Synthetic step 2.",
+          "Synthetic step 3.",
+          "Synthetic step 4."
+        ],
+        "acceptance_criteria": [
+          "Synthetic criterion 1.",
+          "Synthetic criterion 2.",
+          "Synthetic criterion 3."
+        ],
+        "dependencies": [
+          "TASK-0068"
+        ],
+        "history": [
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 1."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 2."
+          }
+        ]
+      },
+      "TASK-0071": {
+        "id": "TASK-0071",
+        "project_id": "project-0003",
+        "title": "Synthetic task TASK-0071",
+        "state": "done",
+        "provenance": {
+          "kind": "taskctl",
+          "store_id": "structural-taskctl",
+          "source_state": "done"
+        },
+        "stage_id": "stage-0008",
+        "scope": "Synthetic retained task scope.",
+        "steps": [
+          "Synthetic step 1.",
+          "Synthetic step 2.",
+          "Synthetic step 3."
+        ],
+        "acceptance_criteria": [
+          "Synthetic criterion 1.",
+          "Synthetic criterion 2.",
+          "Synthetic criterion 3.",
+          "Synthetic criterion 4."
+        ],
+        "dependencies": [
+          "TASK-0068"
+        ],
+        "history": [
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 1."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 2."
+          }
+        ]
+      },
+      "TASK-0072": {
+        "id": "TASK-0072",
+        "project_id": "project-0003",
+        "title": "Synthetic task TASK-0072",
+        "state": "paused",
+        "provenance": {
+          "kind": "taskctl",
+          "store_id": "structural-taskctl",
+          "source_state": "paused"
+        },
+        "stage_id": "stage-0009",
+        "scope": "Synthetic retained task scope.",
+        "steps": [
+          "Synthetic step 1.",
+          "Synthetic step 2.",
+          "Synthetic step 3.",
+          "Synthetic step 4."
+        ],
+        "acceptance_criteria": [
+          "Synthetic criterion 1.",
+          "Synthetic criterion 2.",
+          "Synthetic criterion 3.",
+          "Synthetic criterion 4.",
+          "Synthetic criterion 5.",
+          "Synthetic criterion 6.",
+          "Synthetic criterion 7."
+        ],
+        "dependencies": [
+          "TASK-0059",
+          "TASK-0067",
+          "TASK-0068",
+          "TASK-0069",
+          "TASK-0070",
+          "TASK-0071",
+          "TASK-0062",
+          "TASK-0063"
+        ],
+        "wait_reason": "Synthetic external condition.",
+        "history": [
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 1."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 2."
+          }
+        ]
+      },
+      "TASK-0073": {
+        "id": "TASK-0073",
+        "project_id": "project-0003",
+        "title": "Synthetic task TASK-0073",
+        "state": "done",
+        "provenance": {
+          "kind": "taskctl",
+          "store_id": "structural-taskctl",
+          "source_state": "done"
+        },
+        "stage_id": "stage-0009",
+        "scope": "Synthetic retained task scope.",
+        "steps": [
+          "Synthetic step 1.",
+          "Synthetic step 2.",
+          "Synthetic step 3.",
+          "Synthetic step 4."
+        ],
+        "acceptance_criteria": [
+          "Synthetic criterion 1.",
+          "Synthetic criterion 2.",
+          "Synthetic criterion 3.",
+          "Synthetic criterion 4."
+        ],
+        "dependencies": [
+          "TASK-0059",
+          "TASK-0067",
+          "TASK-0068",
+          "TASK-0069",
+          "TASK-0070",
+          "TASK-0071",
+          "TASK-0062",
+          "TASK-0063"
+        ],
+        "history": [
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 1."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 2."
+          }
+        ]
+      },
+      "TASK-0074": {
+        "id": "TASK-0074",
+        "project_id": "project-0003",
+        "title": "Synthetic task TASK-0074",
+        "state": "done",
+        "provenance": {
+          "kind": "taskctl",
+          "store_id": "structural-taskctl",
+          "source_state": "done"
+        },
+        "stage_id": "stage-0009",
+        "scope": "Synthetic retained task scope.",
+        "steps": [
+          "Synthetic step 1.",
+          "Synthetic step 2.",
+          "Synthetic step 3."
+        ],
+        "acceptance_criteria": [
+          "Synthetic criterion 1.",
+          "Synthetic criterion 2."
+        ],
+        "dependencies": [
+          "TASK-0059",
+          "TASK-0067",
+          "TASK-0068",
+          "TASK-0069",
+          "TASK-0070",
+          "TASK-0071",
+          "TASK-0062",
+          "TASK-0063"
+        ],
+        "history": [
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 1."
+          },
+          {
+            "action": "source-record",
+            "reason": "Synthetic retained history entry 2."
+          }
+        ]
+      },
+      "TASK-0075": {
+        "id": "TASK-0075",
+        "project_id": "project-0004",
+        "title": "Synthetic task TASK-0075",
+        "state": "planning",
+        "provenance": {
+          "kind": "taskctl",
+          "store_id": "structural-taskctl",
+          "source_state": "planning"
+        },
+        "scope": "Synthetic retained task scope.",
+        "steps": [
+          "Synthetic step 1.",
+          "Synthetic step 2.",
+          "Synthetic step 3."
+        ],
+        "acceptance_criteria": [
+          "Synthetic criterion 1.",
+          "Synthetic criterion 2.",
+          "Synthetic criterion 3."
+        ]
+      },
+      "TASK-0076": {
+        "id": "TASK-0076",
+        "project_id": "project-0004",
+        "title": "Synthetic task TASK-0076",
+        "state": "planning",
+        "provenance": {
+          "kind": "taskctl",
+          "store_id": "structural-taskctl",
+          "source_state": "planning"
+        },
+        "scope": "Synthetic retained task scope.",
+        "steps": [
+          "Synthetic step 1.",
+          "Synthetic step 2.",
+          "Synthetic step 3."
+        ],
+        "acceptance_criteria": [
+          "Synthetic criterion 1.",
+          "Synthetic criterion 2.",
+          "Synthetic criterion 3."
+        ],
+        "dependencies": [
+          "TASK-0096"
+        ]
+      },
+      "TASK-0077": {
+        "id": "TASK-0077",
+        "project_id": "project-0004",
+        "title": "Synthetic task TASK-0077",
+        "state": "planning",
+        "provenance": {
+          "kind": "taskctl",
+          "store_id": "structural-taskctl",
+          "source_state": "planning"
+        },
+        "scope": "Synthetic retained task scope.",
+        "steps": [
+          "Synthetic step 1.",
+          "Synthetic step 2.",
+          "Synthetic step 3."
+        ],
+        "acceptance_criteria": [
+          "Synthetic criterion 1.",
+          "Synthetic criterion 2.",
+          "Synthetic criterion 3."
+        ],
+        "dependencies": [
+          "TASK-0093",
+          "TASK-0096"
+        ]
+      },
+      "TASK-0078": {
+        "id": "TASK-0078",
+        "project_id": "project-0004",
+        "title": "Synthetic task TASK-0078",
+        "state": "planning",
+        "provenance": {
+          "kind": "taskctl",
+          "store_id": "structural-taskctl",
+          "source_state": "planning"
+        },
+        "scope": "Synthetic retained task scope.",
+        "steps": [
+          "Synthetic step 1.",
+          "Synthetic step 2.",
+          "Synthetic step 3."
+        ],
+        "acceptance_criteria": [
+          "Synthetic criterion 1.",
+          "Synthetic criterion 2.",
+          "Synthetic criterion 3."
+        ],
+        "dependencies": [
+          "TASK-0092",
+          "TASK-0093"
+        ]
+      },
+      "TASK-0079": {
+        "id": "TASK-0079",
+        "project_id": "project-0004",
+        "title": "Synthetic task TASK-0079",
+        "state": "planning",
+        "provenance": {
+          "kind": "taskctl",
+          "store_id": "structural-taskctl",
+          "source_state": "planning"
+        },
+        "scope": "Synthetic retained task scope.",
+        "steps": [
+          "Synthetic step 1.",
+          "Synthetic step 2.",
+          "Synthetic step 3."
+        ],
+        "acceptance_criteria": [
+          "Synthetic criterion 1.",
+          "Synthetic criterion 2.",
+          "Synthetic criterion 3."
+        ],
+        "dependencies": [
+          "TASK-0078",
+          "TASK-0095",
+          "TASK-0097",
+          "TASK-0098",
+          "TASK-0076",
+          "TASK-0077"
+        ]
+      },
+      "TASK-0080": {
+        "id": "TASK-0080",
+        "project_id": "project-0004",
+        "title": "Synthetic task TASK-0080",
+        "state": "planning",
+        "provenance": {
+          "kind": "taskctl",
+          "store_id": "structural-taskctl",
+          "source_state": "planning"
+        },
+        "scope": "Synthetic retained task scope.",
+        "steps": [
+          "Synthetic step 1.",
+          "Synthetic step 2.",
+          "Synthetic step 3."
+        ],
+        "acceptance_criteria": [
+          "Synthetic criterion 1.",
+          "Synthetic criterion 2.",
+          "Synthetic criterion 3."
+        ],
+        "dependencies": [
+          "TASK-0078",
+          "TASK-0094"
+        ]
+      },
+      "TASK-0081": {
+        "id": "TASK-0081",
+        "project_id": "project-0004",
+        "title": "Synthetic task TASK-0081",
+        "state": "planning",
+        "provenance": {
+          "kind": "taskctl",
+          "store_id": "structural-taskctl",
+          "source_state": "planning"
+        },
+        "scope": "Synthetic retained task scope.",
+        "steps": [
+          "Synthetic step 1.",
+          "Synthetic step 2.",
+          "Synthetic step 3.",
+          "Synthetic step 4."
+        ],
+        "acceptance_criteria": [
+          "Synthetic criterion 1.",
+          "Synthetic criterion 2.",
+          "Synthetic criterion 3."
+        ],
+        "dependencies": [
+          "TASK-0078",
+          "TASK-0083"
+        ]
+      },
+      "TASK-0082": {
+        "id": "TASK-0082",
+        "project_id": "project-0004",
+        "title": "Synthetic task TASK-0082",
+        "state": "planning",
+        "provenance": {
+          "kind": "taskctl",
+          "store_id": "structural-taskctl",
+          "source_state": "planning"
+        },
+        "scope": "Synthetic retained task scope.",
+        "steps": [
+          "Synthetic step 1.",
+          "Synthetic step 2.",
+          "Synthetic step 3."
+        ],
+        "acceptance_criteria": [
+          "Synthetic criterion 1.",
+          "Synthetic criterion 2.",
+          "Synthetic criterion 3."
+        ],
+        "dependencies": [
+          "TASK-0078"
+        ]
+      },
+      "TASK-0083": {
+        "id": "TASK-0083",
+        "project_id": "project-0004",
+        "title": "Synthetic task TASK-0083",
+        "state": "planning",
+        "provenance": {
+          "kind": "taskctl",
+          "store_id": "structural-taskctl",
+          "source_state": "planning"
+        },
+        "scope": "Synthetic retained task scope.",
+        "steps": [
+          "Synthetic step 1.",
+          "Synthetic step 2.",
+          "Synthetic step 3."
+        ],
+        "acceptance_criteria": [
+          "Synthetic criterion 1.",
+          "Synthetic criterion 2.",
+          "Synthetic criterion 3."
+        ]
+      },
+      "TASK-0084": {
+        "id": "TASK-0084",
+        "project_id": "project-0004",
+        "title": "Synthetic task TASK-0084",
+        "state": "planning",
+        "provenance": {
+          "kind": "taskctl",
+          "store_id": "structural-taskctl",
+          "source_state": "planning"
+        },
+        "scope": "Synthetic retained task scope.",
+        "steps": [
+          "Synthetic step 1.",
+          "Synthetic step 2.",
+          "Synthetic step 3."
+        ],
+        "acceptance_criteria": [
+          "Synthetic criterion 1.",
+          "Synthetic criterion 2.",
+          "Synthetic criterion 3."
+        ],
+        "dependencies": [
+          "TASK-0078",
+          "TASK-0095"
+        ]
+      },
+      "TASK-0085": {
+        "id": "TASK-0085",
+        "project_id": "project-0004",
+        "title": "Synthetic task TASK-0085",
+        "state": "planning",
+        "provenance": {
+          "kind": "taskctl",
+          "store_id": "structural-taskctl",
+          "source_state": "planning"
+        },
+        "scope": "Synthetic retained task scope.",
+        "steps": [
+          "Synthetic step 1.",
+          "Synthetic step 2.",
+          "Synthetic step 3."
+        ],
+        "acceptance_criteria": [
+          "Synthetic criterion 1.",
+          "Synthetic criterion 2.",
+          "Synthetic criterion 3."
+        ],
+        "dependencies": [
+          "TASK-0093",
+          "TASK-0096"
+        ]
+      },
+      "TASK-0086": {
+        "id": "TASK-0086",
+        "project_id": "project-0004",
+        "title": "Synthetic task TASK-0086",
+        "state": "planning",
+        "provenance": {
+          "kind": "taskctl",
+          "store_id": "structural-taskctl",
+          "source_state": "planning"
+        },
+        "scope": "Synthetic retained task scope.",
+        "steps": [
+          "Synthetic step 1.",
+          "Synthetic step 2.",
+          "Synthetic step 3."
+        ],
+        "acceptance_criteria": [
+          "Synthetic criterion 1.",
+          "Synthetic criterion 2.",
+          "Synthetic criterion 3."
+        ],
+        "dependencies": [
+          "TASK-0075"
+        ]
+      },
+      "TASK-0087": {
+        "id": "TASK-0087",
+        "project_id": "project-0004",
+        "title": "Synthetic task TASK-0087",
+        "state": "planning",
+        "provenance": {
+          "kind": "taskctl",
+          "store_id": "structural-taskctl",
+          "source_state": "planning"
+        },
+        "scope": "Synthetic retained task scope.",
+        "steps": [
+          "Synthetic step 1.",
+          "Synthetic step 2.",
+          "Synthetic step 3.",
+          "Synthetic step 4."
+        ],
+        "acceptance_criteria": [
+          "Synthetic criterion 1.",
+          "Synthetic criterion 2.",
+          "Synthetic criterion 3."
+        ],
+        "dependencies": [
+          "TASK-0097",
+          "TASK-0092",
+          "TASK-0095"
+        ]
+      },
+      "TASK-0088": {
+        "id": "TASK-0088",
+        "project_id": "project-0004",
+        "title": "Synthetic task TASK-0088",
+        "state": "planning",
+        "provenance": {
+          "kind": "taskctl",
+          "store_id": "structural-taskctl",
+          "source_state": "planning"
+        },
+        "scope": "Synthetic retained task scope.",
+        "steps": [
+          "Synthetic step 1.",
+          "Synthetic step 2.",
+          "Synthetic step 3."
+        ],
+        "acceptance_criteria": [
+          "Synthetic criterion 1.",
+          "Synthetic criterion 2.",
+          "Synthetic criterion 3."
+        ],
+        "dependencies": [
+          "TASK-0087",
+          "TASK-0094"
+        ]
+      },
+      "TASK-0089": {
+        "id": "TASK-0089",
+        "project_id": "project-0004",
+        "title": "Synthetic task TASK-0089",
+        "state": "planning",
+        "provenance": {
+          "kind": "taskctl",
+          "store_id": "structural-taskctl",
+          "source_state": "planning"
+        },
+        "scope": "Synthetic retained task scope.",
+        "steps": [
+          "Synthetic step 1.",
+          "Synthetic step 2.",
+          "Synthetic step 3."
+        ],
+        "acceptance_criteria": [
+          "Synthetic criterion 1.",
+          "Synthetic criterion 2.",
+          "Synthetic criterion 3."
+        ],
+        "dependencies": [
+          "TASK-0086",
+          "TASK-0083"
+        ]
+      },
+      "TASK-0090": {
+        "id": "TASK-0090",
+        "project_id": "project-0004",
+        "title": "Synthetic task TASK-0090",
+        "state": "planning",
+        "provenance": {
+          "kind": "taskctl",
+          "store_id": "structural-taskctl",
+          "source_state": "planning"
+        },
+        "scope": "Synthetic retained task scope.",
+        "steps": [
+          "Synthetic step 1.",
+          "Synthetic step 2.",
+          "Synthetic step 3."
+        ],
+        "acceptance_criteria": [
+          "Synthetic criterion 1.",
+          "Synthetic criterion 2.",
+          "Synthetic criterion 3."
+        ],
+        "dependencies": [
+          "TASK-0089"
+        ]
+      },
+      "TASK-0091": {
+        "id": "TASK-0091",
+        "project_id": "project-0004",
+        "title": "Synthetic task TASK-0091",
+        "state": "planning",
+        "provenance": {
+          "kind": "taskctl",
+          "store_id": "structural-taskctl",
+          "source_state": "planning"
+        },
+        "scope": "Synthetic retained task scope.",
+        "steps": [
+          "Synthetic step 1.",
+          "Synthetic step 2.",
+          "Synthetic step 3."
+        ],
+        "acceptance_criteria": [
+          "Synthetic criterion 1.",
+          "Synthetic criterion 2."
+        ]
+      },
+      "TASK-0092": {
+        "id": "TASK-0092",
+        "project_id": "project-0004",
+        "title": "Synthetic task TASK-0092",
+        "state": "planning",
+        "provenance": {
+          "kind": "taskctl",
+          "store_id": "structural-taskctl",
+          "source_state": "planning"
+        },
+        "scope": "Synthetic retained task scope.",
+        "steps": [
+          "Synthetic step 1.",
+          "Synthetic step 2.",
+          "Synthetic step 3."
+        ],
+        "acceptance_criteria": [
+          "Synthetic criterion 1.",
+          "Synthetic criterion 2."
+        ],
+        "dependencies": [
+          "TASK-0086"
+        ]
+      },
+      "TASK-0093": {
+        "id": "TASK-0093",
+        "project_id": "project-0004",
+        "title": "Synthetic task TASK-0093",
+        "state": "planning",
+        "provenance": {
+          "kind": "taskctl",
+          "store_id": "structural-taskctl",
+          "source_state": "planning"
+        },
+        "scope": "Synthetic retained task scope.",
+        "steps": [
+          "Synthetic step 1.",
+          "Synthetic step 2.",
+          "Synthetic step 3."
+        ],
+        "acceptance_criteria": [
+          "Synthetic criterion 1.",
+          "Synthetic criterion 2.",
+          "Synthetic criterion 3."
+        ],
+        "dependencies": [
+          "TASK-0075"
+        ]
+      },
+      "TASK-0094": {
+        "id": "TASK-0094",
+        "project_id": "project-0004",
+        "title": "Synthetic task TASK-0094",
+        "state": "planning",
+        "provenance": {
+          "kind": "taskctl",
+          "store_id": "structural-taskctl",
+          "source_state": "planning"
+        },
+        "scope": "Synthetic retained task scope.",
+        "steps": [
+          "Synthetic step 1.",
+          "Synthetic step 2.",
+          "Synthetic step 3.",
+          "Synthetic step 4."
+        ],
+        "acceptance_criteria": [
+          "Synthetic criterion 1.",
+          "Synthetic criterion 2.",
+          "Synthetic criterion 3."
+        ],
+        "dependencies": [
+          "TASK-0093",
+          "TASK-0095"
+        ]
+      },
+      "TASK-0095": {
+        "id": "TASK-0095",
+        "project_id": "project-0004",
+        "title": "Synthetic task TASK-0095",
+        "state": "planning",
+        "provenance": {
+          "kind": "taskctl",
+          "store_id": "structural-taskctl",
+          "source_state": "planning"
+        },
+        "scope": "Synthetic retained task scope.",
+        "steps": [
+          "Synthetic step 1.",
+          "Synthetic step 2.",
+          "Synthetic step 3."
+        ],
+        "acceptance_criteria": [
+          "Synthetic criterion 1.",
+          "Synthetic criterion 2.",
+          "Synthetic criterion 3."
+        ],
+        "dependencies": [
+          "TASK-0086"
+        ]
+      },
+      "TASK-0096": {
+        "id": "TASK-0096",
+        "project_id": "project-0004",
+        "title": "Synthetic task TASK-0096",
+        "state": "planning",
+        "provenance": {
+          "kind": "taskctl",
+          "store_id": "structural-taskctl",
+          "source_state": "planning"
+        },
+        "scope": "Synthetic retained task scope.",
+        "steps": [
+          "Synthetic step 1.",
+          "Synthetic step 2.",
+          "Synthetic step 3.",
+          "Synthetic step 4."
+        ],
+        "acceptance_criteria": [
+          "Synthetic criterion 1.",
+          "Synthetic criterion 2.",
+          "Synthetic criterion 3."
+        ],
+        "dependencies": [
+          "TASK-0091"
+        ]
+      },
+      "TASK-0097": {
+        "id": "TASK-0097",
+        "project_id": "project-0004",
+        "title": "Synthetic task TASK-0097",
+        "state": "planning",
+        "provenance": {
+          "kind": "taskctl",
+          "store_id": "structural-taskctl",
+          "source_state": "planning"
+        },
+        "scope": "Synthetic retained task scope.",
+        "steps": [
+          "Synthetic step 1.",
+          "Synthetic step 2.",
+          "Synthetic step 3."
+        ],
+        "acceptance_criteria": [
+          "Synthetic criterion 1.",
+          "Synthetic criterion 2.",
+          "Synthetic criterion 3."
+        ],
+        "dependencies": [
+          "TASK-0096"
+        ]
+      },
+      "TASK-0098": {
+        "id": "TASK-0098",
+        "project_id": "project-0004",
+        "title": "Synthetic task TASK-0098",
+        "state": "planning",
+        "provenance": {
+          "kind": "taskctl",
+          "store_id": "structural-taskctl",
+          "source_state": "planning"
+        },
+        "scope": "Synthetic retained task scope.",
+        "steps": [
+          "Synthetic step 1.",
+          "Synthetic step 2.",
+          "Synthetic step 3."
+        ],
+        "acceptance_criteria": [
+          "Synthetic criterion 1.",
+          "Synthetic criterion 2.",
+          "Synthetic criterion 3."
+        ],
+        "dependencies": [
+          "TASK-0096"
+        ]
+      }
+    },
+    "actors": {},
+    "policy": {}
+  }
+}

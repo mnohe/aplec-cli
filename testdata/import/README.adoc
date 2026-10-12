@@ -1,0 +1,7 @@
+= Anonymized source-format fixtures
+
+These committed samples are anonymized structural reductions of the four observed tracker layouts. Names, identities, locations, task text, times, and IDs are synthetic; they reproduce state and evidence shapes, not full original task bodies. Full source copies and reports belong only in ignored .local storage.
+
+Taskctl includes every source state, history, measured metrics, decision branches and unknown dependencies. Itur includes a tracker-only record, historical claim, retry, quarantine and conflicting completion. CVAI preserves rejection, verifier correction, multiple attempts and a paused project. Braid includes authoritative YAML, recorded events and manifest drift.
+
+Imports preserve inert source text and hashes. Historical claims never become active claims. No fixture has executable source checkout paths, integrations, credentials, or dispatch commands.

@@ -1,0 +1,9 @@
+---
+braid:
+  identifier: DEMO-A003
+  owner_project: demo
+  title: "Manifest drift"
+  state: history.completed
+  dependencies: []
+---
+= DEMO-A003: Manifest drift

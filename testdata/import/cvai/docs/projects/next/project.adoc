@@ -1,0 +1,5 @@
+= Paused sample follow-up
+:project-id: next
+:status: paused
+
+Depends on:: `demo`

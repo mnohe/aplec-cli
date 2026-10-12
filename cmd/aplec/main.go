@@ -1,0 +1,318 @@
+package main
+
+import (
+	"crypto/rand"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+
+	"aplec/internal/core"
+)
+
+const version = "0.0.0-bootstrap"
+
+func main() {
+	if err := run(os.Args[1:], os.Stdin, os.Stdout); err != nil {
+		_ = json.NewEncoder(os.Stderr).Encode(map[string]any{"ok": false, "error": err.Error()})
+		os.Exit(1)
+	}
+}
+
+type options map[string][]string
+
+func (o options) get(k string) string {
+	v := o[k]
+	if len(v) == 0 {
+		return ""
+	}
+	return v[len(v)-1]
+}
+
+func parse(args []string) ([]string, options, error) {
+	o := options{}
+	var words []string
+	allowed := " store actor file supervisor expected-revision operation-id project stage id title reason role session retry-at outcome evidence agent-cli output source kind format config interval "
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		if a == "--help" || a == "-h" {
+			return []string{"help"}, o, nil
+		}
+		if a == "--json" {
+			o["format"] = []string{"json"}
+			continue
+		}
+		if a == "--once" || a == "--watch" {
+			o[strings.TrimPrefix(a, "--")] = []string{"true"}
+			continue
+		}
+		if !strings.HasPrefix(a, "--") {
+			words = append(words, a)
+			continue
+		}
+		k, value, hasValue := strings.Cut(strings.TrimPrefix(a, "--"), "=")
+		if !strings.Contains(allowed, " "+k+" ") {
+			return nil, nil, fmt.Errorf("unknown option --%s", k)
+		}
+		if !hasValue {
+			i++
+			if i >= len(args) || strings.HasPrefix(args[i], "--") {
+				return nil, nil, fmt.Errorf("--%s requires a value", k)
+			}
+			value = args[i]
+		}
+		o[k] = append(o[k], value)
+	}
+	return words, o, nil
+}
+
+func encode(out io.Writer, v any) error {
+	e := json.NewEncoder(out)
+	e.SetIndent("", "  ")
+	return e.Encode(v)
+}
+
+func readJSON(path string, in io.Reader, dest any) error {
+	if path == "" {
+		return errors.New("--file is required (use - for standard input)")
+	}
+	if path != "-" {
+		f, err := os.Open(path)
+		if err != nil {
+			return err
+		}
+		defer f.Close()
+		in = f
+	}
+	d := json.NewDecoder(in)
+	d.DisallowUnknownFields()
+	if err := d.Decode(dest); err != nil {
+		return err
+	}
+	var extra any
+	if err := d.Decode(&extra); err != io.EOF {
+		return errors.New("expected exactly one JSON value")
+	}
+	return nil
+}
+
+func newID() string {
+	var b [16]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		panic(err)
+	}
+	return hex.EncodeToString(b[:])
+}
+
+func run(args []string, in io.Reader, out io.Writer) error {
+	words, opts, err := parse(args)
+	if err != nil {
+		return err
+	}
+	if len(words) == 0 || words[0] == "help" {
+		_, err = io.WriteString(out, help)
+		return err
+	}
+	command := words[0]
+	if command == "version" {
+		return encode(out, map[string]any{"version": version, "schema_version": core.SchemaVersion})
+	}
+	storePath := opts.get("store")
+	if storePath == "" {
+		storePath = filepath.Join(".aplec", "state.db")
+	}
+	if command == "restore" {
+		file := opts.get("file")
+		if file == "" {
+			return errors.New("restore requires --file (use - for stdin)")
+		}
+		if file != "-" {
+			f, e := os.Open(file)
+			if e != nil {
+				return e
+			}
+			defer f.Close()
+			in = f
+		}
+		if err = core.Restore(storePath, in); err != nil {
+			return err
+		}
+		return encode(out, map[string]any{"restored": storePath})
+	}
+	if command == "board" {
+		return board(opts, out)
+	}
+	if command == "convert" || command == "import" {
+		return convertCommand(command, opts, in, out, storePath)
+	}
+	if command == "monitor" {
+		return monitorCommand(words[1:], opts, in, out, storePath)
+	}
+	known := map[string]bool{"init": true, "show": true, "export": true, "backup": true, "apply": true, "project": true, "stage": true, "task": true, "actor": true, "grant": true, "policy": true}
+	if !known[command] {
+		return fmt.Errorf("unknown command %q; see aplec help", command)
+	}
+	if command == "init" && opts.get("supervisor") == "" {
+		return errors.New("init requires --supervisor identifying the human owner")
+	}
+	if command != "init" {
+		snapshot, readErr := core.ReadSnapshot(storePath)
+		if readErr != nil {
+			return fmt.Errorf("open store: %w (use aplec init first)", readErr)
+		}
+		if command == "show" || command == "export" {
+			if command == "show" && len(words) > 1 {
+				t, ok := snapshot.Tasks[words[1]]
+				if !ok {
+					return fmt.Errorf("unknown task %s", words[1])
+				}
+				return encode(out, t)
+			}
+			return encode(out, snapshot)
+		}
+	}
+	store, err := core.Open(storePath)
+	if err != nil {
+		return err
+	}
+	defer store.Close()
+	if command == "backup" {
+		target := opts.get("output")
+		if target == "" {
+			return errors.New("--output is required")
+		}
+		if err = store.Backup(target); err != nil {
+			return err
+		}
+		return encode(out, map[string]string{"backup": target})
+	}
+	r := core.Request{OperationID: opts.get("operation-id"), ActorID: opts.get("actor"), Reason: opts.get("reason"), ProjectID: opts.get("project"), StageID: opts.get("stage"), Role: opts.get("role"), SessionID: opts.get("session"), RetryAt: opts.get("retry-at"), Outcome: opts.get("outcome")}
+	if v := opts.get("expected-revision"); v != "" {
+		n, e := strconv.ParseInt(v, 10, 64)
+		if e != nil {
+			return e
+		}
+		r.ExpectedRevision = &n
+	}
+	if text := opts.get("evidence"); text != "" {
+		r.Evidence = []core.Evidence{{Summary: text}}
+	}
+	switch command {
+	case "init":
+		id := opts.get("supervisor")
+		if id == "" {
+			return errors.New("init requires --supervisor identifying the human owner")
+		}
+		s, e := store.Snapshot()
+		if e != nil {
+			return e
+		}
+		if len(s.Actors) != 0 {
+			return errors.New("store already initialized")
+		}
+		r.Action = "actor.register"
+		r.ActorID = id
+		r.Actor = &core.Actor{ID: id, Kind: "human", Name: id}
+	case "apply":
+		if err = readJSON(opts.get("file"), in, &r); err != nil {
+			return err
+		}
+	case "project", "stage", "task", "actor":
+		if len(words) < 2 {
+			return fmt.Errorf("%s requires an operation", command)
+		}
+		op := words[1]
+		if command == "actor" && op == "add" {
+			op = "register"
+		}
+		r.Action = command + "." + op
+		if command == "stage" && len(words) > 2 {
+			r.StageID = words[2]
+		}
+		if command == "project" && len(words) > 2 {
+			r.ProjectID = words[2]
+		}
+		if command == "task" && len(words) > 2 {
+			r.TaskID = words[2]
+		}
+		if r.TaskID == "" {
+			r.TaskID = opts.get("id")
+		}
+		if op == "create" || op == "update" || op == "register" {
+			switch command {
+			case "project":
+				r.Project = &core.Project{}
+				err = readJSON(opts.get("file"), in, r.Project)
+			case "stage":
+				r.Stage = &core.Stage{}
+				err = readJSON(opts.get("file"), in, r.Stage)
+			case "task":
+				r.Task = &core.Task{}
+				err = readJSON(opts.get("file"), in, r.Task)
+			case "actor":
+				r.Actor = &core.Actor{}
+				err = readJSON(opts.get("file"), in, r.Actor)
+			}
+			if err != nil {
+				return err
+			}
+		}
+	case "grant":
+		r.Action = "grant.create"
+		r.Grant = &core.Grant{}
+		if err = readJSON(opts.get("file"), in, r.Grant); err != nil {
+			return err
+		}
+	case "policy":
+		if len(words) != 2 || words[1] != "set" {
+			return errors.New("policy requires the set operation")
+		}
+		r.Action = "policy.set"
+		r.Policy = &core.Policy{}
+		if err = readJSON(opts.get("file"), in, r.Policy); err != nil {
+			return err
+		}
+		r.AgentCLIs = opts["agent-cli"]
+	}
+	if r.OperationID == "" {
+		r.OperationID = newID()
+	}
+	result, err := store.Apply(r)
+	if err != nil {
+		return err
+	}
+	return encode(out, result)
+}
+
+const help = `Aplec bootstrap — task authoring and execution
+
+  aplec init --store state.db --supervisor HUMAN
+  aplec actor add --store state.db --actor HUMAN --file actor.json
+  aplec project create --store state.db --actor ACTOR --file project.json
+  aplec stage create --store state.db --actor ACTOR --file stage.json
+  aplec task create --store state.db --actor ACTOR --file task.json
+  aplec task ready|claim|pause|resume|submit|verify|complete|cancel|reopen|note ID ...
+  aplec show [TASK] --store state.db
+  aplec board --store first.db --store second.db [--format json|text]
+  aplec apply --store state.db --file request.json
+  aplec grant --store state.db --actor HUMAN --file grant.json
+  aplec policy set --store state.db --actor HUMAN --file policy.json --expected-revision N
+  aplec export --store state.db
+  aplec backup --store state.db --output backup.json
+  aplec restore --store absent.db --file backup.json
+  aplec convert --kind taskctl|itur|cvai|braid --source SNAPSHOT_ROOT
+  aplec import --kind KIND --source SNAPSHOT_ROOT --store state.db --actor HUMAN --expected-revision N
+  aplec monitor --config monitor.json [--once]
+  aplec monitor recover --config monitor.json --session ID --actor SUPERVISOR --reason TEXT
+
+Mutations return JSON receipts. --file - reads JSON from stdin.
+Use --operation-id to retry a mutation safely; updates require --expected-revision.
+Claim: --actor ID --role implementer|verifier --session SESSION.
+Pause/cancel/reopen: --reason TEXT. Submit/verify: --evidence TEXT; verify: --outcome passed|failed.
+Actor identity is local attribution, not remote authentication. Keep the datastore access-controlled.
+`

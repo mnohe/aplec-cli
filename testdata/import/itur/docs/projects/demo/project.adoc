@@ -1,0 +1,3 @@
+= Example monitor workflow
+:project-id: demo
+:status: ongoing
