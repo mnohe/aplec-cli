@@ -1,0 +1,62 @@
+= Execution qualification
+
+This record separates executable regression checks from actual provider runs. The source projects remain on their existing trackers and monitors. Aplec's own development store and disposable copies provide the qualification environments.
+
+== Converted-project replay
+
+The monitor regression imports all four committed structural datasets into separate temporary databases: 598 tasks across 75 projects. Every imported project has an explicit worker command pointing to a disposable directory. The first drain launches no worker and preserves every imported task record. The tested inventories include 186 unresolved tasks and 89 tasks carrying a source-project gate; these groups can overlap.
+
+The same test then creates two new tasks with deliberately repeated identifiers in each of the four stores. Submission remains pending until independently verified; the dependent task cannot start early. Enabling a verifier for one store does not release work in another. The final drain completes all eight new tasks, retaining separate implementation and verification evidence and yielding 606 store-qualified board rows. Imported records remain unchanged throughout.
+
+This exposed redundant whole-store decoding in the scheduler. Filtering inert tasks and unrelated project commands before refreshing actual candidates reduced the observed inert scan from about 46 seconds to about 0.05 seconds in the local test. This is one regression workload on one machine, not a general performance benchmark. Claims still use current state and transactional revision checks.
+
+== Adapter failure and recovery checks
+
+Fake provider subprocesses exercise both provider protocols without contacting model services. Cases include strict structured outcomes, role restrictions, nonzero exits, malformed or truncated output, missing completion, questions and retained native conversations, duplicate worker exclusion, replaced claims, changed scope, unrelated concurrent updates, and interrupted outcome application.
+
+Persisted model output is not permission to apply an arbitrary request. The adapter binds it to the original datastore identity, task, actor, role, claim and invocation. An uncertain tracker write is retried using the recorded operation receipt before any further model work.
+
+Verifier continuation checks explicitly cover both questions and blocked outcomes: `task resume --role verifier` preserves the submitted result and the verifier session. Neither a fresh verifier claim nor a resume can bypass a future retry deadline.
+
+The final Windows test suite passed with all local copied-source fixtures enabled, along with `go vet` and the CLI build. The updated CLI also cross-compiled for Linux and macOS; these builds do not establish native runtime qualification. A backup of the current development store restored exactly into a separate database, where the candidate successfully recorded a copy-only update before promotion.
+
+== Real CLI trials
+
+The local qualification setup uses Codex CLI `0.157.0` and Claude Code `2.1.282`, authenticated through their existing installations. Initial trial models are configured as `gpt-6-luna` and `sonnet` for a small fixture. These names describe the requested models; provider aliases can resolve differently after upgrades.
+
+Each disposable fixture supplies fixed requirements, a Go module, a test file and a PowerShell check script. The Implementer supplies the missing function; the independent Verifier inspects it and runs the supplied tests. Test caches stay inside the disposable workspace. Root-level checks retain hashes of the fixed inputs and independently inspect the resulting artifact.
+
+The actual trials produced these results:
+
+* Claude implemented the greeting function and ran the fixed Go tests successfully. An independent local rerun also passed, and hashes confirmed that the supplied requirements, module, tests and check script were unchanged.
+* Claude first returned a question without creating the requested file. After an answer was recorded and the task explicitly resumed, it continued the same native conversation and wrote exactly the answered word plus a newline. Submission remains pending independent verification.
+* Codex asked for a fixed UTC offset, paused, and resumed the same native conversation after the answer. It submitted the correct calculation. Claude independently verified the recorded answer, calculation and ordering, and the monitor completed that tool-free task.
+* Codex could not implement or verify the filesystem fixture under the configured Windows execution policy. Both attempts remained visibly paused rather than becoming successful verification or completion.
+
+The initial runs exposed two configuration problems. The Codex adapter now passes the filesystem sandbox as an explicit root CLI option and can preserve the separately configured Windows sandbox implementation when ignoring user configuration. The PowerShell fixture check uses an explicit per-process execution policy for the known check script, allowed as that exact Claude command; no machine execution policy was changed.
+
+A subsequent non-model probe of the installed elevated Codex sandbox failed with `helper_unknown_error: setup refresh had errors`. Local sandbox diagnostics show runtime read/execute validation and workspace ACL setup errors. No machine-wide permissions, accounts or provider policy were changed. This host prerequisite remains unresolved; a successful native conversation is not proof of working sandboxed code execution.
+
+Real timeout and cancellation of active provider workloads remain unqualified; their failure handling is exercised by contained fake subprocesses. Both installed CLIs must complete the implementation and independent verification fixture before the full paired execution gate can pass. Fake-provider success alone does not qualify the installed provider CLIs.
+
+== Self-development trial
+
+Aplec's development store dispatched a bounded operator-documentation project: Claude authored the checklist, Codex inspected it in a read-only session and returned findings, and the original Claude conversation resumed for correction. Codex then accepted the revised document and the monitor completed the task.
+
+The orchestrating review still found two configuration distinctions the verifier had missed. A separate correction task preserved the earlier verdict and its error attribution. Claude corrected those points; a compound PowerShell inspection was rejected by Codex's policy, so verification stayed paused. After explicit resumption with `--role verifier`, a simple permitted file read succeeded under the unchanged read-only profile, the verdict passed and the monitor completed the correction. Hashes of the other documentation files remained unchanged across these correction runs.
+
+This is actual documentation self-use with intervention, not unattended code-development qualification. It demonstrates independently started sessions, rejected review, correction, retained conversations, blocked verification and explicit verifier continuation. It also records a verifier miss rather than treating an accepted result as infallible. Subsequent configuration and continuation documentation refinements are part of the still-open adapter qualification work.
+
+== Adoption boundary
+
+The monitor and adapters operate on Aplec datastores. Imports are snapshots, not synchronization with existing project trackers. Switching a live project requires resolving its conversion issues, configuring real worker directories, and explicitly choosing Aplec as its working tracker.
+
+Native provider sessions require their provider's retained session storage as well as Aplec runtime metadata. Bound provider, model, permissions and workspace configuration cannot be silently changed for an existing session. A deliberate provider-profile reset is not yet a supported monitor operation.
+
+An edited task record invalidates a stale worker outcome. This does not establish generic freshness of a verifier's verdict after arbitrary external edits to product files. The controlled trials compare concrete artifact hashes; broader worktree review and integration semantics remain qualification work.
+
+Actor IDs remain local attribution rather than authenticated Supervisor capabilities. Native Linux/macOS execution and upgrade qualification also remain separate gates. These limits prevent treating the current build as a universal replacement for all existing project monitors.
+
+Monitored built-in provider adapters currently support Windows; the provider-specific trial limits above still apply. Unix nested process-group ownership needs a dedicated implementation before a monitor can guarantee that killing its adapter also stops provider descendants; unsupported monitored dispatch must fail before launching a provider. Standalone Unix adapter execution is not a substitute for that qualification.
+
+See link:agent-workers.adoc[worker configuration and continuation] and link:bootstrap-status.adoc[the earlier bootstrap evidence].

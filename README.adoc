@@ -3,7 +3,7 @@
 
 Aplec is an execution product with a small documented protocol and configurable workflow policies. This development build starts with durable task authoring and adds independent worker execution. It is intended for developing Aplec itself before adoption by other projects.
 
-See link:docs/protocol.adoc[the operation protocol] and link:docs/bootstrap-status.adoc[validation evidence and remaining qualification gates].
+See link:docs/protocol.adoc[the operation protocol], link:docs/bootstrap-status.adoc[bootstrap evidence and remaining gates], link:docs/agent-workers.adoc[built-in worker configuration], and link:docs/execution-qualification.adoc[execution qualification and provider trial results].
 
 == Build and test
 
@@ -92,7 +92,7 @@ Human inspection is editable: the Supervisor can request or make modifications. 
 
 `aplec board --store first.db --store second.db` aggregates supplied datastores. `--format json` provides the same data to agents. Task identity includes its source store; equal task identifiers in different stores remain separate. See link:internal/runner/README.adoc[monitor configuration and recovery] for unattended execution.
 
-Monitor commands must explicitly identify the target store, project, working directory, executable, actor, and role. Imported source paths never become execution configuration. Worker process success alone is not task completion: workers use Aplec to submit evidence and record outcomes.
+Monitor commands must explicitly identify the target store, project, working directory, executable, actor, and role. Imported source paths never become execution configuration. Worker process success alone is not task completion. Custom workers record semantic outcomes through Aplec; the built-in Codex and Claude adapters validate structured provider outcomes and record the permitted transitions. Their configuration, retained native conversations and permission boundaries are described in link:docs/agent-workers.adoc[the worker guide].
 
 == Import and recovery
 
@@ -113,4 +113,4 @@ Run the live development store with a known-working installed build. Exercise ca
 
 The surrounding repository retains Braid's historical implementation and documents for comparison and selective reuse. The Aplec implementation in this directory has its own behavior and tests; inherited Braid role restrictions are not its specification. The old 0.4.0 line remains available for reassessment.
 
-An internal bootstrap is not an alpha for other projects. Alpha requires converted-snapshot behavioral tests, independent review, upgrade/recovery evidence, and a usable execution loop. Keep limitations and remaining work in Aplec's own development datastore rather than treating successful self-use as proof of general readiness.
+An internal bootstrap is not an alpha for other projects. Converted-store monitor replay and fake-provider recovery regressions pass; installed-provider qualification remains incomplete. See link:docs/execution-qualification.adoc[the qualification record] for actual trial evidence and platform limits. Alpha still requires the remaining provider, platform, upgrade/recovery and authority checks, independent review, and a usable execution loop. Keep limitations and remaining work in Aplec's own development datastore rather than treating successful self-use as proof of general readiness.

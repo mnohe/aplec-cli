@@ -688,6 +688,10 @@ func Run(ctx context.Context, c Config, once bool) error {
 				if busy[st.path+"\x00"+taskID] {
 					continue
 				}
+				candidate := snap.Tasks[taskID]
+				if !candidate.Submitted || candidate.State != "waiting" || candidate.Claim != nil {
+					continue
+				}
 				snap, err = st.store.Snapshot()
 				if err != nil {
 					return err
@@ -718,8 +722,15 @@ func Run(ctx context.Context, c Config, once bool) error {
 				if busy[key] {
 					continue
 				}
+				candidate := snap.Tasks[taskID]
+				if candidate.State != "ready" && candidate.State != "waiting" && candidate.State != "ongoing" {
+					continue
+				}
 				for _, cmd := range c.Commands {
-					if cmd.Store != st.path {
+					// Project membership is immutable. Avoid decoding the whole store
+					// for commands that cannot act on this task; refresh actual candidates
+					// below and retain transactional revision checks at launch.
+					if cmd.Store != st.path || cmd.ProjectID != candidate.ProjectID || occupied[cmd.Directory] {
 						continue
 					}
 					snap, err = st.store.Snapshot()

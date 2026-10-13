@@ -37,7 +37,7 @@ func (o options) get(k string) string {
 func parse(args []string) ([]string, options, error) {
 	o := options{}
 	var words []string
-	allowed := " store actor file supervisor expected-revision operation-id project stage id title reason role session retry-at outcome evidence agent-cli output source kind format config interval "
+	allowed := " store actor file supervisor expected-revision operation-id project stage id title reason role session retry-at outcome evidence agent-cli output source kind format config interval context "
 	for i := 0; i < len(args); i++ {
 		a := args[i]
 		if a == "--help" || a == "-h" {
@@ -152,6 +152,9 @@ func run(args []string, in io.Reader, out io.Writer) error {
 	}
 	if command == "monitor" {
 		return monitorCommand(words[1:], opts, in, out, storePath)
+	}
+	if command == "worker" {
+		return workerCommand(words[1:], opts, in, out)
 	}
 	known := map[string]bool{"init": true, "show": true, "export": true, "backup": true, "apply": true, "project": true, "stage": true, "task": true, "actor": true, "grant": true, "policy": true}
 	if !known[command] {
@@ -309,6 +312,7 @@ const help = `Aplec bootstrap — task authoring and execution
   aplec import --kind KIND --source SNAPSHOT_ROOT --store state.db --actor HUMAN --expected-revision N
   aplec monitor --config monitor.json [--once]
   aplec monitor recover --config monitor.json --session ID --actor SUPERVISOR --reason TEXT
+  aplec worker --config worker.json --context claimed-task.context.json
 
 Mutations return JSON receipts. --file - reads JSON from stdin.
 Use --operation-id to retry a mutation safely; updates require --expected-revision.

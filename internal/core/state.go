@@ -500,6 +500,17 @@ func transition(s *Snapshot, r Request) error {
 		if strings.TrimSpace(session) == "" {
 			return fmt.Errorf("claim needs a session_id")
 		}
+		// Timed waits apply to implementation resumption and verification dispatch,
+		// including explicit claims that would otherwise bypass a verifier's wait.
+		if t.RetryAt != "" && (r.Action == "task.resume" || role == "verifier") {
+			when, err := time.Parse(time.RFC3339Nano, t.RetryAt)
+			if err != nil {
+				return fmt.Errorf("retry_at must be RFC3339")
+			}
+			if time.Now().Before(when) {
+				return fmt.Errorf("retry is not due")
+			}
+		}
 		if role == "verifier" {
 			if !t.Submitted || (t.State != "waiting" && t.State != "paused") || t.Verification != "pending" {
 				return fmt.Errorf("task has no pending verification")
@@ -520,12 +531,6 @@ func transition(s *Snapshot, r Request) error {
 				}
 				if !contains(t.Implementers, r.ActorID) && !isSupervisor {
 					return fmt.Errorf("resume requires the recorded implementer or a Supervisor")
-				}
-				if t.RetryAt != "" {
-					when, _ := time.Parse(time.RFC3339Nano, t.RetryAt)
-					if time.Now().Before(when) {
-						return fmt.Errorf("retry is not due")
-					}
 				}
 				t.State = "ready"
 			}

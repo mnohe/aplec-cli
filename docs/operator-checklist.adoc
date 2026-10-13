@@ -1,0 +1,147 @@
+= Operator checklist
+:toc:
+
+This checklist is for operating the current internal Aplec build described in
+link:bootstrap-status.adoc[the bootstrap evidence] and
+link:execution-qualification.adoc[the execution qualification record]. It does
+not repeat their detail; follow those documents and
+link:agent-workers.adoc[the worker configuration guide] for the actual
+settings.
+
+== Before you start
+
+* [ ] Confirm you are operating the internal development build, not treating
+it as an alpha for an external project.
+* [ ] Keep a known-working installed executable and its predecessor alongside
+the live store, and take a portable backup before promoting any candidate
+build, e.g. `aplec backup --store <path> --output <file>`.
+* [ ] Rehearse the first promotion by restoring that backup into a separate
+database and updating the copy before touching the live store.
+
+== Set up datastore, project, directory, actor and provider explicitly
+
+* [ ] Use one consistent absolute path per datastore; never configure a
+symlink or hard-link alias as if it were an independent store.
+* [ ] Register the project and actor records you need in that datastore
+before dispatching any worker against it.
+* [ ] For each worker command, set an explicit `store`, `project_id`,
+`actor_id`, `role`, `executable`, and working `directory` — Aplec never
+infers these.
+* [ ] Give each provider its own JSON config (absolute executable path,
+model, timeout, and sandbox or permission mode); do not rely on the
+provider's own user-level defaults.
+* [ ] Set Codex's `ignore_user_config` to avoid loading its ordinary user
+configuration. Claude's empty strict MCP configuration only disables
+*inherited MCP servers* — it does not disable Claude's ordinary user
+configuration. Trusted project or administrator configuration can still
+apply to either provider, so neither setting is a guarantee every provider
+integration is disabled — inspect project-specific integrations during
+qualification.
+
+== Verification defaults and the two CLI names
+
+* [ ] Independent verification defaults on, but it is effectively
+unavailable until the Supervisor registers two distinct agent CLI names in
+the *datastore*, e.g. `policy set --agent-cli codex --agent-cli claude`
+(see link:../internal/runner/README.adoc[the runner guide] for the complete
+flag set). The monitor's command names (e.g. `codex-implementation` and a
+verifier command, configured per
+link:agent-workers.adoc[the worker configuration guide]) are a separate
+setting — they are *not* these datastore agent CLI names. Separately
+configure the implementer and verifier monitor commands, giving each its
+own registered `actor_id`; do not treat implementer or verifier as a fixed
+role permanently attached to an identity rather than whatever that
+configuration currently assigns.
+* [ ] For a Claude provider, restrict its `allowed_tools` to inspection plus
+the project's actual checks when it is acting as verifier, and add the
+editing tools it needs when it is acting as implementer; Codex does not use
+`allowed_tools` — control its access instead with the `sandbox` setting
+(`read-only` to inspect, `workspace-write` to make changes).
+* [ ] Leave any command that needs an unavailable permission to fail or
+return `question`; do not loosen defaults just to force a result through.
+
+== Run a disposable trial before live dispatch
+
+* [ ] Point a new worker configuration at a disposable fixture (its own
+module, test file and check script) before dispatching it against a live
+project directory.
+* [ ] Confirm the implementer changes only what the fixture asks for and the
+independent verifier runs the supplied checks against it.
+* [ ] Treat fake-provider regression success as necessary, not sufficient —
+only the real CLI trial results recorded in
+link:execution-qualification.adoc[the qualification record] qualify an
+installed provider for that role.
+* [ ] Do not treat Codex `workspace-write` execution on Windows as qualified
+yet: a non-model probe of the installed elevated Codex sandbox failed with
+`helper_unknown_error: setup refresh had errors`, and the real trial could
+not implement or verify a fixture under that sandbox — both attempts stayed
+paused rather than completing. A successful native Codex conversation (for
+example, a read-only question/answer exchange) is not proof that sandboxed
+code execution works. Re-check the qualification record for updated trial
+results before any live Codex `workspace-write` dispatch on Windows.
+
+== Answer questions and retain native sessions
+
+* [ ] When a task returns `question`, record the answer with `task note`
+before resuming it.
+* [ ] Resume the task explicitly under the actor that owns it, retaining its
+session and passing `--role verifier` when resuming verification (the
+default is Implementer); the adapter
+continues the saved native provider conversation rather than starting a new
+one or picking the most recent unrelated session.
+* [ ] Keep provider session storage and Aplec's own invocation records,
+outcome receipts and logs together — a datastore backup alone contains no
+provider conversation history.
+* [ ] Don't expect a resume to change an existing session's bound provider,
+model, permissions or workspace — those stay fixed for that native session,
+and a deliberate provider-profile reset is not yet a supported monitor
+operation.
+
+== Interpret blocked outcomes correctly
+
+* [ ] Treat `blocked` as distinct from `failed` (a completed but unsuccessful
+attempt) and from `question` (needs an answer to continue): a trial run that
+stayed visibly paused without completing — for example, Codex unable to
+execute under a broken sandbox prerequisite — is the kind of unresolved
+condition `blocked` is for, not necessarily a question requiring a human
+answer.
+* [ ] A zero exit status, an empty response, or an invalid verdict shape
+never completes a task, regardless of process exit — if a run looks
+"successful" but produced none of these, re-check it rather than assuming
+completion.
+* [ ] Once the blocking condition is resolved, resume the task explicitly
+under the responsible actor, the same way you would after a question.
+
+== Keep one board across explicit stores
+
+* [ ] Point the board at the specific datastore files you intend to watch by
+repeating `--store`, e.g. `aplec board --store <path1> --store <path2>`
+(table, JSON or watch view) — the board takes explicit store locations, not
+project arguments; one monitor configuration lists the specific projects and
+execution directories for each store.
+* [ ] Do not run an existing per-project monitor against the same converted
+store during a migration trial.
+
+== Recover deliberately
+
+* [ ] When recovering interrupted work, preserve the datastore, the
+provider's own session storage, and Aplec's invocation/outcome records
+together.
+* [ ] An outcome tied to a claim that was replaced or cancelled, or to task
+content that changed, is refused automatically — re-check the task's current
+state instead of forcing a replay.
+* [ ] Restore only publishes into an absent destination; it will not
+overwrite an existing database.
+
+== Keep adoption limits accurate
+
+* [ ] Do not represent this build as ready for external or live-project
+adoption. Supervisor privilege isolation, native Linux/macOS execution,
+upgrade qualification and practical console use remain open gates — see
+link:bootstrap-status.adoc[the bootstrap evidence] and
+link:execution-qualification.adoc[the qualification record].
+* [ ] Actor IDs are local attribution, not authentication; do not rely on
+them to enforce a privileged boundary.
+* [ ] Imports are snapshots, not synchronization with an existing tracker.
+Switching a live project to Aplec requires resolving its conversion issues
+and explicitly choosing Aplec as the working tracker for that project.

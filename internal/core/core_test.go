@@ -13,6 +13,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 )
 
 var serial atomic.Int64
@@ -644,5 +645,73 @@ func TestRestoreRejectsReceiptsBeforeCreatingFilesAndNeverOverwritesRace(t *test
 	got, err := os.ReadFile(target)
 	if err != nil || !bytes.Equal(got, sentinel) {
 		t.Fatal("concurrent destination changed")
+	}
+}
+
+func TestVerifierQuestionOrBlockResumesExplicitRoleAndSession(t *testing.T) {
+	for _, reason := range []string{"Question: choose the expected output", "Blocked: temporary review dependency"} {
+		for _, verdict := range []string{"passed", "failed"} {
+			t.Run(reason+"/"+verdict, func(t *testing.T) {
+				s, _ := newStore(t)
+				apply(t, s, Request{Action: "policy.set", Policy: &Policy{}, AgentCLIs: []string{"cli-a", "cli-b"}, ExpectedRevision: revision(t, s)})
+				newTask(t, s, "P-1")
+				ready(t, s, "P-1")
+				claim(t, s, "P-1", "worker", "implementer")
+				submit(t, s, "P-1")
+				claim(t, s, "P-1", "checker", "verifier")
+				apply(t, s, Request{Action: "task.pause", ActorID: "checker", TaskID: "P-1", Reason: reason})
+				rejects(t, s, Request{Action: "task.resume", ActorID: "checker", TaskID: "P-1"})
+				rejects(t, s, Request{Action: "task.resume", ActorID: "worker", TaskID: "P-1", Role: "verifier"})
+				apply(t, s, Request{Action: "task.note", TaskID: "P-1", Reason: "human supplied the missing answer or cleared the dependency"})
+				resumed := apply(t, s, Request{Action: "task.resume", ActorID: "checker", TaskID: "P-1", Role: "verifier"}).Task
+				if !resumed.Submitted || resumed.Verification != "pending" || resumed.Claim == nil || resumed.Claim.Role != "verifier" || resumed.Claim.SessionID != "checker-session" || len(resumed.Implementers) != 1 || resumed.Implementers[0] != "worker" {
+					t.Fatalf("verification context lost: %+v", resumed)
+				}
+				reviewed := apply(t, s, Request{Action: "task.verify", ActorID: "checker", TaskID: "P-1", Outcome: verdict, Evidence: []Evidence{{Summary: "independent result checked"}}}).Task
+				if reviewed.Claim != nil || reviewed.Verification != verdict {
+					t.Fatalf("verdict not retained: %+v", reviewed)
+				}
+				if verdict == "passed" {
+					apply(t, s, Request{Action: "task.complete", ActorID: "worker", TaskID: "P-1"})
+				} else if reviewed.Submitted || reviewed.State != "paused" {
+					t.Fatal("rejected verification did not request correction")
+				}
+			})
+		}
+	}
+}
+func TestVerifierTimedWaitBlocksEarlyClaimAndResume(t *testing.T) {
+	for _, action := range []string{"task.claim", "task.resume"} {
+		for _, future := range []bool{true, false} {
+			t.Run(fmt.Sprintf("%s/future=%v", action, future), func(t *testing.T) {
+				s, _ := newStore(t)
+				apply(t, s, Request{Action: "policy.set", Policy: &Policy{}, AgentCLIs: []string{"cli-a", "cli-b"}, ExpectedRevision: revision(t, s)})
+				newTask(t, s, "P-1")
+				ready(t, s, "P-1")
+				claim(t, s, "P-1", "worker", "implementer")
+				submit(t, s, "P-1")
+				claim(t, s, "P-1", "checker", "verifier")
+				delta := -time.Minute
+				if future {
+					delta = time.Hour
+				}
+				when := time.Now().Add(delta).UTC().Format(time.RFC3339Nano)
+				apply(t, s, Request{Action: "task.pause", ActorID: "checker", TaskID: "P-1", Reason: "waiting for review dependency", RetryAt: when})
+				request := Request{Action: action, ActorID: "checker", TaskID: "P-1", Role: "verifier", SessionID: "checker-session"}
+				if future {
+					rejects(t, s, request)
+					task := snap(t, s).Tasks["P-1"]
+					if task.Claim != nil || task.RetryAt != when || !task.Submitted || task.Verification != "pending" {
+						t.Fatal("early verifier dispatch changed wait")
+					}
+				} else {
+					apply(t, s, request)
+					task := snap(t, s).Tasks["P-1"]
+					if task.Claim == nil || task.Claim.Role != "verifier" || task.RetryAt != "" {
+						t.Fatal("due verifier did not resume")
+					}
+				}
+			})
+		}
 	}
 }

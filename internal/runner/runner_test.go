@@ -86,6 +86,9 @@ func TestWorkerHelper(t *testing.T) {
 		}
 		time.Sleep(30 * time.Second)
 		return
+	case "blocked":
+		req.Action = "task.pause"
+		req.Reason = "Blocked: review dependency"
 	case "question":
 		req.Action = "task.pause"
 		req.Reason = "Question: which color?"
@@ -496,5 +499,42 @@ func TestAuditedRecoveryRequiresSupervisorAndExplicitResume(t *testing.T) {
 	runOnce(t, cfg)
 	if taskState(t, p).State != "done" {
 		t.Fatal("recovered session could not resume")
+	}
+}
+
+func TestVerifierPauseAndExplicitResumeLaunchesSameSession(t *testing.T) {
+	for _, reasonMode := range []string{"question", "blocked"} {
+		t.Run(reasonMode, func(t *testing.T) {
+			p, cfg := fixture(t, true)
+			cfg.Commands[1].Env["APLEC_TEST_MODE"] = reasonMode
+			runOnce(t, cfg)
+			paused := taskState(t, p)
+			if paused.State != "paused" || !paused.Submitted || paused.Verification != "pending" {
+				t.Fatalf("verifier wait not preserved: %+v", paused)
+			}
+			oldSession := paused.Sessions["worker-b"]
+			if oldSession == "" {
+				t.Fatal("verifier session lost")
+			}
+			runOnce(t, cfg)
+			for _, session := range sessionFiles(t, p) {
+				if session.Role == "verifier" && session.Attempt != 1 {
+					t.Fatal("verifier wait auto-resumed without answer")
+				}
+			}
+			s, err := core.Open(p)
+			if err != nil {
+				t.Fatal(err)
+			}
+			apply(t, s, core.Request{Action: "task.note", ActorID: "operator", TaskID: "DEMO-1", Reason: "answered or cleared blocker"})
+			apply(t, s, core.Request{Action: "task.resume", ActorID: "worker-b", TaskID: "DEMO-1", Role: "verifier"})
+			s.Close()
+			cfg.Commands[1].Env["APLEC_TEST_MODE"] = "verify"
+			runOnce(t, cfg)
+			finished := taskState(t, p)
+			if finished.State != "done" || finished.Verification != "passed" || finished.Sessions["worker-b"] != oldSession {
+				t.Fatalf("same-session verifier did not finish: %+v", finished)
+			}
+		})
 	}
 }

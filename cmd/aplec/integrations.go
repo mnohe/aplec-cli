@@ -11,11 +11,25 @@ import (
 	"strconv"
 	"time"
 
+	"aplec/internal/agentcli"
 	"aplec/internal/console"
 	"aplec/internal/core"
 	"aplec/internal/importer"
 	"aplec/internal/runner"
 )
+
+func workerCommand(words []string, opts options, in io.Reader, out io.Writer) error {
+	if len(words) != 0 || opts.get("context") == "" {
+		return errors.New("worker requires --config FILE and --context FILE")
+	}
+	var cfg agentcli.Config
+	if err := readJSON(opts.get("config"), in, &cfg); err != nil {
+		return err
+	}
+	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt)
+	defer cancel()
+	return agentcli.Run(ctx, cfg, opts.get("context"), out)
+}
 
 func board(opts options, out io.Writer) error {
 	paths := opts["store"]

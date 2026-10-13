@@ -1,0 +1,94 @@
+= Agent CLI workers
+:toc:
+
+Aplec's monitor can invoke its built-in Codex and Claude adapters through `aplec worker`. The monitor selects eligible work and acquires the task claim. The adapter starts an independent provider session, receives a structured outcome, checks that the claim and task content still match, and records the permitted transition. The provider does not choose the datastore, actor, task identifier or operation to mutate.
+
+Monitored built-in adapters currently support Windows. On Unix, nested provider containment is not yet implemented and monitored dispatch fails before provider launch; standalone execution is not a substitute for that qualification.
+
+== Configure a worker
+
+Install and authenticate the provider CLI using its normal supported procedure. Aplec uses that installation and authentication; it does not copy credentials into project stores. Configure the absolute executable path, model if required, timeout and execution permissions explicitly.
+
+Example Codex implementation configuration, `codex-worker.json`:
+
+[source,json]
+----
+{
+  "provider": "codex",
+  "executable": "C:/Tools/codex.exe",
+  "model": "gpt-6-sol",
+  "timeout_seconds": 900,
+  "sandbox": "workspace-write",
+  "windows_sandbox": "elevated",
+  "ignore_user_config": true
+}
+----
+
+Select an available model appropriate to the task. The executable path is an example. Codex defaults to a read-only sandbox when none is configured; implementation that changes files needs `workspace-write`. The adapter does not enable unrestricted execution or bypass permission checks. On Windows, `windows_sandbox` selects the already provisioned implementation (`elevated` or `mxc`) independently of the filesystem sandbox. Set it explicitly when isolating user configuration; omit it on other platforms. A setup failure never falls back to a weaker implementation.
+
+Example Claude verification configuration, `claude-verifier.json`:
+
+[source,json]
+----
+{
+  "provider": "claude",
+  "executable": "C:/Tools/claude.exe",
+  "model": "sonnet",
+  "timeout_seconds": 900,
+  "permission_mode": "acceptEdits",
+  "restricted": true,
+  "allowed_tools": ["Read", "Glob", "Grep", "Bash(go test *)"]
+}
+----
+
+The tool allowlist must match the project's actual checks and installed CLI capabilities. Restrict a verifier to inspection and the commands it needs. An Implementer additionally needs the appropriate editing tools. Commands that need unavailable permission must leave an actionable failure or question; the adapter does not silently disable controls. Provider CLI policies and administrator settings still apply.
+
+With `inherit_mcp` disabled, Codex avoids loading its user configuration; explicitly supply needed model and sandbox settings. Trusted project and administrator configuration can still apply, so this is not a guarantee that every Codex MCP integration is disabled. Claude uses an empty strict MCP configuration. Inspect project-specific integrations during qualification. MCP is not required for Aplec task operations.
+
+== Connect workers to a monitor
+
+Create registered agent actors and configure the datastore's two distinct agent CLI names to enable independent verification. In the monitor configuration, point each command at the Aplec executable and pass a provider configuration:
+
+[source,json]
+----
+{
+  "name": "codex-implementation",
+  "store": "D:/Projects/example/tasks.db",
+  "project_id": "EXAMPLE",
+  "actor_id": "codex-worker",
+  "role": "implementer",
+  "executable": "D:/Tools/aplec.exe",
+  "directory": "D:/Projects/example/product",
+  "args": [
+    "worker",
+    "--config", "D:/Projects/example/codex-worker.json",
+    "--context", "{context_path}"
+  ]
+}
+----
+
+Add a corresponding verifier command with its own actor and provider configuration. Both can use the same working directory: the monitor holds exclusive workspace ownership while each process runs. For separate worktrees, establish how the verifier receives the implementation's actual result; Aplec does not silently copy or merge code between directories.
+
+One monitor configuration can list several stores and projects, each with explicit execution directories. The board can watch those stores together. Existing per-project monitors should not run against the same work during a migration trial. Source database conversion is a separate operation, not synchronization with an older tracker.
+
+Use one consistent absolute path for each datastore. File-level symlink or hard-link aliases are not independent stores and must not be configured as separate runtime authorities.
+
+== Results and continuation
+
+Implementers can return `submitted`, `question` or `blocked`; Verifiers can return `passed`, `failed`, `question` or `blocked`. A summary is required, and submissions or verdicts need substantive evidence. The adapter validates provider completion and the response shape. Exit status zero, an empty response or an invalid verdict cannot complete a task.
+
+Questions pause the task and retain the provider session. Record the answer with `task note`, then explicitly resume the task under the responsible actor with its retained session and role. Use `task resume TASK --store STORE --actor ACTOR --session SESSION --role implementer` for implementation, or `--role verifier` for verification; the default role is Implementer. The monitor supplies current context and the adapter resumes the saved native conversation. It never selects the globally most recent conversation or silently replaces a failed resume with a fresh one.
+
+An unconfirmed native session initialization fails closed and requires explicit recovery; it never triggers a silent fresh-session fallback. Bound model, permission, provider and workspace settings cannot be changed for an existing native session. A monitor operation to deliberately reset that provider profile is not yet available.
+
+The adapter retains native session identity, invocation records, provider output and outcome receipts beside the monitor's runtime records. Preserve these along with the datastore and provider's own session storage when recovering interrupted work. A portable datastore backup alone does not contain provider conversation history. The monitor also maintains `.aplec-worker.lock` in each configured workspace; exclude that generated lock from product version control.
+
+An outcome saved before an interrupted tracker write is replayed through the same operation receipt. If the claim was replaced, cancelled or its authored content changed, the adapter refuses to apply the stale outcome. Unrelated concurrent task updates are reconciled through bounded revision retries without repeating the model's work.
+
+The adapter reduces accidental coordination mistakes; it does not authenticate an unrestricted process running as the same operating-system user. Supervisor privilege isolation remains a separate qualification task. Logs and provider sessions can contain project information and should receive the same access protection as the project.
+
+== Qualification evidence
+
+See link:execution-qualification.adoc[the execution qualification record] for tested CLI versions, actual trials and remaining limits. Regression tests use fake provider executables to exercise failure cases without contacting model services. Full converted-datastore tests use disposable execution workspaces and leave source projects untouched.
+
+Provider behavior is checked against installed help and the official https://learn.chatgpt.com/docs/non-interactive-mode[Codex non-interactive documentation] and https://code.claude.com/docs/en/headless[Claude programmatic execution documentation]. CLI support can change; rerun qualification when upgrading providers.
