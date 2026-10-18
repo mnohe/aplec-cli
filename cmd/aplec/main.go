@@ -176,6 +176,16 @@ func run(args []string, in io.Reader, out io.Writer) error {
 			return errors.New("show --format text requires exactly one TASK")
 		}
 	}
+	if command == "backup" {
+		target := opts.get("output")
+		if target == "" {
+			return errors.New("--output is required")
+		}
+		if err = core.Backup(storePath, target); err != nil {
+			return err
+		}
+		return encode(out, map[string]string{"backup": target})
+	}
 	if command != "init" {
 		snapshot, readErr := core.ReadSnapshot(storePath)
 		if readErr != nil {
@@ -200,16 +210,6 @@ func run(args []string, in io.Reader, out io.Writer) error {
 		return err
 	}
 	defer store.Close()
-	if command == "backup" {
-		target := opts.get("output")
-		if target == "" {
-			return errors.New("--output is required")
-		}
-		if err = store.Backup(target); err != nil {
-			return err
-		}
-		return encode(out, map[string]string{"backup": target})
-	}
 	r := core.Request{OperationID: opts.get("operation-id"), ActorID: opts.get("actor"), Reason: opts.get("reason"), ProjectID: opts.get("project"), StageID: opts.get("stage"), Role: opts.get("role"), SessionID: opts.get("session"), RetryAt: opts.get("retry-at"), Outcome: opts.get("outcome")}
 	if v := opts.get("expected-revision"); v != "" {
 		n, e := strconv.ParseInt(v, 10, 64)

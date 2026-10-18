@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -279,5 +280,73 @@ func TestShowTextDetailsAndDefaultJSONCompatibility(t *testing.T) {
 	var out bytes.Buffer
 	if err := run([]string{"show", "DEMO-FFFF", "--format=text", "--store", db}, strings.NewReader(""), &out); err == nil || !strings.Contains(err.Error(), "unknown task") {
 		t.Fatalf("missing task accepted: %v", err)
+	}
+}
+
+func TestBackupCLILeavesSchemaOneSourceUnchanged(t *testing.T) {
+	source := filepath.Join(t.TempDir(), "legacy # cli.db")
+	state := core.Snapshot{SchemaVersion: 1, StoreID: "legacy-cli", Projects: map[string]core.Project{"OLD": {ID: "OLD", Title: "Legacy"}}, Stages: map[string]core.Stage{}, Tasks: map[string]core.Task{"OLD-1": {ID: "OLD-1", ProjectID: "OLD", Title: "Legacy work", State: "planning"}}, Actors: map[string]core.Actor{"owner": {ID: "owner", Kind: "human"}}}
+	db, err := sql.Open("sqlite", source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, q := range []string{"CREATE TABLE state (id INTEGER PRIMARY KEY CHECK(id=1), payload BLOB NOT NULL)", "CREATE TABLE receipts (id TEXT PRIMARY KEY, digest TEXT NOT NULL, result BLOB NOT NULL)", "PRAGMA user_version=1"} {
+		if _, err = db.Exec(q); err != nil {
+			db.Close()
+			t.Fatal(err)
+		}
+	}
+	payload, _ := json.Marshal(state)
+	if _, err = db.Exec("INSERT INTO state VALUES(1,?)", payload); err != nil {
+		db.Close()
+		t.Fatal(err)
+	}
+	db.Close()
+	before, err := os.ReadFile(source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	if err = run([]string{"backup", "--store", source}, strings.NewReader(""), &out); err == nil || !strings.Contains(err.Error(), "--output is required") {
+		t.Fatalf("output not validated before store access: %v", err)
+	}
+	after, _ := os.ReadFile(source)
+	if !bytes.Equal(before, after) {
+		t.Fatal("invalid backup command upgraded source")
+	}
+	target := filepath.Join(t.TempDir(), "legacy-backup.json")
+	invoke(t, "", "backup", "--store", source, "--output", target)
+	after, _ = os.ReadFile(source)
+	if !bytes.Equal(before, after) {
+		t.Fatal("CLI backup upgraded schema-one source")
+	}
+	raw, err := os.ReadFile(target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var b struct {
+		Snapshot core.Snapshot `json:"snapshot"`
+	}
+	if err = json.Unmarshal(raw, &b); err != nil || b.Snapshot.SchemaVersion != 1 || b.Snapshot.StoreID != state.StoreID || b.Snapshot.Tasks["OLD-1"].ID != "OLD-1" {
+		t.Fatalf("CLI backup normalized source: %+v %v", b.Snapshot, err)
+	}
+	if err = run([]string{"backup", "--store", source, "--output", target}, strings.NewReader(""), &out); err == nil {
+		t.Fatal("CLI overwrote existing backup")
+	}
+	outputAfter, _ := os.ReadFile(target)
+	after, _ = os.ReadFile(source)
+	if !bytes.Equal(before, after) || !bytes.Equal(raw, outputAfter) {
+		t.Fatal("failed CLI backup changed source or existing output")
+	}
+	absent := filepath.Join(t.TempDir(), "absent.db")
+	absentOutput := filepath.Join(t.TempDir(), "absent-backup.json")
+	if err = run([]string{"backup", "--store", absent, "--output", absentOutput}, strings.NewReader(""), &out); err == nil {
+		t.Fatal("CLI initialized absent backup source")
+	}
+	if _, err = os.Stat(absent); !os.IsNotExist(err) {
+		t.Fatal("CLI created missing datastore")
+	}
+	if _, err = os.Stat(absentOutput); !os.IsNotExist(err) {
+		t.Fatal("CLI created output for missing source")
 	}
 }

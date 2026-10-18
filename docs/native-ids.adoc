@@ -22,7 +22,8 @@ Records predating the convention may omit that field and retain their legacy IDs
 Updates retain the existing record's profile. A caller cannot select an imported profile to bypass native creation validation.
 
 Conversion and import preserve source IDs. Past events, task history, source provenance, native provider metadata and existing operation receipts are historical evidence and are never rewritten to look newly canonical.
-Backups with schema version 1 remain readable. Opening a version-1 SQLite store upgrades its payload and database version atomically to version 2; restoring a version-1 backup publishes a version-2 store.
+Backups with schema version 1 remain readable. Opening a version-1 SQLite store for authoring upgrades its payload and database version atomically to version 2; restoring a version-1 backup publishes a version-2 store.
+The CLI `backup` command opens its source read-only and preserves its existing schema in the portable backup. Taking a backup does not perform that upgrade; writable authoring and restore are deliberate, separate paths.
 Old executables reject the new database version, preventing them from dropping ID ledgers or aliases.
 Retain a pre-upgrade backup and executable if rollback is needed. A backup cannot know IDs issued after it was taken. Before resuming allocation after rollback or recovery, retain and reconcile the latest issued-ID ledgers; an older backup and executable are recovery evidence, not permission to reuse later-issued IDs.
 

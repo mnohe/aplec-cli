@@ -293,14 +293,34 @@ type backup struct {
 	Receipts []receipt `json:"receipts"`
 }
 
+// Backup reads an existing datastore without initialization, migration, or journal
+// configuration changes. It preserves the source schema in the portable backup.
+func Backup(source, path string) error {
+	db, err := openReadOnlyDB(source)
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	return backupDatabase(db, path)
+}
+
 // Backup creates a new portable backup, including idempotency receipts, from one read transaction.
 // Existing files are never replaced. Restore refuses an existing destination.
-func (s *Store) Backup(path string) error {
-	tx, err := s.db.Begin()
+func (s *Store) Backup(path string) error { return backupDatabase(s.db, path) }
+
+func backupDatabase(db *sql.DB, path string) error {
+	tx, err := db.Begin()
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
+	var version int
+	if err = tx.QueryRow("PRAGMA user_version").Scan(&version); err != nil {
+		return err
+	}
+	if version != 1 && version != SchemaVersion {
+		return fmt.Errorf("unsupported or uninitialized database schema %d", version)
+	}
 	var raw []byte
 	if err = tx.QueryRow("SELECT payload FROM state WHERE id=1").Scan(&raw); err != nil {
 		return err
@@ -308,6 +328,12 @@ func (s *Store) Backup(path string) error {
 	b := backup{Format: "aplec-backup/1"}
 	if err = json.Unmarshal(raw, &b.Snapshot); err != nil {
 		return err
+	}
+	if err = ValidateSnapshot(b.Snapshot); err != nil {
+		return err
+	}
+	if b.Snapshot.SchemaVersion != version {
+		return fmt.Errorf("database and snapshot schema versions disagree")
 	}
 	rows, err := tx.Query("SELECT id,digest,result FROM receipts ORDER BY id")
 	if err != nil {
@@ -492,13 +518,10 @@ func restore(path string, r io.Reader, checkpoint func(string)) error {
 	return nil
 }
 
-// ReadSnapshot reads an initialized store through SQLite's read-only mode. It never
-// initializes an empty file, changes journal settings, or creates an absent store.
-func ReadSnapshot(path string) (Snapshot, error) {
-	var state Snapshot
+func openReadOnlyDB(path string) (*sql.DB, error) {
 	absolute, err := filepath.Abs(path)
 	if err != nil {
-		return state, err
+		return nil, err
 	}
 	uriPath := filepath.ToSlash(absolute)
 	if !strings.HasPrefix(uriPath, "/") {
@@ -507,10 +530,21 @@ func ReadSnapshot(path string) (Snapshot, error) {
 	uri := url.URL{Scheme: "file", Path: uriPath, RawQuery: "mode=ro"}
 	db, err := sql.Open("sqlite", uri.String())
 	if err != nil {
+		return nil, err
+	}
+	db.SetMaxOpenConns(1)
+	return db, nil
+}
+
+// ReadSnapshot reads an initialized store through SQLite's read-only mode. It never
+// initializes an empty file, changes journal settings, or creates an absent store.
+func ReadSnapshot(path string) (Snapshot, error) {
+	var state Snapshot
+	db, err := openReadOnlyDB(path)
+	if err != nil {
 		return state, err
 	}
 	defer db.Close()
-	db.SetMaxOpenConns(1)
 	var version int
 	if err = db.QueryRow("PRAGMA user_version").Scan(&version); err != nil {
 		return state, err
