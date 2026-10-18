@@ -11,7 +11,7 @@ New native projects use four uppercase letters; task IDs use that project code f
 
 The board accepts several explicit datastore locations, with a static table, structured JSON and a terminal watch view. The monitor dispatches explicitly configured commands into explicitly configured working directories, retaining task and session context, logs and recovery records. Successful process exit alone never completes a task. See link:../internal/runner/README.adoc[execution and recovery controls]. Built-in Codex and Claude adapters connect claimed work to independent provider sessions through `aplec worker`; link:agent-workers.adoc[the worker guide] describes their configuration, structured outcomes and native-session continuation.
 
-Task authoring, the board, and the monitor are separate commands. Agents can use the CLI directly. No MCP adapter is required or included. The console is currently a table and watch view; an interactive taskctl-style TUI remains work to qualify with actual usage.
+Task authoring, the board, and the monitor are separate commands. Agents can use the CLI directly. No MCP adapter is required or included. The console provides a table and watch view with repeatable project/state filters, plus readable datastore-qualified task details through `show TASK --format text`. A bounded self-development pilot qualified this slice; an interactive taskctl-style TUI remains work to qualify with actual usage.
 
 == Conversion evidence
 

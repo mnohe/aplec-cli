@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 
+	"aplec/internal/console"
 	"aplec/internal/core"
 )
 
@@ -37,7 +38,7 @@ func (o options) get(k string) string {
 func parse(args []string) ([]string, options, error) {
 	o := options{}
 	var words []string
-	allowed := " store actor file supervisor expected-revision operation-id project stage id title reason role session retry-at outcome evidence agent-cli output source kind format config interval context "
+	allowed := " store actor file supervisor expected-revision operation-id project state stage id title reason role session retry-at outcome evidence agent-cli output source kind format config interval context "
 	for i := 0; i < len(args); i++ {
 		a := args[i]
 		if a == "--help" || a == "-h" {
@@ -163,6 +164,18 @@ func run(args []string, in io.Reader, out io.Writer) error {
 	if command == "init" && opts.get("supervisor") == "" {
 		return errors.New("init requires --supervisor identifying the human owner")
 	}
+	if command == "show" {
+		if len(opts["store"]) > 1 {
+			return errors.New("show accepts only one --store; select the task's source store")
+		}
+		format := opts.get("format")
+		if format != "" && format != "text" && format != "json" {
+			return errors.New("show format must be text or json")
+		}
+		if format == "text" && len(words) != 2 {
+			return errors.New("show --format text requires exactly one TASK")
+		}
+	}
 	if command != "init" {
 		snapshot, readErr := core.ReadSnapshot(storePath)
 		if readErr != nil {
@@ -173,6 +186,9 @@ func run(args []string, in io.Reader, out io.Writer) error {
 				t, ok := snapshot.Tasks[words[1]]
 				if !ok {
 					return fmt.Errorf("unknown task %s", words[1])
+				}
+				if opts.get("format") == "text" {
+					return console.RenderTask(out, storePath, snapshot, t)
 				}
 				return encode(out, t)
 			}
@@ -310,7 +326,8 @@ const help = `Aplec bootstrap — task authoring and execution
   aplec task create --store state.db --actor ACTOR --file task.json
   aplec task ready|claim|pause|resume|submit|verify|complete|cancel|reopen|note ID ...
   aplec show [TASK] --store state.db
-  aplec board --store first.db --store second.db [--format json|text]
+  aplec show TASK --format text --store state.db
+  aplec board --store first.db --store second.db [--format json|text] [--project ID] [--state STATE] [--watch]
   aplec apply --store state.db --file request.json
   aplec grant --store state.db --actor HUMAN --file grant.json
   aplec policy set --store state.db --actor HUMAN --file policy.json --expected-revision N
@@ -328,6 +345,8 @@ Native projects use four uppercase letters. Native task IDs are PROJECT-XXXX (up
 omit task.id to allocate atomically. Six-digit hexadecimal suffixes support namespace growth.
 ID migration retires explicitly selected continuations and preserves immutable historical evidence.
 Mutations return JSON receipts. --file - reads JSON from stdin.
+Board --project and --state are repeatable (OR within each, AND across filters).
+States match persisted states and displayed statuses; show defaults to JSON.
 Use --operation-id to retry a mutation safely; updates require --expected-revision.
 Claim: --actor ID --role implementer|verifier --session SESSION.
 Pause/cancel/reopen: --reason TEXT. Submit/verify: --evidence TEXT; verify: --outcome passed|failed.

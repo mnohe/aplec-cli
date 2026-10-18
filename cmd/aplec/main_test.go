@@ -9,6 +9,9 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"aplec/internal/console"
+	"aplec/internal/core"
 )
 
 func invoke(t *testing.T, input string, args ...string) string {
@@ -133,5 +136,140 @@ func TestNativeAutomaticIDsAndMigrationCLI(t *testing.T) {
 	invoke(t, plan, "ids", "migrate", "--store", db, "--actor", "owner", "--expected-revision", strconv.FormatInt(snapshot.Revision, 10), "--reason", "Reviewed canonical migration", "--file", "-")
 	if !strings.Contains(invoke(t, "", "show", "NEXT-A1B2", "--store", db), `"project_id": "NEXT"`) {
 		t.Fatal("CLI migration missing")
+	}
+}
+
+func createInspectionStore(t *testing.T, path, title string) {
+	t.Helper()
+	invoke(t, "", "init", "--store", path, "--supervisor", "owner")
+	invoke(t, `{"id":"DEMO","title":"Demo project"}`, "project", "create", "--store", path, "--actor", "owner", "--file", "-")
+	payload, err := json.Marshal(core.Task{ID: "DEMO-0001", ProjectID: "DEMO", Title: title, Scope: "Bounded scope", Steps: []string{"Implement", "Check"}, AcceptanceCriteria: []string{"Demonstrated"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	invoke(t, string(payload), "task", "create", "--store", path, "--actor", "owner", "--file", "-")
+}
+
+func TestBoardRepeatedCombinedFiltersAndQualifiedJSON(t *testing.T) {
+	dir := t.TempDir()
+	a, b := filepath.Join(dir, "a.db"), filepath.Join(dir, "b.db")
+	createInspectionStore(t, a, "First task")
+	createInspectionStore(t, b, "Second task")
+	invoke(t, "", "task", "ready", "DEMO-0001", "--store", a, "--actor", "owner")
+	beforeA := invoke(t, "", "show", "--store", a)
+	beforeB := invoke(t, "", "show", "--store", b)
+	base := []string{"board", "--store", b, "--store", a, "--format", "json"}
+	for _, tc := range []struct {
+		args []string
+		want int
+	}{
+		{nil, 2},
+		{[]string{"--project", "DEMO", "--project=UNKNOWN", "--state", "ready", "--state=planning"}, 2},
+		{[]string{"--project=DEMO", "--state=eligible"}, 1},
+		{[]string{"--state=ready"}, 1},
+		{[]string{"--project=UNKNOWN", "--state=ready", "--state=planning"}, 0},
+	} {
+		args := append(append([]string{}, base...), tc.args...)
+		var v console.View
+		if err := json.Unmarshal([]byte(invoke(t, "", args...)), &v); err != nil {
+			t.Fatal(err)
+		}
+		if len(v.Tasks) != tc.want || len(v.Stores) != 2 || v.Tasks == nil || v.Stores[0].Path != a || v.Stores[1].Path != b || v.Stores[0].StoreID == v.Stores[1].StoreID {
+			t.Fatalf("invalid qualified selection for %v: %+v", tc.args, v)
+		}
+		for _, row := range v.Tasks {
+			index := 0
+			if row.StorePath == b {
+				index = 1
+			}
+			if row.TaskID != "DEMO-0001" || row.StorePath != v.Stores[index].Path || row.StoreID != v.Stores[index].StoreID {
+				t.Fatalf("lost task source: %+v", row)
+			}
+		}
+	}
+	text := invoke(t, "", "board", "--store", a, "--store", b, "--project", "DEMO", "--state", "eligible")
+	if !strings.Contains(text, "First task") || strings.Contains(text, "Second task") || !strings.Contains(text, a) || !strings.Contains(text, b) {
+		t.Fatalf("text filter/qualification missing: %s", text)
+	}
+	text = invoke(t, "", "board", "--store", a, "--store", b, "--project", "UNKNOWN")
+	if !strings.Contains(text, "No tasks.") || !strings.Contains(text, a) || !strings.Contains(text, b) {
+		t.Fatalf("no-match text lost stores: %s", text)
+	}
+	if beforeA != invoke(t, "", "show", "--store", a) || beforeB != invoke(t, "", "show", "--store", b) {
+		t.Fatal("inspection changed source snapshots")
+	}
+}
+
+func TestInvalidInspectionOptionsFailBeforeReading(t *testing.T) {
+	missing := filepath.Join(t.TempDir(), "missing.db")
+	for _, tc := range []struct {
+		args    []string
+		message string
+	}{
+		{[]string{"board", "--state="}, "--state"},
+		{[]string{"board", "--state=ready", "--state=unsupported"}, "--state"},
+		{[]string{"board", "--project="}, "--project"},
+		{[]string{"board", "--state"}, "requires a value"},
+		{[]string{"board", "--watch", "--state=unsupported"}, "--state"},
+		{[]string{"board", "--format=csv"}, "board format"},
+		{[]string{"board", "--watch", "--format=json"}, "watch emits"},
+		{[]string{"show", "DEMO-0001", "--format=csv"}, "show format"},
+		{[]string{"show", "--format=text"}, "exactly one TASK"},
+		{[]string{"show", "DEMO-0001", "DEMO-0002", "--format=text"}, "exactly one TASK"},
+		{[]string{"show", "DEMO-0001", "--store", missing}, "only one --store"},
+	} {
+		var out bytes.Buffer
+		args := append(append([]string{}, tc.args...), "--store", missing)
+		err := run(args, strings.NewReader(""), &out)
+		if err == nil || !strings.Contains(err.Error(), tc.message) || out.Len() != 0 {
+			t.Fatalf("%v: expected %q before reading store, got %v / %s", args, tc.message, err, &out)
+		}
+	}
+	if _, err := os.Stat(missing); !os.IsNotExist(err) {
+		t.Fatal("invalid inspection created store")
+	}
+}
+
+func TestShowTextDetailsAndDefaultJSONCompatibility(t *testing.T) {
+	db := filepath.Join(t.TempDir(), "detail.db")
+	createInspectionStore(t, db, "Task\x1b[2J\nTitle\u009b31m")
+	invoke(t, "", "task", "ready", "DEMO-0001", "--store", db, "--actor", "owner")
+	invoke(t, "", "task", "claim", "DEMO-0001", "--store", db, "--actor", "owner", "--session", "session-1")
+	defaultJSON := invoke(t, "", "show", "DEMO-0001", "--store", db)
+	if explicit := invoke(t, "", "show", "DEMO-0001", "--format", "json", "--store", db); explicit != defaultJSON {
+		t.Fatal("explicit JSON changed default task output")
+	}
+	snap, err := core.ReadSnapshot(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var expected bytes.Buffer
+	if err := encode(&expected, snap.Tasks["DEMO-0001"]); err != nil || expected.String() != defaultJSON {
+		t.Fatalf("JSON no longer encodes original task: %v", err)
+	}
+	text := invoke(t, "", "show", "DEMO-0001", "--format", "text", "--store", db)
+	for _, want := range []string{"Store path: " + db, "Store ID: " + snap.StoreID, "Project: DEMO", "Task: DEMO-0001", "State: ongoing", "Status: ongoing", "Claim actor: owner", "Claim role: implementer", "Session: session-1", "Submitted: false", "Scope: Bounded scope", "  - Implement", "  - Demonstrated", "Dependencies:", "Gates enabled:", "Evidence:"} {
+		if !strings.Contains(text, want) {
+			t.Fatalf("detail missing %q: %s", want, text)
+		}
+	}
+	if strings.ContainsAny(text, "\x1b\u009b") || !strings.Contains(text, "Title: Task [2J Title 31m\n") {
+		t.Fatalf("unsafe text detail: %q", text)
+	}
+	invoke(t, "", "task", "submit", "DEMO-0001", "--store", db, "--actor", "owner", "--evidence", "Checked\x1b[2J\nresult")
+	text = invoke(t, "", "show", "DEMO-0001", "--format=text", "--store", db)
+	if !strings.Contains(text, "Submitted: true") || !strings.Contains(text, "Status: closure") || !strings.Contains(text, "Checked [2J result") || strings.ContainsRune(text, '\x1b') {
+		t.Fatalf("missing submission/status/sanitized evidence: %s", text)
+	}
+	var task core.Task
+	if err := json.Unmarshal([]byte(invoke(t, "", "show", "DEMO-0001", "--store", db)), &task); err != nil || task.Title != "Task\x1b[2J\nTitle\u009b31m" || task.Evidence[len(task.Evidence)-1].Summary != "Checked\x1b[2J\nresult" {
+		t.Fatalf("text rendering altered JSON content: %+v / %v", task, err)
+	}
+	if defaultSnapshot := invoke(t, "", "show", "--store", db); defaultSnapshot != invoke(t, "", "show", "--format=json", "--store", db) {
+		t.Fatal("snapshot JSON default changed")
+	}
+	var out bytes.Buffer
+	if err := run([]string{"show", "DEMO-FFFF", "--format=text", "--store", db}, strings.NewReader(""), &out); err == nil || !strings.Contains(err.Error(), "unknown task") {
+		t.Fatalf("missing task accepted: %v", err)
 	}
 }

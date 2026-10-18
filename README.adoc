@@ -94,6 +94,20 @@ Human inspection is editable: the Supervisor can request or make modifications. 
 
 `aplec board --store first.db --store second.db` aggregates supplied datastores. `--format json` provides the same data to agents. Task identity includes its source store; equal task identifiers in different stores remain separate. See link:internal/runner/README.adoc[monitor configuration and recovery] for unattended execution.
 
+Board filters are repeatable. Values within `--project` or `--state` combine with OR; the two filters combine with AND. Project identifiers match exactly; an unknown project produces no rows. State selections match either the persisted state or its displayed status: `ready` includes both eligible and blocked ready tasks, while `eligible` selects only dispatchable work. Supported selections are `planning`, `ready`, `ongoing`, `waiting`, `paused`, `done`, `cancelled`, `eligible`, `blocked`, `question`, `verifying`, `verification`, `review`, `environment`, `pr`, `merge`, and `closure`. Empty filters and unsupported states fail before any datastore is read. Filtered output retains every source store's absolute path, identity and revision, including when no rows match.
+
+[source,shell]
+----
+aplec board --store first.db --store second.db --project DEMO --project NEXT --state ready --state verifying
+aplec board --store first.db --store second.db --project DEMO --state eligible --format json
+aplec board --store first.db --store second.db --state eligible --state question --watch --interval 2s
+aplec show DEMO-7E2A --format text --store first.db
+----
+
+`show TASK --format text` provides human task inspection with the absolute store path and identity, project and task, persisted state and derived status, claim/session, submission and effective gates, dependencies, scope, steps, acceptance criteria, and evidence references. Terminal controls in authored text are replaced with spaces. Select one source store: repeated `--store` options on `show` are rejected. Default `show` output and explicit `--format json` retain the existing JSON representation; text inspection requires a task. Watch uses the same filters on every refresh and emits text; JSON snapshots are available without `--watch`.
+
+This is a bounded CLI usability slice for local development, with read-only board and task inspection. It does not establish a complete interactive TUI or qualification for external adoption.
+
 Monitor commands must explicitly identify the target store, project, working directory, executable, actor, and role. Imported source paths never become execution configuration. Worker process success alone is not task completion. Custom workers record semantic outcomes through Aplec; the built-in Codex and Claude adapters validate structured provider outcomes and record the permitted transitions. Their configuration, retained native conversations and permission boundaries are described in link:docs/agent-workers.adoc[the worker guide].
 
 == Import and recovery

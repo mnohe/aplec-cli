@@ -104,6 +104,18 @@ The orchestrating review still found two configuration distinctions the verifier
 
 This was actual documentation self-use with intervention, not unattended code-development qualification. It demonstrates independently started sessions, rejected review, correction, retained conversations, blocked verification and explicit verifier continuation. It also records a verifier miss rather than treating an accepted result as infallible. The later bounded code qualification above extends that evidence without removing the earlier miss.
 
+=== Console code pilot (2026-10-18)
+
+After the identifier upgrade, the development store scheduled `CPIL-4105` in a separate project to avoid dispatching unrelated work. Codex `gpt-6.1-sol` with high reasoning implemented repeatable board project/state filters and readable `show TASK --format text`; Claude `sonnet` independently inspected the changes and ran the fixed check script. The monitor completed the task after verification passed. The broader console task `APLC-E850` remains open.
+
+Codex's first full check encountered access-denied failures in existing hard-link/restore and fixture cleanup tests inside MXC, then paused with a blocked result. An independent normal-host run of the unchanged script passed all six packages, vet and build. The same Codex native session resumed with that evidence and submitted the slice. Claude initially included sentence punctuation as an extra check-command argument and attempted compound shell inspections; those commands were denied and verification paused. After an explicit `--role verifier` resume, the same Claude native session ran the already allowlisted standalone check and inspected the source before passing verification. No provider permissions changed. Claude explicitly distinguished reproduced package results from silent vet/build steps and hashes supplied by the orchestrator.
+
+Independent source review accepted filtering semantics, datastore identity, sanitization and unchanged default JSON behavior. Hash checks confirmed all six artifacts unchanged through final verification and all 30 fixed/protected inputs unchanged, including core, runner, agentcli, provider profiles and the check script. Regressions cover repeated task IDs across stores, combined/repeated filters, raw and derived states, watch frames, empty-result metadata, invalid input and terminal controls. Earlier blocked outcomes remain in the task history. These results qualify this bounded CLI slice with intervention, not a full interactive TUI, unattended operation or external-project adoption.
+
+Local evidence is retained under `.local/console-pilot-20261018/`, with monitor logs, fixed/protected/artifact hashes, host checks and portable promotion backups. The candidate restored an identical backup and recorded a copy-only note while the original development store remained unchanged before promotion.
+
+The installed console build has SHA256 `DDF79FF507327029323153C263F74F0951AAAE181DE7C125E260C6BB0D144367`. Its predecessor is `.local/installed/aplec-before-console-pilot-20261018.exe`; the portable pre-promotion backup is `.local/console-pilot-20261018/before-promotion.json`. A filtered board read through the installed build confirmed the completed pilot task.
+
 == Adoption boundary
 
 The monitor and adapters operate on Aplec datastores. Imports are snapshots, not synchronization with existing project trackers. Switching a live project requires resolving its conversion issues, configuring real worker directories, and explicitly choosing Aplec as its working tracker.

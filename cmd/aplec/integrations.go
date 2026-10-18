@@ -32,6 +32,10 @@ func workerCommand(words []string, opts options, in io.Reader, out io.Writer) er
 }
 
 func board(opts options, out io.Writer) error {
+	filters := console.Filters{Projects: opts["project"], States: opts["state"]}
+	if err := filters.Validate(); err != nil {
+		return err
+	}
 	paths := opts["store"]
 	if len(paths) == 0 {
 		paths = []string{filepath.Join(".aplec", "state.db")}
@@ -54,11 +58,14 @@ func board(opts options, out io.Writer) error {
 		}
 		ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt)
 		defer cancel()
-		return console.Watch(ctx, paths, interval, out)
+		return console.WatchFiltered(ctx, paths, interval, out, filters)
 	}
-	v, err := console.Snapshot(paths)
+	v, err := console.SnapshotFiltered(paths, filters)
 	if err != nil {
 		return err
+	}
+	if len(filters.Projects)+len(filters.States) > 0 {
+		return console.RenderFiltered(out, v, format == "json")
 	}
 	return console.Render(out, v, format == "json")
 }
