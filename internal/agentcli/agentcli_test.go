@@ -296,6 +296,90 @@ func TestQuestionResumesNativeConversation(t *testing.T) {
 		})
 	}
 }
+
+func TestNativeSessionRejectsChangedProfileBeforeProviderLaunch(t *testing.T) {
+	for _, provider := range []string{"codex", "claude"} {
+		for _, changed := range []string{"provider", "model", "sandbox", "windows-sandbox", "permission-mode", "allowed-tools", "restricted", "ignore-user-config", "inherit-mcp", "workspace"} {
+			t.Run(provider+"/"+changed, func(t *testing.T) {
+				c, w, contextPath, marker := fixture(t, provider)
+				t.Setenv("AGENTCLI_FAKE_MODE", "question")
+				if err := Run(context.Background(), c, contextPath, io.Discard); err != nil {
+					t.Fatal(err)
+				}
+				native, _, _ := loadJournal(t, w)
+				s, err := core.Open(w.Store)
+				if err != nil {
+					t.Fatal(err)
+				}
+				result := applyTest(t, s, core.Request{Action: "task.resume", ActorID: w.ActorID, TaskID: w.Task.ID, Reason: "operator chose blue"})
+				s.Close()
+				w.Task = *result.Task
+				originalContext := w
+				candidate := c
+				switch changed {
+				case "provider":
+					candidate.Provider = "claude"
+					if provider == "claude" {
+						candidate.Provider = "codex"
+					}
+				case "model":
+					candidate.Model = "different-model"
+				case "sandbox":
+					candidate.Sandbox = "read-only"
+				case "windows-sandbox":
+					candidate.WindowsSandbox = "elevated"
+				case "permission-mode":
+					candidate.PermissionMode = "dontAsk"
+				case "allowed-tools":
+					candidate.AllowedTools = []string{"Read"}
+				case "restricted":
+					candidate.Restricted = true
+				case "ignore-user-config":
+					candidate.IgnoreUserConfig = true
+				case "inherit-mcp":
+					candidate.InheritMCP = true
+				case "workspace":
+					w.Directory = t.TempDir()
+				}
+				if err = writeJSON(contextPath, w); err != nil {
+					t.Fatal(err)
+				}
+				_, nativePath := statePaths(w)
+				before, err := os.ReadFile(nativePath)
+				if err != nil {
+					t.Fatal(err)
+				}
+				t.Setenv("AGENTCLI_FAKE_MODE", "submitted")
+				err = Run(context.Background(), candidate, contextPath, io.Discard)
+				if err == nil || !strings.Contains(err.Error(), "native session binding differs") {
+					t.Fatalf("changed %s was not refused by retained binding: %v", changed, err)
+				}
+				after, err := os.ReadFile(nativePath)
+				if err != nil || !bytes.Equal(before, after) || len(calls(t, marker)) != 1 {
+					t.Fatal("rejected profile launched provider or changed retained native identity")
+				}
+				current := task(t, w)
+				if current.Claim == nil || *current.Claim != *result.Task.Claim || current.Submitted {
+					t.Fatalf("rejected profile changed active claim or submitted work: %+v", current)
+				}
+				if err = writeJSON(contextPath, originalContext); err != nil {
+					t.Fatal(err)
+				}
+				if err = Run(context.Background(), c, contextPath, io.Discard); err != nil {
+					t.Fatalf("restoring bound profile could not resume: %v", err)
+				}
+				rows := calls(t, marker)
+				if len(rows) != 2 {
+					t.Fatalf("restored profile did not launch once: %d", len(rows))
+				}
+				args, _ := json.Marshal(rows[1]["args"])
+				if !bytes.Contains(args, []byte(native.NativeSessionID)) || !bytes.Contains(args, []byte("resume")) {
+					t.Fatalf("restored profile did not retain native conversation: %s", args)
+				}
+			})
+		}
+	}
+}
 func TestStaleClaimContextRejectedBeforeLaunch(t *testing.T) {
 	c, w, p, marker := fixture(t, "codex")
 	s, e := core.Open(w.Store)

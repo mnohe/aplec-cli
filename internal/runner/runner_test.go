@@ -4,6 +4,7 @@ import (
 	"aplec/internal/core"
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -11,6 +12,43 @@ import (
 	"testing"
 	"time"
 )
+
+type cancelOnWrite struct{ cancel context.CancelFunc }
+
+func (w cancelOnWrite) Write(p []byte) (int, error) {
+	w.cancel()
+	return len(p), nil
+}
+
+// Run this monitor in a subprocess so intentionally retained uncertainty locks
+// last until process exit, just as they do in the actual CLI.
+func TestCleanupFailureMonitorProcess(t *testing.T) {
+	configPath := os.Getenv("APLEC_TEST_CLEANUP_CONFIG")
+	if configPath == "" {
+		return
+	}
+	raw, err := os.ReadFile(configPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cfg Config
+	if err = json.Unmarshal(raw, &cfg); err != nil {
+		t.Fatal(err)
+	}
+	cleanupFailure := errors.New("injected process accounting failure")
+	cfg.stopProcessTree = func(tree *processTree) error {
+		if err := tree.stop(); err != nil {
+			return err
+		}
+		return cleanupFailure
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	cfg.Output = cancelOnWrite{cancel: cancel}
+	if err = Run(ctx, cfg, false); !errors.Is(err, cleanupFailure) {
+		t.Fatalf("cancellation discarded process cleanup failure: %v", err)
+	}
+}
 
 // The only launched executable is this test binary; all stores and execution
 // directories are disposable. No installed user agent or source repo is invoked.
@@ -281,6 +319,156 @@ func TestTimedWaitAutomaticallyResumes(t *testing.T) {
 		t.Fatal("resume attempt not persisted")
 	}
 }
+
+func TestRenamedCommandRetainsSessionAndRecoveryBudgetAcrossRestart(t *testing.T) {
+	p, cfg := fixture(t, false)
+	one := 1
+	cfg.MaxRecoveries = &one
+	cfg.RecoveryDelaySeconds = 0.1
+	cfg.Commands[0].Env["APLEC_TEST_MODE"] = "stall"
+	runOnce(t, cfg)
+	before := taskState(t, p)
+	if before.State != "waiting" || before.RetryAt == "" {
+		t.Fatalf("process failure did not retain a timed recovery: %+v", before)
+	}
+	due, err := time.Parse(time.RFC3339Nano, before.RetryAt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(time.Until(due) + time.Millisecond)
+	cfg.Commands[0].Name = "renamed-worker"
+	runOnce(t, cfg)
+	after := taskState(t, p)
+	if after.State != "paused" || after.RetryAt != "" || after.SessionID != before.SessionID {
+		t.Fatalf("rename reset session or recovery budget: %+v", after)
+	}
+	sessions := sessionFiles(t, p)
+	if len(sessions) != 1 || sessions[0].Attempt != 2 || sessions[0].CommandName != "renamed-worker" {
+		t.Fatalf("retained attempt not continued after rename: %+v", sessions)
+	}
+	runOnce(t, cfg)
+	if sessions = sessionFiles(t, p); len(sessions) != 1 || sessions[0].Attempt != 2 {
+		t.Fatalf("exhausted recovery was redispatched: %+v", sessions)
+	}
+}
+
+func TestRenamedCommandExplicitResumeRetainsQuestionSession(t *testing.T) {
+	p, cfg := fixture(t, false)
+	cfg.Commands[0].Env["APLEC_TEST_MODE"] = "question"
+	runOnce(t, cfg)
+	before := taskState(t, p)
+	s, err := core.Open(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	apply(t, s, core.Request{Action: "task.note", ActorID: "operator", TaskID: "DEMO-1", Reason: "Use blue"})
+	apply(t, s, core.Request{Action: "task.resume", ActorID: "worker-a", TaskID: "DEMO-1"})
+	s.Close()
+	cfg.Commands[0].Name = "renamed-worker"
+	cfg.Commands[0].Env["APLEC_TEST_MODE"] = "submit"
+	runOnce(t, cfg)
+	after := taskState(t, p)
+	if after.State != "done" || after.SessionID != before.SessionID {
+		t.Fatalf("renamed command did not adopt the resumed claim: %+v", after)
+	}
+	if sessions := sessionFiles(t, p); len(sessions) != 1 || sessions[0].Attempt != 2 {
+		t.Fatalf("question continuation replaced the retained session: %+v", sessions)
+	}
+}
+
+func TestRetainedSessionRejectsChangedCommandExecutionPaths(t *testing.T) {
+	for _, changed := range []string{"directory", "executable"} {
+		t.Run(changed, func(t *testing.T) {
+			p, cfg := fixture(t, false)
+			cfg.Commands[0].Env["APLEC_TEST_MODE"] = "question"
+			runOnce(t, cfg)
+			s, err := core.Open(p)
+			if err != nil {
+				t.Fatal(err)
+			}
+			apply(t, s, core.Request{Action: "task.resume", ActorID: "worker-a", TaskID: "DEMO-1"})
+			s.Close()
+			before := taskState(t, p)
+			cfg.Commands[0].Name = "renamed-worker"
+			cfg.Commands[0].Env["APLEC_TEST_MODE"] = "submit"
+			if changed == "directory" {
+				cfg.Commands[0].Directory = t.TempDir()
+			} else {
+				// A valid executable path with a different spelling must not silently
+				// replace the retained command's execution authority.
+				path := filepath.Join(t.TempDir(), "different-worker.exe")
+				if err = os.Link(cfg.Commands[0].Executable, path); err != nil {
+					t.Fatal(err)
+				}
+				cfg.Commands[0].Executable = path
+			}
+			err = Run(context.Background(), cfg, true)
+			if err == nil || !strings.Contains(err.Error(), "retained session") {
+				t.Fatalf("changed %s did not fail with actionable retained-session error: %v", changed, err)
+			}
+			after := taskState(t, p)
+			if after.State != before.State || after.Claim == nil || *after.Claim != *before.Claim {
+				t.Fatalf("incompatible command changed the resumed claim: %+v", after)
+			}
+			if sessions := sessionFiles(t, p); len(sessions) != 1 || sessions[0].Attempt != 1 {
+				t.Fatalf("incompatible command launched or replaced retained metadata: %+v", sessions)
+			}
+		})
+	}
+}
+
+func TestRetainedSessionMissingOrForeignRecordsFailBeforeLaunch(t *testing.T) {
+	for _, changed := range []string{"missing", "task", "project", "actor", "role"} {
+		t.Run(changed, func(t *testing.T) {
+			p, cfg := fixture(t, false)
+			cfg.Commands[0].Env["APLEC_TEST_MODE"] = "question"
+			runOnce(t, cfg)
+			s, err := core.Open(p)
+			if err != nil {
+				t.Fatal(err)
+			}
+			apply(t, s, core.Request{Action: "task.resume", ActorID: "worker-a", TaskID: "DEMO-1"})
+			s.Close()
+			before := taskState(t, p)
+			retained := sessionFiles(t, p)[0]
+			recordPath := filepath.Join(p+".runtime", retained.SessionID+".session.json")
+			switch changed {
+			case "missing":
+				err = os.Remove(recordPath)
+			case "task":
+				retained.TaskID = "OTHER"
+			case "project":
+				retained.ProjectID = "OTHER"
+			case "actor":
+				retained.ActorID = "worker-b"
+			case "role":
+				retained.Role = "verifier"
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if changed != "missing" {
+				if err = atomicJSON(recordPath, retained); err != nil {
+					t.Fatal(err)
+				}
+			}
+			cfg.Commands[0].Name = "renamed-worker"
+			cfg.Commands[0].Env["APLEC_TEST_MODE"] = "submit"
+			err = Run(context.Background(), cfg, true)
+			if err == nil || !strings.Contains(err.Error(), "retained session") {
+				t.Fatalf("%s runtime identity did not fail closed: %v", changed, err)
+			}
+			after := taskState(t, p)
+			if after.Claim == nil || *after.Claim != *before.Claim || after.Submitted {
+				t.Fatalf("invalid runtime record replaced or completed claim: %+v", after)
+			}
+			logs, err := filepath.Glob(filepath.Join(p+".runtime", "*.log"))
+			if err != nil || len(logs) != 1 {
+				t.Fatalf("invalid runtime identity launched another attempt: %v %v", logs, err)
+			}
+		})
+	}
+}
 func TestStoreAndDirectoryLocks(t *testing.T) {
 	p, cfg := fixture(t, false)
 	lock, err := acquireLock(filepath.Join(cfg.Commands[0].Directory, ".aplec-worker.lock"))
@@ -390,6 +578,38 @@ func TestCancellationReleasesClaimWithRecovery(t *testing.T) {
 	}
 	if task := taskState(t, p); task.Claim != nil || task.State != "paused" {
 		t.Fatalf("cancellation lost recovery: %+v", task)
+	}
+}
+
+func TestCancellationReportsCleanupFailureAndRetainsUncertainty(t *testing.T) {
+	p, cfg := fixture(t, false)
+	cfg.Commands[0].Env["APLEC_TEST_MODE"] = "block"
+	cfg.Commands[0].Env["APLEC_TEST_MARKER"] = filepath.Join(cfg.Commands[0].Directory, "started")
+	configPath := filepath.Join(cfg.Commands[0].Directory, "cleanup-config.json")
+	if err := atomicJSON(configPath, cfg); err != nil {
+		t.Fatal(err)
+	}
+	executable, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	monitor := exec.CommandContext(ctx, executable, "-test.run=^TestCleanupFailureMonitorProcess$")
+	monitor.Env = environment(map[string]string{"APLEC_TEST_CLEANUP_CONFIG": configPath})
+	output, err := monitor.CombinedOutput()
+	if err != nil {
+		t.Fatalf("cleanup failure was not reported by monitor: %v\n%s", err, output)
+	}
+	before := taskState(t, p)
+	sessions := sessionFiles(t, p)
+	if before.State != "ongoing" || before.Claim == nil || len(sessions) != 1 || sessions[0].Status != "uncertain" || !strings.Contains(sessions[0].Detail, "injected process accounting failure") {
+		t.Fatalf("uncertain cleanup was reconciled as successful: task=%+v sessions=%+v", before, sessions)
+	}
+	runOnce(t, cfg)
+	after := taskState(t, p)
+	if after.Claim == nil || *after.Claim != *before.Claim || sessionFiles(t, p)[0].Attempt != 1 {
+		t.Fatalf("uncertain work was released or redispatched: %+v", after)
 	}
 }
 func TestExplicitPathsRequired(t *testing.T) {

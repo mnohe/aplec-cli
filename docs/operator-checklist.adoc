@@ -15,7 +15,7 @@ it as an alpha for an external project.
 * [ ] Keep a known-working installed executable and its predecessor alongside
 the live store, and take a portable backup before promoting any candidate
 build, e.g. `aplec backup --store <path> --output <file>`.
-* [ ] Rehearse the first promotion by restoring that backup into a separate
+* [ ] Rehearse each promotion by restoring that backup into a separate
 database and updating the copy before touching the live store.
 
 == Set up datastore, project, directory, actor and provider explicitly
@@ -71,14 +71,13 @@ independent verifier runs the supplied checks against it.
 only the real CLI trial results recorded in
 link:execution-qualification.adoc[the qualification record] qualify an
 installed provider for that role.
-* [ ] Do not treat Codex `workspace-write` execution on Windows as qualified
-yet: a non-model probe of the installed elevated Codex sandbox failed with
-`helper_unknown_error: setup refresh had errors`, and the real trial could
-not implement or verify a fixture under that sandbox — both attempts stayed
-paused rather than completing. A successful native Codex conversation (for
-example, a read-only question/answer exchange) is not proof that sandboxed
-code execution works. Re-check the qualification record for updated trial
-results before any live Codex `workspace-write` dispatch on Windows.
+* [ ] Match the qualified installation and launcher context: the 2026-10-18
+bounded Windows code trials passed with Codex `0.162.1`, MXC and the existing
+`workspace-write` profile, plus Claude Code `2.1.301`. Earlier elevated
+sandbox failures remain preserved. Confirm normal provider authentication
+and writable native session storage; an outer automation sandbox can block
+either. Re-check link:execution-qualification.adoc[the qualification record]
+after upgrades rather than extrapolating from a successful conversation.
 
 == Answer questions and retain native sessions
 
@@ -96,6 +95,9 @@ provider conversation history.
 model, permissions or workspace — those stay fixed for that native session,
 and a deliberate provider-profile reset is not yet a supported monitor
 operation.
+* [ ] Keep matching runtime records and execution paths. Renaming a monitor
+command retains its session and retry count; missing runtime metadata or a
+changed executable/directory must be resolved before dispatch.
 
 == Interpret blocked outcomes correctly
 
@@ -132,6 +134,10 @@ content that changed, is refused automatically — re-check the task's current
 state instead of forcing a replay.
 * [ ] Restore only publishes into an absent destination; it will not
 overwrite an existing database.
+* [ ] Treat a process-tree cleanup error as uncertain execution. The monitor
+returns the error; inspect process identity and retained evidence before
+Supervisor recovery. An interrupted process or a recovery submission is not
+independent verification and cannot satisfy a pending completion gate.
 
 == Keep adoption limits accurate
 

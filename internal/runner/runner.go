@@ -31,14 +31,15 @@ type Command struct {
 	Env        map[string]string `json:"env,omitempty"`
 }
 type Config struct {
-	Stores               []string      `json:"stores"`
-	Commands             []Command     `json:"commands"`
-	MaxWorkers           int           `json:"max_workers,omitempty"`
-	IntervalSeconds      float64       `json:"interval_seconds,omitempty"`
-	MaxRecoveries        *int          `json:"max_recoveries,omitempty"`
-	RecoveryDelaySeconds float64       `json:"recovery_delay_seconds,omitempty"`
-	Interval             time.Duration `json:"-"`
-	Output               io.Writer     `json:"-"`
+	Stores               []string                 `json:"stores"`
+	Commands             []Command                `json:"commands"`
+	MaxWorkers           int                      `json:"max_workers,omitempty"`
+	IntervalSeconds      float64                  `json:"interval_seconds,omitempty"`
+	MaxRecoveries        *int                     `json:"max_recoveries,omitempty"`
+	RecoveryDelaySeconds float64                  `json:"recovery_delay_seconds,omitempty"`
+	Interval             time.Duration            `json:"-"`
+	Output               io.Writer                `json:"-"`
+	stopProcessTree      func(*processTree) error // Scoped containment fault injection; never configurable through JSON.
 }
 
 type Session struct {
@@ -334,16 +335,34 @@ func approvedResume(t core.Task, s *Session) bool {
 	}
 	return false
 }
-func recent(st *storeRun, t core.Task, cmd Command) *Session {
-	var found *Session
-	for _, s := range st.sessions {
-		if s.TaskID == t.ID && s.ActorID == cmd.ActorID && s.Role == cmd.Role && s.CommandName == cmd.Name {
-			if found == nil || s.StartedAt > found.StartedAt {
-				found = s
-			}
+func retainedSession(st *storeRun, snap core.Snapshot, t core.Task, cmd Command) (*Session, error) {
+	// The task's retained identity is authoritative. Command names are mutable
+	// labels and timestamps cannot select the conversation a claim resumed.
+	sessionID := t.Sessions[cmd.ActorID]
+	if t.Claim != nil {
+		if t.Claim.ActorID != cmd.ActorID || t.Claim.Role != cmd.Role {
+			return nil, nil
 		}
+		sessionID = t.Claim.SessionID
 	}
-	return found
+	if sessionID == "" {
+		return nil, nil
+	}
+	s := st.sessions[sessionID]
+	if s == nil {
+		return nil, fmt.Errorf("command %s requires missing retained session %s; restore its runtime records before resuming", cmd.Name, sessionID)
+	}
+	if s.StoreID != snap.StoreID || s.TaskID != t.ID || s.ProjectID != t.ProjectID || s.ActorID != cmd.ActorID {
+		return nil, fmt.Errorf("command %s does not match retained session %s identity", cmd.Name, sessionID)
+	}
+	if s.Role != cmd.Role {
+		if t.Claim != nil {
+			return nil, fmt.Errorf("command %s does not match retained session %s role", cmd.Name, sessionID)
+		}
+		// A distinct phase under the same waived actor needs its own session.
+		return nil, nil
+	}
+	return s, nil
 }
 func environment(extra map[string]string) []string {
 	values := map[string]string{}
@@ -411,11 +430,14 @@ func finish(c Config, w *worker, processErr error) error {
 	if processErr != nil {
 		s.Detail += " (" + processErr.Error() + ")"
 	}
-	if err := w.tree.stop(); err != nil {
+	stop := (*processTree).stop
+	if c.stopProcessTree != nil {
+		stop = c.stopProcessTree
+	}
+	if err := stop(w.tree); err != nil {
 		s.Status = "uncertain"
 		s.Detail = "process tree cleanup failed: " + err.Error()
-		_ = save(w.store, s)
-		return err
+		return errors.Join(fmt.Errorf("process tree cleanup failed for session %s: %w", s.SessionID, err), save(w.store, s))
 	}
 	w.log.Close()
 	w.directoryLock.Close()
@@ -427,11 +449,19 @@ func finish(c Config, w *worker, processErr error) error {
 }
 
 func launch(ctx context.Context, c Config, st *storeRun, snap core.Snapshot, t core.Task, cmd Command, action string, dirLock *os.File) (*worker, error) {
-	previous := recent(st, t, cmd)
+	previous, err := retainedSession(st, snap, t, cmd)
+	if err != nil {
+		dirLock.Close()
+		return nil, err
+	}
 	session := id()
 	attempt := 1
 	resume := false
-	if previous != nil && (t.SessionID == previous.SessionID || t.Sessions[cmd.ActorID] == previous.SessionID) {
+	if previous != nil {
+		if filepath.Clean(previous.Directory) != filepath.Clean(cmd.Directory) || filepath.Clean(previous.Executable) != filepath.Clean(cmd.Executable) {
+			dirLock.Close()
+			return nil, fmt.Errorf("command %s changes executable or directory for retained session %s; restore its bound execution paths before resuming", cmd.Name, previous.SessionID)
+		}
 		session = previous.SessionID
 		attempt = previous.Attempt + 1
 		resume = true
@@ -446,7 +476,6 @@ func launch(ctx context.Context, c Config, st *storeRun, snap core.Snapshot, t c
 		return nil, err
 	}
 	claimed := core.Result{Task: &t, Revision: snap.Revision}
-	var err error
 	if action != "adopt" {
 		claimed, err = st.store.Apply(core.Request{OperationID: id(), ExpectedRevision: &snap.Revision, Action: action, ActorID: cmd.ActorID, TaskID: t.ID, SessionID: session, Role: cmd.Role})
 	}
@@ -541,7 +570,7 @@ func launch(ctx context.Context, c Config, st *storeRun, snap core.Snapshot, t c
 // following a recorded submission. Watch mode polls until cancellation. Pauses without
 // retry_at require a deliberate ready/resume operation; future timed waits are not awaited
 // in once mode. Startup adopts known live PIDs and never redispatches their task/directory.
-func Run(ctx context.Context, c Config, once bool) error {
+func Run(ctx context.Context, c Config, once bool) (runErr error) {
 	if err := validate(&c); err != nil {
 		return err
 	}
@@ -566,7 +595,7 @@ func Run(ctx context.Context, c Config, once bool) error {
 		for _, w := range running {
 			w.command.Process.Kill()
 			e := <-w.done
-			_ = finish(c, w, e)
+			runErr = errors.Join(runErr, finish(c, w, e))
 		}
 	}()
 	tick := time.NewTicker(c.Interval)
@@ -743,7 +772,10 @@ func Run(ctx context.Context, c Config, once bool) error {
 					}
 					action := ""
 					if t.Claim != nil {
-						previous := recent(st, t, cmd)
+						previous, err := retainedSession(st, snap, t, cmd)
+						if err != nil {
+							return err
+						}
 						if previous != nil && approvedResume(t, previous) {
 							action = "adopt"
 						} else {

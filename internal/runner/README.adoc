@@ -54,6 +54,8 @@ Workers record implementation submission or verification verdict with evidence. 
 
 A deliberate worker pause with a question and no retry deadline remains paused. An operator records the answer and explicitly resumes under the recorded worker identity. The monitor adopts that newer core claim and retains the session. Timed waits resume when due. Implementation and verification sessions retain independent identities; core enforces the same-task restriction and Supervisor waivers.
 
+Command names are mutable labels, not conversation identities. Renaming a command retains its recorded session and retry count. Missing or foreign runtime metadata and changes to a retained executable or working directory fail before launch; restore the matching records and bound paths before resuming. Built-in adapters additionally bind provider/model/permission configuration to their native conversation.
+
 After recorded submission and any required verdict, the monitor requests core completion using a configured recorded implementer. Core policy gates still apply. Human review, environment preparation, PR creation and merge are off by default. Enabled gates remain waiting until their semantic outcomes are recorded; this monitor does not prepare environments, create PRs, merge branches or open question windows.
 
 == Durability and interruption
@@ -63,6 +65,8 @@ Runtime files live beside the datastore in `<datastore>.runtime/`. Metadata, con
 OS-held locks exclude concurrent monitors for one store and simultaneous workers in one configured working directory, including different stores. Unrelated configured directories execute concurrently within capacity. Known live workers after interruption are observed without redispatch. A PID that cannot be inspected is conservatively treated as live. Windows creation times and Linux start times distinguish reused PIDs where available.
 
 Windows workers start suspended, join a Job Object configured to kill its process tree on handle closure, then resume. Exit or cancellation terminates descendants and waits until job accounting reports no active process before releasing the directory lock. Job setup failure prevents dispatch. Unix workers run in their own process group, killed on exit/cancellation and dead-worker recovery. Groups cover ordinary descendants; deliberately detached descendants creating a new session escape that boundary. Windows process-tree runtime tests have passed. Windows supports monitored built-in provider adapters, subject to each provider's separate qualification. Unix monitored built-in dispatch fails before launching a provider because nested adapter/provider containment is not yet implemented; ordinary custom commands retain the process-group limits above. Native Unix execution still needs host testing.
+
+Process-tree cleanup failures also retain uncertainty. Cancellation propagates the cleanup error to its caller instead of reporting successful shutdown. An error is not evidence that all descendants stopped; inspect the retained process identities before recovery.
 
 Process launch and PID persistence cannot be one filesystem transaction. A crash in that gap retains a `starting` record, which becomes `uncertain` and blocks the task and working directory. Use explicit Supervisor recovery:
 

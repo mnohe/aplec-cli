@@ -19,7 +19,7 @@ Example Codex implementation configuration, `codex-worker.json`:
   "model": "gpt-6-sol",
   "timeout_seconds": 900,
   "sandbox": "workspace-write",
-  "windows_sandbox": "elevated",
+  "windows_sandbox": "mxc",
   "ignore_user_config": true
 }
 ----
@@ -81,7 +81,11 @@ Questions pause the task and retain the provider session. Record the answer with
 
 An unconfirmed native session initialization fails closed and requires explicit recovery; it never triggers a silent fresh-session fallback. Bound model, permission, provider and workspace settings cannot be changed for an existing native session. A monitor operation to deliberately reset that provider profile is not yet available.
 
+Monitor command names are labels: renaming one preserves the task's retained session and retry count. The monitor rejects missing or foreign runtime records and changes to the retained executable or working directory before dispatch. Restore the matching runtime records and bound paths rather than treating a label change or missing file as authorization for a new conversation.
+
 The adapter retains native session identity, invocation records, provider output and outcome receipts beside the monitor's runtime records. Preserve these along with the datastore and provider's own session storage when recovering interrupted work. A portable datastore backup alone does not contain provider conversation history. The monitor also maintains `.aplec-worker.lock` in each configured workspace; exclude that generated lock from product version control.
+
+The process launching the monitor needs the providers' normal authentication and writable native session storage. An outer automation sandbox can hide login state or prevent transcript persistence even while a model request succeeds. Qualify that launcher context separately while retaining the configured worker sandbox and tool restrictions.
 
 An outcome saved before an interrupted tracker write is replayed through the same operation receipt. If the claim was replaced, cancelled or its authored content changed, the adapter refuses to apply the stale outcome. Unrelated concurrent task updates are reconciled through bounded revision retries without repeating the model's work.
 

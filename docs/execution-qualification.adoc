@@ -20,7 +20,7 @@ Verifier continuation checks explicitly cover both questions and blocked outcome
 
 The final Windows test suite passed with all local copied-source fixtures enabled, along with `go vet` and the CLI build. The updated CLI also cross-compiled for Linux and macOS; these builds do not establish native runtime qualification. A backup of the current development store restored exactly into a separate database, where the candidate successfully recorded a copy-only update before promotion.
 
-== Real CLI trials
+== Initial real CLI trials (2026-10-13)
 
 The local qualification setup uses Codex CLI `0.157.0` and Claude Code `2.1.282`, authenticated through their existing installations. Initial trial models are configured as `gpt-6-luna` and `sonnet` for a small fixture. These names describe the requested models; provider aliases can resolve differently after upgrades.
 
@@ -35,9 +35,50 @@ The actual trials produced these results:
 
 The initial runs exposed two configuration problems. The Codex adapter now passes the filesystem sandbox as an explicit root CLI option and can preserve the separately configured Windows sandbox implementation when ignoring user configuration. The PowerShell fixture check uses an explicit per-process execution policy for the known check script, allowed as that exact Claude command; no machine execution policy was changed.
 
-A subsequent non-model probe of the installed elevated Codex sandbox failed with `helper_unknown_error: setup refresh had errors`. Local sandbox diagnostics show runtime read/execute validation and workspace ACL setup errors. No machine-wide permissions, accounts or provider policy were changed. This host prerequisite remains unresolved; a successful native conversation is not proof of working sandboxed code execution.
+A subsequent non-model probe of the installed elevated Codex sandbox failed with `helper_unknown_error: setup refresh had errors`. Local sandbox diagnostics showed runtime read/execute validation and workspace ACL setup errors. No machine-wide permissions, accounts or provider policy were changed. This blocked that qualification attempt; a successful native conversation was not proof of working sandboxed code execution. The later MXC qualification below preserves these failed attempts rather than resuming them under a changed profile.
 
-Real timeout and cancellation of active provider workloads remain unqualified; their failure handling is exercised by contained fake subprocesses. Both installed CLIs must complete the implementation and independent verification fixture before the full paired execution gate can pass. Fake-provider success alone does not qualify the installed provider CLIs.
+At the end of that attempt, actual-provider timeout/cancellation and complete paired code execution remained unqualified. Fake-provider success alone did not satisfy those gates.
+
+== Windows code workflow qualification (2026-10-18)
+
+Fresh disposable stores and provider sessions exercised Codex CLI `0.162.1`, Claude Code `2.1.301` and Go `1.27.1` on Windows. Both Codex code profiles retained `sandbox: "workspace-write"`, explicitly selected `windows_sandbox: "mxc"`, and used approval policy `never`. The separate documentation verifier retained its read-only profile. Claude retained restricted mode and its existing tool allowlists. No live source project was migrated, and previous stores and native sessions were preserved.
+
+The first launches from the orchestrator's outer execution sandbox failed: Codex lacked its normal login context and reported TLS `UnknownIssuer`; Claude answered a question but could not persist the conversation for resume. Those attempts remain paused. Launching the same restricted workers through a normal host monitor restored authentication and native transcript persistence. No TLS override, new trusted certificate, machine policy change or provider permission relaxation was used. The launcher must have access to the providers' existing authentication and session storage; worker permissions are a separate boundary.
+
+[cols="2,2,3",options="header"]
+|===
+|Implementer |Independent Verifier |Observed result
+|Codex, `gpt-6.1-sol`, high reasoning |Claude, `sonnet` |Monitor completed the fixed Go greeting fixture after independent inspection and test execution.
+|Claude, `sonnet` |Codex, `gpt-6-astra`, high reasoning |Monitor completed the same fixture in a separate store after independent inspection and test execution.
+|===
+
+All four provider/role sessions first asked a deliberate question, paused, received an answer through `task note`, and resumed the same native conversation. Verification resumes explicitly supplied `--role verifier`. Ten applied invocations cover questions, implementation, verification and two additional interventions: Claude initially combined the allowed check with other shell operations and was denied; an instruction to run the existing allowlisted command alone resolved it. Codex withheld verification until the original fixed inputs and baseline hashes were supplied in task evidence. Neither intervention changed permissions or replaced a conversation.
+
+Independent local reruns of the fixed Go checks passed for both artifacts. Inspection confirmed trimming, normal greetings and rejection of empty names. SHA256 comparisons confirmed that requirements, module, tests and check script were unchanged, and that the resulting implementation files remained unchanged through final verification. These are bounded fixture results with explicit intervention, not evidence of unattended correctness on arbitrary projects.
+
+=== Active workloads, interruption and recovery
+
+Each provider ran a fixed PowerShell workload that wrote an increasing heartbeat for up to 120 seconds. Automatic retries were disabled. Separate disposable stores exercised:
+
+* A 75-second adapter timeout during actual tool execution.
+* Controlled monitor cancellation after heartbeat progression, using the monitor's `Run` API with context cancellation. This kills the contained workload; it is not graceful provider shutdown or a separate qualification of terminal Ctrl-C delivery.
+* Hard termination of the specifically launched CLI monitor after heartbeat progression and an independently observed ongoing, unsubmitted task claim.
+
+All six interruptions retained incomplete work. Timeout and cancellation left paused tasks; hard-crash records retained the interrupted running claim until explicit recovery. Heartbeats stopped, no uninterrupted-finish artifact appeared, and recorded host processes were absent on inspection. The crash trials retained process ancestry and creation times; one immediately reused PID was distinguished from the original adapter, and a subsequent check found every recorded descendant absent. These checks establish observed host-process and tool-write cessation. They do not prove containment of every possible command across an MXC service or VM boundary, or cover every suspended-launch crash window.
+
+After inspection, explicit Supervisor recovery, a release note and implementation resumption continued all six original native conversations. The reviewed candidate monitor also retained their identities and incremented attempt counts after their command labels were renamed. Each recovery submitted only the requested tool-free continuation evidence. All six remain `waiting` with verification `pending`; attempted completion was rejected and left each datastore revision unchanged. Recovery did not erase the original failure evidence or turn interrupted work into verified completion.
+
+=== Defects corrected and checks
+
+Independent review found two monitor defects. Session lookup used mutable command names, allowing a rename to lose continuation and retry accounting or prevent adoption of an explicit resume. Lookup now follows the task's retained session identity; missing or foreign runtime records and changed execution paths fail before launch. Cancellation also discarded process-tree cleanup errors. It now returns those errors while preserving the uncertain session state.
+
+Regressions cover renamed commands, retry limits, explicit resume, missing/foreign runtime identities, changed execution paths, cleanup-error propagation and both providers' bound configuration changes. The cleanup fault test first stops a real contained subprocess and then injects a reporting error; it does not simulate every operating-system termination failure. Independent re-review found no remaining blocking defect in these changes.
+
+The final Windows suite passed all six packages with 163 test/subtest pass events and no failures, including the complete converted-store replay and copied-source fixtures. The Unix-only dispatch guard test was skipped on Windows. `go vet`, CLI build and Linux/macOS amd64 cross-builds passed. Copied source hashes remained unchanged. Native Unix runtime remains unqualified.
+
+Before promotion, the candidate restored a portable development backup into a separate database, produced an identical exported snapshot, and recorded a copy-only note while the original store remained unchanged. The previous executable and backup were retained before installing the tested candidate (SHA256 `AC056B6251A2D24196CD1E43B6B97007093E4141AE615FDFA9B0D4A6923E0AA2`).
+
+Local evidence is retained under `.local/qualification-20261018-paired/` (including `normal-context-retry/result.json`), `.local/qualification-20261018-interruption/` (process observations, recovery receipts and `recovery-summary.json`), `.local/qualification-20261018-validation/` (commands, source hashes, tests and builds), and `.local/qualification-20261018-promotion/` (backup, restored copy and promotion result). These ignored local assets and provider transcripts are not supplied by a fresh clone.
 
 == Self-development trial
 
@@ -45,7 +86,7 @@ Aplec's development store dispatched a bounded operator-documentation project: C
 
 The orchestrating review still found two configuration distinctions the verifier had missed. A separate correction task preserved the earlier verdict and its error attribution. Claude corrected those points; a compound PowerShell inspection was rejected by Codex's policy, so verification stayed paused. After explicit resumption with `--role verifier`, a simple permitted file read succeeded under the unchanged read-only profile, the verdict passed and the monitor completed the correction. Hashes of the other documentation files remained unchanged across these correction runs.
 
-This is actual documentation self-use with intervention, not unattended code-development qualification. It demonstrates independently started sessions, rejected review, correction, retained conversations, blocked verification and explicit verifier continuation. It also records a verifier miss rather than treating an accepted result as infallible. Subsequent configuration and continuation documentation refinements are part of the still-open adapter qualification work.
+This was actual documentation self-use with intervention, not unattended code-development qualification. It demonstrates independently started sessions, rejected review, correction, retained conversations, blocked verification and explicit verifier continuation. It also records a verifier miss rather than treating an accepted result as infallible. The later bounded code qualification above extends that evidence without removing the earlier miss.
 
 == Adoption boundary
 
