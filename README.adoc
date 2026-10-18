@@ -101,12 +101,19 @@ Board filters are repeatable. Values within `--project` or `--state` combine wit
 aplec board --store first.db --store second.db --project DEMO --project NEXT --state ready --state verifying
 aplec board --store first.db --store second.db --project DEMO --state eligible --format json
 aplec board --store first.db --store second.db --state eligible --state question --watch --interval 2s
+aplec board --store first.db --store second.db --tui --interval 2s
 aplec show DEMO-7E2A --format text --store first.db
 ----
 
 `show TASK --format text` provides human task inspection with the absolute store path and identity, project and task, persisted state and derived status, claim/session, submission and effective gates, dependencies, scope, steps, acceptance criteria, and evidence references. Terminal controls in authored text are replaced with spaces. Select one source store: repeated `--store` options on `show` are rejected. Default `show` output and explicit `--format json` retain the existing JSON representation; text inspection requires a task. Watch uses the same filters on every refresh and emits text; JSON snapshots are available without `--watch`.
 
-This is a bounded CLI usability slice for local development, with read-only board and task inspection. It does not establish a complete interactive TUI or qualification for external adoption.
+`board --tui` opens a read-only card board: work/pending on the left, active/waiting and finished on the right. Tab/ShiftTab or h/l (left/right arrows) move pane focus; j/k or up/down select cards and scroll. Enter opens scrolling snapshot details with prerequisites and the same fields as text inspection; Esc returns. Use p/P for the project chooser, / for ID/title search (submit an empty search to clear it), r to refresh, ? for help, and q or Ctrl-C to quit. The chooser qualifies projects by absolute source path and StoreID, so copied stores and repeated identifiers remain separate. CLI project filters constrain the board and chooser; state filters constrain cards throughout. Search further narrows the cards.
+
+The board polls SQLite snapshots, including committed WAL changes, at the positive `--interval` (default one second). Manual and periodic refresh retain filters. Failed reads display an error and retain the last valid frame. Details use the full snapshot retained with that frame, including its source path, identity and revision; they do not reread a potentially replaced database. Successful refresh reconciles selection and closes details if their qualified task disappears. `--tui` rejects `--watch` and every explicit `--format`/`--json` selection before store reads. Default table, JSON and text watch behavior remain available separately.
+
+Terminal controls are cleaned, and markup-bearing text is escaped. The pinned tuingo card renderer counts one column per rune; cards therefore use printable ASCII fallbacks for non-ASCII characters, including CJK and combining marks. Details retain full Unicode through tview, subject to the terminal's font and Unicode support. Tiny windows clamp dimensions safely but cannot display all content at once; enlarge the terminal for useful inspection.
+
+This is a bounded interactive read-only board for local development. It does not establish full taskctl parity, Unicode/platform universality or qualification for external adoption. Actual Windows terminal smoke testing and independent review remain separate checks.
 
 Monitor commands must explicitly identify the target store, project, working directory, executable, actor, and role. Imported source paths never become execution configuration. Worker process success alone is not task completion. Custom workers record semantic outcomes through Aplec; the built-in Codex and Claude adapters validate structured provider outcomes and record the permitted transitions. Their configuration, retained native conversations and permission boundaries are described in link:docs/agent-workers.adoc[the worker guide].
 

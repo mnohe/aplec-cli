@@ -41,10 +41,13 @@ func board(opts options, out io.Writer) error {
 		paths = []string{filepath.Join(".aplec", "state.db")}
 	}
 	format := opts.get("format")
+	if opts.get("tui") == "true" && (opts.get("watch") == "true" || len(opts["format"]) > 0) {
+		return errors.New("--tui cannot be combined with --watch or --format")
+	}
 	if format != "" && format != "text" && format != "json" {
 		return errors.New("board format must be text or json")
 	}
-	if opts.get("watch") == "true" {
+	if opts.get("watch") == "true" || opts.get("tui") == "true" {
 		if format == "json" {
 			return errors.New("watch emits a terminal view; use separate JSON snapshots for automation")
 		}
@@ -58,6 +61,9 @@ func board(opts options, out io.Writer) error {
 		}
 		ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt)
 		defer cancel()
+		if opts.get("tui") == "true" {
+			return console.RunBoard(ctx, paths, interval, filters)
+		}
 		return console.WatchFiltered(ctx, paths, interval, out, filters)
 	}
 	v, err := console.SnapshotFiltered(paths, filters)

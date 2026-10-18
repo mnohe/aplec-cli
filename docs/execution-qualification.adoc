@@ -116,6 +116,20 @@ Local evidence is retained under `.local/console-pilot-20261018/`, with monitor 
 
 The installed console build has SHA256 `DDF79FF507327029323153C263F74F0951AAAE181DE7C125E260C6BB0D144367`. Its predecessor is `.local/installed/aplec-before-console-pilot-20261018.exe`; the portable pre-promotion backup is `.local/console-pilot-20261018/before-promotion.json`. A filtered board read through the installed build confirmed the completed pilot task.
 
+=== Interactive card board (2026-10-18)
+
+The follow-on task `CPIL-8F05` implements explicit `board --tui` with a large work/pending pane, active/waiting and finished card panes, qualified project selection, ID/title search, keyboard navigation, scrolling snapshot details, help and manual/periodic refresh. It uses `github.com/mnohe/tuingo` pinned to post-rename commit `6c13d2c` (`v0.0.0-20261014204023-6c13d2c6ba01`); the documented `v0.1.0` failed to resolve under the new module path. Existing table, JSON and text-watch behavior remains available.
+
+Independent source review found that refresh dismissed the project chooser. The corrected implementation preserves its highlighted qualified project and detail scroll position through refresh. A 150-project simulation regression exercises choosing the last project after refresh. Additional simulations cover duplicate IDs and restored copies, source replacement, committed WAL changes, retained snapshots after read errors, disappearance and movement between panes, markup/control text, tiny dimensions, navigation, cancellation and screen failure. Details come from the same retained snapshot as the selected row; opening them cannot silently read a replacement datastore.
+
+The initial Codex invocation paused after the existing MXC restore/hard-link/fixture-cleanup denials; targeted console and CLI checks passed. An independent normal-host run of the unchanged fixed script passed all six packages and printed explicit test, vet and build success markers. Actual Windows terminal checks at 80 columns by 24 rows exercised the development store and four disposable restored conversion stores containing 598 tasks across 75 projects. Project chooser End/refresh/selection, ID search, correct source-qualified details, panes/help and quit worked; both terminal sessions exited zero and restored the alternate screen.
+
+Corpus preparation exposed a separate backup defect: the CLI opened schema-1 stores through the writable upgrade path before backing them up. Four local generated conversion stores consequently changed to schema 2. Their existing portable backups and sibling restores remain retained; comparison confirmed unchanged historical fields and operation receipts. Raw source datastores were untouched. Before/after hashes and the attributed preparation action are recorded in `.local/tui-pilot-20261018/backup-side-effect.json`; a separate correction task tracks read-only backup behavior.
+
+This is a read-only interactive board, with task mutation and monitor administration still separate. Cards use ASCII fallbacks because the pinned card renderer counts one column per rune; details retain Unicode subject to terminal support. Windows terminal smoke and simulations do not establish native Unix runtime qualification or full taskctl parity. Local evidence is retained under `.local/tui-pilot-20261018/`.
+
+Claude independently ran the unchanged fixed script and accepted the source; the monitor completed the task. The original Codex native session continued after the blocked attempt. All nine reviewed source artifacts and 30 fixed/protected inputs remained unchanged through final verification. The reviewed TUI candidate has SHA256 `BCAFBADED44D581164348111F1F78BADD7267AD52AA7AD1502B70D51416D57F5`; installation awaits the separate backup correction.
+
 == Adoption boundary
 
 The monitor and adapters operate on Aplec datastores. Imports are snapshots, not synchronization with existing project trackers. Switching a live project requires resolving its conversion issues, configuring real worker directories, and explicitly choosing Aplec as its working tracker.

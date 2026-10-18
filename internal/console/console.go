@@ -88,6 +88,10 @@ func Snapshot(paths []string) (View, error) {
 
 // SnapshotFiltered validates selections before reading any store and retains all store metadata.
 func SnapshotFiltered(paths []string, filters Filters) (View, error) {
+	return snapshotFiltered(paths, filters, nil)
+}
+
+func snapshotFiltered(paths []string, filters Filters, retain func(string, core.Snapshot)) (View, error) {
 	v := View{Stores: []StoreView{}, Tasks: []Row{}}
 	if err := filters.Validate(); err != nil {
 		return v, err
@@ -122,6 +126,9 @@ func SnapshotFiltered(paths []string, filters Filters) (View, error) {
 			return v, fmt.Errorf("%s: %w", p, err)
 		}
 		v.Stores = append(v.Stores, StoreView{Path: p, StoreID: snap.StoreID, Revision: snap.Revision})
+		if retain != nil {
+			retain(p, snap)
+		}
 		for _, t := range snap.Tasks {
 			r := taskRow(p, snap, t)
 			if filters.matches(r) {

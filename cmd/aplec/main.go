@@ -48,7 +48,7 @@ func parse(args []string) ([]string, options, error) {
 			o["format"] = []string{"json"}
 			continue
 		}
-		if a == "--once" || a == "--watch" {
+		if a == "--once" || a == "--watch" || a == "--tui" {
 			o[strings.TrimPrefix(a, "--")] = []string{"true"}
 			continue
 		}
@@ -327,7 +327,7 @@ const help = `Aplec bootstrap — task authoring and execution
   aplec task ready|claim|pause|resume|submit|verify|complete|cancel|reopen|note ID ...
   aplec show [TASK] --store state.db
   aplec show TASK --format text --store state.db
-  aplec board --store first.db --store second.db [--format json|text] [--project ID] [--state STATE] [--watch]
+  aplec board --store first.db --store second.db [--format json|text] [--project ID] [--state STATE] [--watch | --tui] [--interval 1s]
   aplec apply --store state.db --file request.json
   aplec grant --store state.db --actor HUMAN --file grant.json
   aplec policy set --store state.db --actor HUMAN --file policy.json --expected-revision N
