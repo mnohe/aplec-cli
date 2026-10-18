@@ -80,6 +80,22 @@ Before promotion, the candidate restored a portable development backup into a se
 
 Local evidence is retained under `.local/qualification-20261018-paired/` (including `normal-context-retry/result.json`), `.local/qualification-20261018-interruption/` (process observations, recovery receipts and `recovery-summary.json`), `.local/qualification-20261018-validation/` (commands, source hashes, tests and builds), and `.local/qualification-20261018-promotion/` (backup, restored copy and promotion result). These ignored local assets and provider transcripts are not supplied by a fresh clone.
 
+== Native identifiers and development-store upgrade (2026-10-18)
+
+The native convention is four uppercase project letters and a random uppercase hexadecimal task suffix, initially four digits. Allocation, reservation and operation receipts share one transaction. Cancelled and retired IDs remain reserved, and allocation can grow to six digits. Imported and historical identities remain intact. See link:native-ids.adoc[the complete compatibility and migration rules].
+
+Independent review covered allocation, permission checks, migration quiescence, retired continuations and receipt preservation. Regressions exercise forced collisions, namespace exhaustion, competing writers, unchanged-request retries, schema-1 compatibility, historical ledgers, dependency remapping and runtime/provider locks. Migration preserves historical events, receipts and native files rather than rewriting their identities.
+
+The first sandboxed validation runs exposed an output-drain defect and later monitor timeouts. Synchronous durable output could exceed the subprocess runner's default 250-millisecond drain allowance after process exit. The default is now five seconds; explicit caller limits and cancellation cleanup remain enforced. Real subprocess regressions cover a slow output writer and a shorter explicit limit. The subsequent complete suite passed in the normal host user context, including copied-source conversion and monitor replay. The failed runs remain evidence; the final result does not establish that every outer execution sandbox supports this test harness. The Windows symlink-creation test skipped for lack of privilege, and the Unix-only dispatch guard skipped on Windows.
+
+Local evidence is retained in `.local/id-convention-20261018/`, including failed and successful test logs, the explicit mapping plan, portable backup, runtime hashes and restored-copy rehearsal. These assets are local and are not supplied by a fresh clone.
+
+The final Windows run passed all six packages, with 94 top-level tests and 191 pass events including subtests. `go vet`, the Windows CLI build and Linux/macOS amd64 cross-builds passed. Native Unix execution remains unqualified.
+
+The final candidate (SHA256 `500771564A431067C732989059D438CAA7610672FCED52A02B4DDAAE7C8B4803`) passed a fresh restored-copy migration before promotion. The original development store remained byte-equivalent on portable backup until promotion. Its explicit migration changed `APLEC` to `APLC` and `APLEC-OPERATIONS` to `OPER`, including the console task's current identity `APLC-E850`. Schema 1/revision 70 became schema 2/revision 71. All 70 existing receipts, 12 task histories/evidence records and 53 runtime files were preserved; one migration receipt was added. Existing continuation bindings were explicitly retired. No external project datastore was migrated.
+
+The predecessor is retained as `.local/installed/aplec-before-native-ids-20261018.exe`, with `.local/id-convention-20261018/before-migration.json` as its pre-upgrade backup. A running board held the old executable open; that executable was renamed and preserved separately before installation, without terminating the board. Restart a board after this upgrade so it uses the schema-2 executable. An older binary and backup cannot account for subsequently issued identifiers; reconcile the latest issued-ID ledger before any rollback that resumes authoring.
+
 == Self-development trial
 
 Aplec's development store dispatched a bounded operator-documentation project: Claude authored the checklist, Codex inspected it in a read-only session and returned findings, and the original Claude conversation resumed for correction. Codex then accepted the revised document and the monitor completed the task.

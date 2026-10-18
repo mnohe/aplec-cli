@@ -22,14 +22,16 @@ On Windows, use `bin/aplec.exe` as the build output. The bootstrap workspace may
 
 Commands accept structured JSON and return JSON receipts. A task starts in planning; make it ready after its scope, steps, acceptance criteria, and dependencies are complete.
 
+Native project IDs contain four uppercase letters. Native task IDs combine that code with four random hexadecimal digits, such as `DEMO-7E2A`; six-digit suffixes support larger projects. Omit the task payload's `id` to allocate one transactionally and read it from the receipt. Explicit IDs in the example below make the commands repeatable. See link:docs/native-ids.adoc[identifier allocation, historical IDs and deliberate migration].
+
 [source,shell]
 ----
 aplec init --store development.db --supervisor owner
 aplec actor add --store development.db --actor owner --file advisor.json
 aplec project create --store development.db --actor advisor --file project.json
 aplec task create --store development.db --actor advisor --file task.json
-aplec task ready DEMO-1 --store development.db --actor advisor
-aplec show DEMO-1 --store development.db
+aplec task ready DEMO-7E2A --store development.db --actor advisor
+aplec show DEMO-7E2A --store development.db
 ----
 
 `advisor.json`:
@@ -51,7 +53,7 @@ aplec show DEMO-1 --store development.db
 [source,json]
 ----
 {
-  "id":"DEMO-1",
+  "id":"DEMO-7E2A",
   "project_id":"DEMO",
   "title":"Deliver an observable result",
   "scope":"Describe the expected result and its boundaries.",
@@ -77,11 +79,11 @@ Actor names provide attribution inside a trusted local workspace. The CLI does n
 
 [source,shell]
 ----
-aplec task claim DEMO-1 --store development.db --actor worker --role implementer --session session-1
-aplec task pause DEMO-1 --store development.db --actor worker --reason "Question: clarify the expected output"
-aplec task resume DEMO-1 --store development.db --actor worker --session session-1
-aplec task submit DEMO-1 --store development.db --actor worker --evidence "Checks passed; result available for verification"
-aplec task complete DEMO-1 --store development.db --actor worker
+aplec task claim DEMO-7E2A --store development.db --actor worker --role implementer --session session-1
+aplec task pause DEMO-7E2A --store development.db --actor worker --reason "Question: clarify the expected output"
+aplec task resume DEMO-7E2A --store development.db --actor worker --session session-1
+aplec task submit DEMO-7E2A --store development.db --actor worker --evidence "Checks passed; result available for verification"
+aplec task complete DEMO-7E2A --store development.db --actor worker
 ----
 
 Register `worker` as an agent before this example. Completion checks the configured closure steps. When verification is active, a different registered agent claims the submitted task with `--role verifier`, then records `task verify --outcome passed|failed --evidence ...`. Failed checks and requested changes return work for correction. Pausing releases active ownership while retaining session context and history.

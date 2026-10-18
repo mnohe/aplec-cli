@@ -19,7 +19,10 @@ func ExecuteContained(ctx context.Context, cmd *exec.Cmd) error {
 		return err
 	}
 	if cmd.WaitDelay == 0 {
-		cmd.WaitDelay = 250 * time.Millisecond
+		// Provider output handlers may synchronously persist native identity and
+		// invocation receipts. Allow their bounded final drain after process exit.
+		// The caller context still controls execution and process-tree cleanup.
+		cmd.WaitDelay = 5 * time.Second
 	}
 	tree, err := prepareProcess(cmd)
 	if err != nil {

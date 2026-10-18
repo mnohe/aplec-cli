@@ -23,7 +23,11 @@ var ErrStale = errors.New("stale revision")
 var ErrConflict = errors.New("operation conflict")
 var ErrInvalid = errors.New("invalid operation")
 
-type Store struct{ db *sql.DB }
+type Store struct {
+	db           *sql.DB
+	path         string
+	taskIDRandom io.Reader
+}
 
 func newID() string {
 	var b [16]byte
@@ -45,6 +49,11 @@ func Open(path string) (*Store, error) {
 	if strings.TrimSpace(path) == "" {
 		return nil, fmt.Errorf("store path is required")
 	}
+	absolute, err := filepath.Abs(path)
+	if err != nil {
+		return nil, err
+	}
+	path = absolute
 	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
 		return nil, err
 	}
@@ -53,7 +62,7 @@ func Open(path string) (*Store, error) {
 		return nil, err
 	}
 	db.SetMaxOpenConns(1)
-	s := &Store{db: db}
+	s := &Store{db: db, path: path, taskIDRandom: rand.Reader}
 	fail := func(err error) (*Store, error) { db.Close(); return nil, err }
 	for _, q := range []string{"PRAGMA busy_timeout=10000", "PRAGMA journal_mode=WAL", "PRAGMA synchronous=FULL"} {
 		if _, err = db.Exec(q); err != nil {
@@ -73,7 +82,7 @@ func Open(path string) (*Store, error) {
 	if err = conn.QueryRowContext(context.Background(), "PRAGMA user_version").Scan(&version); err != nil {
 		return fail(err)
 	}
-	if version != 0 && version != SchemaVersion {
+	if version != 0 && version != 1 && version != SchemaVersion {
 		return fail(fmt.Errorf("unsupported database schema %d", version))
 	}
 	if version == 0 {
@@ -84,7 +93,7 @@ func Open(path string) (*Store, error) {
 		if tables != 0 {
 			return fail(fmt.Errorf("unrecognized database; refusing initialization"))
 		}
-		for _, q := range []string{"CREATE TABLE state (id INTEGER PRIMARY KEY CHECK(id=1), payload BLOB NOT NULL)", "CREATE TABLE receipts (id TEXT PRIMARY KEY, digest TEXT NOT NULL, result BLOB NOT NULL)", "PRAGMA user_version=1"} {
+		for _, q := range []string{"CREATE TABLE state (id INTEGER PRIMARY KEY CHECK(id=1), payload BLOB NOT NULL)", "CREATE TABLE receipts (id TEXT PRIMARY KEY, digest TEXT NOT NULL, result BLOB NOT NULL)", "PRAGMA user_version=2"} {
 			if _, err = conn.ExecContext(context.Background(), q); err != nil {
 				return fail(err)
 			}
@@ -104,6 +113,20 @@ func Open(path string) (*Store, error) {
 	}
 	if err = ValidateSnapshot(snap); err != nil {
 		return fail(err)
+	}
+	if version == 1 {
+		snap.SchemaVersion = SchemaVersion
+		reserveIDs(&snap)
+		data, err = json.Marshal(snap)
+		if err != nil {
+			return fail(err)
+		}
+		if _, err = conn.ExecContext(context.Background(), "UPDATE state SET payload=? WHERE id=1", data); err != nil {
+			return fail(err)
+		}
+		if _, err = conn.ExecContext(context.Background(), "PRAGMA user_version=2"); err != nil {
+			return fail(err)
+		}
 	}
 	if _, err = conn.ExecContext(context.Background(), "COMMIT"); err != nil {
 		return fail(err)
@@ -178,14 +201,38 @@ func (s *Store) Apply(req Request) (Result, error) {
 		return zero, fmt.Errorf("%w: expected %d, found %d", ErrStale, *req.ExpectedRevision, snap.Revision)
 	}
 	switch req.Action {
-	case "task.update", "project.update", "stage.update", "policy.set", "import":
+	case "task.update", "project.update", "stage.update", "policy.set", "import", "ids.migrate":
 		if req.ExpectedRevision == nil {
 			return zero, fmt.Errorf("%w: expected_revision is required for replacement", ErrInvalid)
+		}
+	}
+	reserveIDs(&snap)
+	var runtimeRetired map[string][]string
+	if req.Action == "ids.migrate" {
+		release, retired, guardErr := s.guardIDMigration(req, snap)
+		runtimeRetired = retired
+		if guardErr != nil {
+			return zero, guardErr
+		}
+		defer release()
+	}
+	if req.Action == "task.create" && req.Task != nil {
+		cloned := *req.Task
+		req.Task = &cloned
+		if req.Task.ID == "" {
+			req.Task.ID, err = allocateTaskID(snap, req.Task.ProjectID, s.taskIDRandom)
+			if err != nil {
+				return zero, fmt.Errorf("%w: %s", ErrInvalid, err)
+			}
 		}
 	}
 	if err = transition(&snap, req); err != nil {
 		return zero, fmt.Errorf("%w: %s", ErrInvalid, err)
 	}
+	if req.Action == "ids.migrate" {
+		snap.IDMigrations[len(snap.IDMigrations)-1].RetiredRuntimeSessions = runtimeRetired
+	}
+	reserveIDs(&snap)
 	reconcileVerification(&snap)
 	snap.Revision++
 	event := Event{StageID: req.StageID, OperationID: req.OperationID, Action: req.Action, ActorID: req.ActorID, TaskID: req.TaskID, At: time.Now().UTC().Format(time.RFC3339Nano), Reason: req.Reason, Evidence: req.Evidence, Revision: snap.Revision}
@@ -334,6 +381,8 @@ func restore(path string, r io.Reader, checkpoint func(string)) error {
 	if err := ValidateSnapshot(b.Snapshot); err != nil {
 		return err
 	}
+	b.Snapshot.SchemaVersion = SchemaVersion
+	reserveIDs(&b.Snapshot)
 	seen := map[string]bool{}
 	for _, receipt := range b.Receipts {
 		var result Result
@@ -466,7 +515,7 @@ func ReadSnapshot(path string) (Snapshot, error) {
 	if err = db.QueryRow("PRAGMA user_version").Scan(&version); err != nil {
 		return state, err
 	}
-	if version != SchemaVersion {
+	if version != 1 && version != SchemaVersion {
 		return state, fmt.Errorf("unsupported or uninitialized database schema %d", version)
 	}
 	var data []byte

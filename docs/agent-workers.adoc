@@ -54,7 +54,7 @@ Create registered agent actors and configure the datastore's two distinct agent 
 {
   "name": "codex-implementation",
   "store": "D:/Projects/example/tasks.db",
-  "project_id": "EXAMPLE",
+  "project_id": "DEMO",
   "actor_id": "codex-worker",
   "role": "implementer",
   "executable": "D:/Tools/aplec.exe",

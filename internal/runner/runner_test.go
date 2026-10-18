@@ -178,9 +178,9 @@ func fixture(t *testing.T, verify bool) (string, Config) {
 	for _, a := range []string{"worker-a", "worker-b"} {
 		apply(t, s, core.Request{Action: "actor.register", ActorID: "operator", Actor: &core.Actor{ID: a, Kind: "agent"}})
 	}
-	apply(t, s, core.Request{Action: "project.create", ActorID: "operator", Project: &core.Project{ID: "demo", Title: "Disposable demo"}})
-	apply(t, s, core.Request{Action: "task.create", ActorID: "operator", Task: &core.Task{ID: "DEMO-1", ProjectID: "demo", Title: "Exercise worker", Scope: "disposable work", Steps: []string{"implement"}, AcceptanceCriteria: []string{"checked"}}})
-	apply(t, s, core.Request{Action: "task.ready", ActorID: "operator", TaskID: "DEMO-1"})
+	apply(t, s, core.Request{Action: "project.create", ActorID: "operator", Project: &core.Project{ID: "DEMO", Title: "Disposable demo"}})
+	apply(t, s, core.Request{Action: "task.create", ActorID: "operator", Task: &core.Task{ID: "DEMO-0001", ProjectID: "DEMO", Title: "Exercise worker", Scope: "disposable work", Steps: []string{"implement"}, AcceptanceCriteria: []string{"checked"}}})
+	apply(t, s, core.Request{Action: "task.ready", ActorID: "operator", TaskID: "DEMO-0001"})
 	if verify {
 		snap, _ := s.Snapshot()
 		apply(t, s, core.Request{Action: "policy.set", ActorID: "operator", ExpectedRevision: &snap.Revision, Policy: &core.Policy{Verification: core.Bool(true)}, AgentCLIs: []string{"cli-a", "cli-b"}})
@@ -190,9 +190,9 @@ func fixture(t *testing.T, verify bool) (string, Config) {
 		t.Fatal(err)
 	}
 	zero := 0
-	cfg := Config{Stores: []string{p}, MaxWorkers: 2, Interval: 10 * time.Millisecond, MaxRecoveries: &zero, Commands: []Command{{Name: "cli-a", Store: p, ProjectID: "demo", ActorID: "worker-a", Role: "implementer", Executable: executable, Directory: dir, Args: []string{"-test.run=^TestWorkerHelper$"}, Env: map[string]string{"APLEC_TEST_WORKER": "1", "APLEC_TEST_MODE": "submit"}}}}
+	cfg := Config{Stores: []string{p}, MaxWorkers: 2, Interval: 10 * time.Millisecond, MaxRecoveries: &zero, Commands: []Command{{Name: "cli-a", Store: p, ProjectID: "DEMO", ActorID: "worker-a", Role: "implementer", Executable: executable, Directory: dir, Args: []string{"-test.run=^TestWorkerHelper$"}, Env: map[string]string{"APLEC_TEST_WORKER": "1", "APLEC_TEST_MODE": "submit"}}}}
 	if verify {
-		cfg.Commands = append(cfg.Commands, Command{Name: "cli-b", Store: p, ProjectID: "demo", ActorID: "worker-b", Role: "verifier", Executable: executable, Directory: dir, Args: []string{"-test.run=^TestWorkerHelper$"}, Env: map[string]string{"APLEC_TEST_WORKER": "1", "APLEC_TEST_MODE": "verify"}})
+		cfg.Commands = append(cfg.Commands, Command{Name: "cli-b", Store: p, ProjectID: "DEMO", ActorID: "worker-b", Role: "verifier", Executable: executable, Directory: dir, Args: []string{"-test.run=^TestWorkerHelper$"}, Env: map[string]string{"APLEC_TEST_WORKER": "1", "APLEC_TEST_MODE": "verify"}})
 	}
 	return p, cfg
 }
@@ -207,7 +207,7 @@ func taskState(t *testing.T, p string) core.Task {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return snap.Tasks["DEMO-1"]
+	return snap.Tasks["DEMO-0001"]
 }
 func runOnce(t *testing.T, c Config) {
 	t.Helper()
@@ -293,7 +293,7 @@ func TestQuestionRequiresAnswerAndResumesSameSession(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	apply(t, s, core.Request{Action: "task.resume", ActorID: "worker-a", TaskID: "DEMO-1", Reason: "operator chose blue"})
+	apply(t, s, core.Request{Action: "task.resume", ActorID: "worker-a", TaskID: "DEMO-0001", Reason: "operator chose blue"})
 	s.Close()
 	cfg.Commands[0].Env["APLEC_TEST_MODE"] = "submit"
 	cfg.Commands[0].ResumeArgs = []string{"-test.run=^TestWorkerHelper$"}
@@ -361,8 +361,8 @@ func TestRenamedCommandExplicitResumeRetainsQuestionSession(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	apply(t, s, core.Request{Action: "task.note", ActorID: "operator", TaskID: "DEMO-1", Reason: "Use blue"})
-	apply(t, s, core.Request{Action: "task.resume", ActorID: "worker-a", TaskID: "DEMO-1"})
+	apply(t, s, core.Request{Action: "task.note", ActorID: "operator", TaskID: "DEMO-0001", Reason: "Use blue"})
+	apply(t, s, core.Request{Action: "task.resume", ActorID: "worker-a", TaskID: "DEMO-0001"})
 	s.Close()
 	cfg.Commands[0].Name = "renamed-worker"
 	cfg.Commands[0].Env["APLEC_TEST_MODE"] = "submit"
@@ -386,7 +386,7 @@ func TestRetainedSessionRejectsChangedCommandExecutionPaths(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			apply(t, s, core.Request{Action: "task.resume", ActorID: "worker-a", TaskID: "DEMO-1"})
+			apply(t, s, core.Request{Action: "task.resume", ActorID: "worker-a", TaskID: "DEMO-0001"})
 			s.Close()
 			before := taskState(t, p)
 			cfg.Commands[0].Name = "renamed-worker"
@@ -427,7 +427,7 @@ func TestRetainedSessionMissingOrForeignRecordsFailBeforeLaunch(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			apply(t, s, core.Request{Action: "task.resume", ActorID: "worker-a", TaskID: "DEMO-1"})
+			apply(t, s, core.Request{Action: "task.resume", ActorID: "worker-a", TaskID: "DEMO-0001"})
 			s.Close()
 			before := taskState(t, p)
 			retained := sessionFiles(t, p)[0]
@@ -511,7 +511,7 @@ func TestKnownLiveWorkerAdoptedWithoutDuplicate(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Start a real subprocess, then relinquish only the monitor handles to model a crash.
-	w, err := launch(context.Background(), cfg, st, snap, snap.Tasks["DEMO-1"], cfg.Commands[0], "task.claim", dirLock)
+	w, err := launch(context.Background(), cfg, st, snap, snap.Tasks["DEMO-0001"], cfg.Commands[0], "task.claim", dirLock)
 	if err != nil || w == nil {
 		t.Fatalf("launch: %v", err)
 	}
@@ -713,7 +713,7 @@ func TestAuditedRecoveryRequiresSupervisorAndExplicitResume(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	apply(t, s, core.Request{Action: "task.resume", ActorID: "worker-a", TaskID: "DEMO-1"})
+	apply(t, s, core.Request{Action: "task.resume", ActorID: "worker-a", TaskID: "DEMO-0001"})
 	s.Close()
 	cfg.Commands[0].Env["APLEC_TEST_MODE"] = "submit"
 	runOnce(t, cfg)
@@ -746,8 +746,8 @@ func TestVerifierPauseAndExplicitResumeLaunchesSameSession(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			apply(t, s, core.Request{Action: "task.note", ActorID: "operator", TaskID: "DEMO-1", Reason: "answered or cleared blocker"})
-			apply(t, s, core.Request{Action: "task.resume", ActorID: "worker-b", TaskID: "DEMO-1", Role: "verifier"})
+			apply(t, s, core.Request{Action: "task.note", ActorID: "operator", TaskID: "DEMO-0001", Reason: "answered or cleared blocker"})
+			apply(t, s, core.Request{Action: "task.resume", ActorID: "worker-b", TaskID: "DEMO-0001", Role: "verifier"})
 			s.Close()
 			cfg.Commands[1].Env["APLEC_TEST_MODE"] = "verify"
 			runOnce(t, cfg)

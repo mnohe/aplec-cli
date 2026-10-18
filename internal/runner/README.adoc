@@ -20,7 +20,7 @@ Example configuration for two explicitly installed custom adapter executables:
     {
       "name": "cli-a",
       "store": "D:/Disposable/project/tasks.db",
-      "project_id": "demo",
+      "project_id": "DEMO",
       "actor_id": "worker-a",
       "role": "implementer",
       "executable": "D:/Tools/agent-a-adapter.exe",
@@ -31,7 +31,7 @@ Example configuration for two explicitly installed custom adapter executables:
     {
       "name": "cli-b",
       "store": "D:/Disposable/project/tasks.db",
-      "project_id": "demo",
+      "project_id": "DEMO",
       "actor_id": "worker-b",
       "role": "verifier",
       "executable": "D:/Tools/agent-b-adapter.exe",

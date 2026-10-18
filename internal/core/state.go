@@ -249,6 +249,17 @@ func transition(s *Snapshot, r Request) error {
 		if !validID(p.ID) || strings.TrimSpace(p.Title) == "" {
 			return fmt.Errorf("project needs id and title")
 		}
+		if r.Action == "project.create" {
+			if !NativeProjectID(p.ID) {
+				return fmt.Errorf("native project id must be four uppercase ASCII letters")
+			}
+			if s.IssuedProjectIDs[p.ID] {
+				return fmt.Errorf("project id was previously issued")
+			}
+			p.IDProfile = "native-v1"
+		} else {
+			p.IDProfile = s.Projects[p.ID].IDProfile
+		}
 		_, exists := s.Projects[p.ID]
 		if (r.Action == "project.create" && exists) || (r.Action == "project.update" && !exists) {
 			return fmt.Errorf("project create/update existence mismatch")
@@ -306,6 +317,8 @@ func transition(s *Snapshot, r Request) error {
 			s.AgentCLIs = append([]string{}, r.AgentCLIs...)
 		}
 		return nil
+	case "ids.migrate":
+		return migrateIDs(s, r)
 	case "import":
 		if !supervisor(*s, r.ActorID, "", "") {
 			return fmt.Errorf("import requires global Supervisor authority")
@@ -317,7 +330,15 @@ func transition(s *Snapshot, r Request) error {
 			return fmt.Errorf("import requires an empty project/task store")
 		}
 		imported := *r.Snapshot
-		if imported.SchemaVersion != SchemaVersion {
+		imported.Projects = make(map[string]Project, len(r.Snapshot.Projects))
+		for id, p := range r.Snapshot.Projects {
+			imported.Projects[id] = p
+		}
+		imported.Tasks = make(map[string]Task, len(r.Snapshot.Tasks))
+		for id, t := range r.Snapshot.Tasks {
+			imported.Tasks[id] = t
+		}
+		if imported.SchemaVersion != 1 && imported.SchemaVersion != SchemaVersion {
 			return fmt.Errorf("unsupported imported schema")
 		}
 		for id, t := range imported.Tasks {
@@ -327,11 +348,26 @@ func transition(s *Snapshot, r Request) error {
 			if t.State == "ready" && len(t.Unresolved) > 0 {
 				return fmt.Errorf("unresolved imported tasks must be paused or planning")
 			}
+			t.IDProfile = "imported-v1"
 			imported.Tasks[id] = t
+		}
+		for id, p := range imported.Projects {
+			p.IDProfile = "imported-v1"
+			imported.Projects[id] = p
 		}
 		s.Projects = imported.Projects
 		s.Stages = imported.Stages
 		s.Tasks = imported.Tasks
+		for id, issued := range imported.IssuedTaskIDs {
+			if issued {
+				s.IssuedTaskIDs[id] = true
+			}
+		}
+		for id, issued := range imported.IssuedProjectIDs {
+			if issued {
+				s.IssuedProjectIDs[id] = true
+			}
+		}
 		normalize(s)
 		return nil
 	case "stage.review", "stage.environment":
@@ -394,13 +430,20 @@ func transition(s *Snapshot, r Request) error {
 			return fmt.Errorf("task is required")
 		}
 		t := *r.Task
+		if !NativeTaskID(t.ID, t.ProjectID) {
+			return fmt.Errorf("native task id must match PROJECT-XXXX or PROJECT-XXXXXX with uppercase hexadecimal suffix")
+		}
+		if s.IssuedTaskIDs[t.ID] {
+			return fmt.Errorf("task id was previously issued")
+		}
+		t.IDProfile = "native-v1"
 		if _, ok := s.Tasks[t.ID]; ok {
 			return fmt.Errorf("task already exists")
 		}
 		if t.State != "" && t.State != "planning" {
 			return fmt.Errorf("new tasks start in planning; save all content before making ready")
 		}
-		if t.Claim != nil || t.Submitted || len(t.Implementers) > 0 || len(t.History) > 0 || len(t.Evidence) > 0 || t.Verification != "" || t.SessionID != "" {
+		if t.Claim != nil || t.Submitted || len(t.Implementers) > 0 || len(t.History) > 0 || len(t.Evidence) > 0 || t.Verification != "" || t.SessionID != "" || len(t.Sessions) > 0 {
 			return fmt.Errorf("task.create accepts authored content only; history belongs in import")
 		}
 		if t.Policy != nil && !supervisor(*s, r.ActorID, t.ProjectID, t.ID) {
@@ -496,6 +539,9 @@ func transition(s *Snapshot, r Request) error {
 		session := r.SessionID
 		if session == "" && r.Action == "task.resume" {
 			session = t.Sessions[r.ActorID]
+		}
+		if retiredSession(*s, session) {
+			return fmt.Errorf("session was retired by an ID migration; use an explicitly new session")
 		}
 		if strings.TrimSpace(session) == "" {
 			return fmt.Errorf("claim needs a session_id")
@@ -745,7 +791,7 @@ func normalize(s *Snapshot) {
 // ValidateSnapshot checks persisted format and graph integrity. Explicitly unresolved imported
 // records may retain missing/cyclic dependencies while quarantined; they cannot be dispatched.
 func ValidateSnapshot(s Snapshot) error {
-	if s.SchemaVersion != SchemaVersion {
+	if s.SchemaVersion != 1 && s.SchemaVersion != SchemaVersion {
 		return fmt.Errorf("unsupported schema version %d", s.SchemaVersion)
 	}
 	if !validID(s.StoreID) || s.Revision < 0 {
@@ -754,6 +800,11 @@ func ValidateSnapshot(s Snapshot) error {
 	for id, p := range s.Projects {
 		if id != p.ID || !validID(id) || strings.TrimSpace(p.Title) == "" {
 			return fmt.Errorf("invalid project %q", id)
+		}
+	}
+	for id, p := range s.Projects {
+		if !validIDProfile(p.IDProfile) || (p.IDProfile == "native-v1" && !NativeProjectID(id)) {
+			return fmt.Errorf("invalid project ID profile %q", id)
 		}
 	}
 	for id, st := range s.Stages {
@@ -772,6 +823,9 @@ func ValidateSnapshot(s Snapshot) error {
 	for id, t := range s.Tasks {
 		if id != t.ID || !validID(id) || strings.TrimSpace(t.Title) == "" {
 			return fmt.Errorf("invalid task %q", id)
+		}
+		if !validIDProfile(t.IDProfile) || (t.IDProfile == "native-v1" && !NativeTaskID(id, t.ProjectID)) {
+			return fmt.Errorf("invalid task ID profile %q", id)
 		}
 		if _, ok := s.Projects[t.ProjectID]; !ok {
 			return fmt.Errorf("unknown project for %s", id)
@@ -808,6 +862,9 @@ func ValidateSnapshot(s Snapshot) error {
 				return fmt.Errorf("unknown dependency %s in %s", dep, id)
 			}
 		}
+	}
+	if err := validateIDLedger(s); err != nil {
+		return err
 	}
 	marks := map[string]int{}
 	var visit func(string, []string) error

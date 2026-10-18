@@ -18,8 +18,8 @@ func store(t *testing.T, p, title string) {
 	defer s.Close()
 	requests := []core.Request{
 		{Action: "actor.register", ActorID: "operator", Actor: &core.Actor{ID: "operator", Kind: "human"}},
-		{Action: "project.create", ActorID: "operator", Project: &core.Project{ID: "demo", Title: "Repeated project"}},
-		{Action: "task.create", ActorID: "operator", Task: &core.Task{ID: "DEMO-1", ProjectID: "demo", Title: title}},
+		{Action: "project.create", ActorID: "operator", Project: &core.Project{ID: "DEMO", Title: "Repeated project"}},
+		{Action: "task.create", ActorID: "operator", Task: &core.Task{ID: "DEMO-0001", ProjectID: "DEMO", Title: title}},
 	}
 	for i, r := range requests {
 		r.OperationID = string(rune('a' + i))
@@ -73,7 +73,7 @@ func TestMissingDatastoreIsNotCreated(t *testing.T) {
 }
 func TestPlainTextSanitizesTerminalControls(t *testing.T) {
 	var out bytes.Buffer
-	if e := Render(&out, View{Tasks: []Row{{StorePath: "source", ProjectID: "demo", TaskID: "1", Title: "bad\x1b[2J\nnew row"}}}, false); e != nil {
+	if e := Render(&out, View{Tasks: []Row{{StorePath: "source", ProjectID: "DEMO", TaskID: "1", Title: "bad\x1b[2J\nnew row"}}}, false); e != nil {
 		t.Fatal(e)
 	}
 	if strings.ContainsRune(out.String(), '\x1b') || strings.Contains(out.String(), "\nnew row") {

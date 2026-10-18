@@ -156,7 +156,7 @@ func run(args []string, in io.Reader, out io.Writer) error {
 	if command == "worker" {
 		return workerCommand(words[1:], opts, in, out)
 	}
-	known := map[string]bool{"init": true, "show": true, "export": true, "backup": true, "apply": true, "project": true, "stage": true, "task": true, "actor": true, "grant": true, "policy": true}
+	known := map[string]bool{"init": true, "show": true, "export": true, "backup": true, "apply": true, "project": true, "stage": true, "task": true, "actor": true, "grant": true, "policy": true, "ids": true}
 	if !known[command] {
 		return fmt.Errorf("unknown command %q; see aplec help", command)
 	}
@@ -265,6 +265,15 @@ func run(args []string, in io.Reader, out io.Writer) error {
 				return err
 			}
 		}
+	case "ids":
+		if len(words) != 2 || words[1] != "migrate" {
+			return errors.New("ids requires migrate")
+		}
+		r.Action = "ids.migrate"
+		r.IDMigration = &core.IDMigrationPlan{}
+		if err = readJSON(opts.get("file"), in, r.IDMigration); err != nil {
+			return err
+		}
 	case "grant":
 		r.Action = "grant.create"
 		r.Grant = &core.Grant{}
@@ -305,6 +314,7 @@ const help = `Aplec bootstrap — task authoring and execution
   aplec apply --store state.db --file request.json
   aplec grant --store state.db --actor HUMAN --file grant.json
   aplec policy set --store state.db --actor HUMAN --file policy.json --expected-revision N
+  aplec ids migrate --store state.db --actor SUPERVISOR --expected-revision N --reason TEXT --file plan.json
   aplec export --store state.db
   aplec backup --store state.db --output backup.json
   aplec restore --store absent.db --file backup.json
@@ -314,6 +324,9 @@ const help = `Aplec bootstrap — task authoring and execution
   aplec monitor recover --config monitor.json --session ID --actor SUPERVISOR --reason TEXT
   aplec worker --config worker.json --context claimed-task.context.json
 
+Native projects use four uppercase letters. Native task IDs are PROJECT-XXXX (uppercase hex);
+omit task.id to allocate atomically. Six-digit hexadecimal suffixes support namespace growth.
+ID migration retires explicitly selected continuations and preserves immutable historical evidence.
 Mutations return JSON receipts. --file - reads JSON from stdin.
 Use --operation-id to retry a mutation safely; updates require --expected-revision.
 Claim: --actor ID --role implementer|verifier --session SESSION.

@@ -17,7 +17,7 @@ import (
 	"time"
 )
 
-const qualificationProject = "qualification"
+const qualificationProject = "QUAL"
 
 var qualificationOps atomic.Int64
 
@@ -45,7 +45,7 @@ func TestConvertedWorkerProcess(t *testing.T) {
 	if filepath.Clean(cwd) != filepath.Clean(wc.Directory) || filepath.Clean(cwd) != filepath.Clean(os.Getenv("APLEC_CONVERTED_DIRECTORY")) {
 		t.Fatal("worker directory differs from explicit configuration")
 	}
-	if wc.Task.ID != "QUALIFY-A" && wc.Task.ID != "QUALIFY-B" {
+	if wc.Task.ID != "QUAL-000A" && wc.Task.ID != "QUAL-000B" {
 		t.Fatalf("imported task dispatched: %s", wc.Task.ID)
 	}
 	store, err := core.Open(wc.Store)
@@ -61,8 +61,8 @@ func TestConvertedWorkerProcess(t *testing.T) {
 	if snap.StoreID != wc.StoreID || task.Claim == nil || task.Claim.ActorID != wc.ActorID || task.Claim.SessionID != wc.SessionID || task.Claim.Role != wc.Role {
 		t.Fatal("worker started without its qualified atomic claim")
 	}
-	if task.ID == "QUALIFY-B" {
-		dep := snap.Tasks["QUALIFY-A"]
+	if task.ID == "QUAL-000B" {
+		dep := snap.Tasks["QUAL-000A"]
 		if dep.State != "done" || dep.Verification != "passed" {
 			t.Fatal("dependent dispatched before prerequisite verification and completion")
 		}
@@ -245,10 +245,10 @@ func assertImportedRetained(t *testing.T, s *convertedStore) {
 func authorQualificationTasks(t *testing.T, s *convertedStore) {
 	t.Helper()
 	qualificationApply(t, s.store, core.Request{Action: "project.create", Project: &core.Project{ID: qualificationProject, Title: "Disposable converted-store monitor qualification"}})
-	for _, id := range []string{"QUALIFY-A", "QUALIFY-B"} {
+	for _, id := range []string{"QUAL-000A", "QUAL-000B"} {
 		task := core.Task{ID: id, ProjectID: qualificationProject, Title: "Disposable " + id, Scope: "Write and independently inspect a store-qualified artifact in the configured temporary directory.", Steps: []string{"Write the disposable result file.", "Record its evidence."}, AcceptanceCriteria: []string{"The result file contains this store identity and task identity."}}
-		if id == "QUALIFY-B" {
-			task.Dependencies = []string{"QUALIFY-A"}
+		if id == "QUAL-000B" {
+			task.Dependencies = []string{"QUAL-000A"}
 		}
 		qualificationApply(t, s.store, core.Request{Action: "task.create", Task: &task})
 		qualificationApply(t, s.store, core.Request{Action: "task.ready", TaskID: id})
@@ -274,7 +274,7 @@ func qualificationRows(t *testing.T, paths []string) map[string]console.Row {
 }
 func assertQualificationStatus(t *testing.T, s *convertedStore, rows map[string]console.Row, a, b string) {
 	t.Helper()
-	for id, want := range map[string]string{"QUALIFY-A": a, "QUALIFY-B": b} {
+	for id, want := range map[string]string{"QUAL-000A": a, "QUAL-000B": b} {
 		r, ok := rows[s.path+"\x00"+id]
 		if !ok || r.Status != want {
 			t.Fatalf("%s / %s board status: %+v; want %s", s.kind, id, r, want)
@@ -360,7 +360,7 @@ func TestConvertedStoresMonitorLoopAndQualifiedBoard(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			a, b := snap.Tasks["QUALIFY-A"], snap.Tasks["QUALIFY-B"]
+			a, b := snap.Tasks["QUAL-000A"], snap.Tasks["QUAL-000B"]
 			if !a.Submitted || a.Verification != "pending" || a.State != "waiting" || b.State != "ready" || b.Submitted || a.Claim != nil {
 				t.Fatalf("%s submission/dependency gate failed", s.kind)
 			}
@@ -408,7 +408,7 @@ func TestConvertedStoresMonitorLoopAndQualifiedBoard(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			for _, id := range []string{"QUALIFY-A", "QUALIFY-B"} {
+			for _, id := range []string{"QUAL-000A", "QUAL-000B"} {
 				task := snap.Tasks[id]
 				if task.State != "done" || task.Verification != "passed" || len(task.Evidence) != 2 || task.Claim != nil || task.Review != "" || task.Environment != "" || task.PR != "" || task.Merge != "" {
 					t.Fatalf("%s / %s did not finish configured default workflow: %+v", s.kind, id, task)
