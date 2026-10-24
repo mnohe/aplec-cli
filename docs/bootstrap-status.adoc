@@ -13,6 +13,8 @@ The board accepts several explicit datastore locations, with a static table, str
 
 Task authoring, the board, and the monitor are separate commands. Agents can use the CLI directly. No MCP adapter is required or included. The console provides a table and watch view with repeatable project/state filters, readable datastore-qualified task details through `show TASK --format text`, and an explicit read-only interactive card board through `board --tui`. Bounded self-development pilots qualified these slices, including keyboard navigation and Windows terminal checks against the full converted corpus. Task mutations and monitor administration remain separate commands; full taskctl parity is not claimed.
 
+The next selected milestone is link:operator-visibility-plan.adoc[the fuller Tuingo board, live logs and diagnostics plan]. It is planned work, not an extension of the qualification claims above. A current-taskctl dialect conversion defect is recorded there and blocks taking over current taskctl data until corrected and rehearsed.
+
 == Conversion evidence
 
 Full read-only copies of the supplied source datastores were converted, imported into separate initialized Aplec databases, backed up, and restored. Restored snapshots matched the imported snapshots. None of the imported tasks retained an active execution claim. Source records and filesystem locations are inert provenance, never worker configuration.
