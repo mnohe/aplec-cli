@@ -5,6 +5,8 @@ Selected 2026-10-24: prepare the fuller Tuingo board, provider-neutral live logs
 
 Updated 2026-11-07: use YAML where sufficient and AsciiDoc with YAML front matter for rich documents; remove SQLite entirely. Replacing bootstrap storage and renewing qualification precede promotion. Use taskctl's current board as the visual/interaction baseline except for justified Aplec improvements; see link:taskctl-20261107-review.adoc[the 1.7.0 review and delivery alternatives]. Historical SQLite/WAL checks below belong to the original plan and must become committed-Git consistency checks, not requirements to retain SQLite.
 
+The link:roadmap.adoc[architecture and MVP roadmap] now governs implementation order and Itur adoption gates. This document retains the detailed visibility acceptance criteria; it does not supersede the roadmap's shared action, artifact and adapter contracts. Current executed evidence belongs to link:execution-qualification.adoc[the qualification record].
+
 The comparison used taskctl commit `40d074c` (`v1.2.0-2-g40d074c`) and Aplec commit `7bbebed`. Both pin Tuingo `v0.0.0-20261014204023-6c13d2c6ba01`. The gap is application behavior. Source inspection and independent review informed this plan; no taskctl runtime qualification is implied.
 
 == Result for the operator

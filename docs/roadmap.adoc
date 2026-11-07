@@ -1,0 +1,142 @@
+= Aplec architecture and MVP roadmap
+:toc:
+
+Direction recorded 2026-11-07. This document governs architectural boundaries, implementation order and the gates for an Itur pilot. It describes intended work unless explicitly identified as existing qualification. The detailed link:operator-visibility-plan.adoc[operator plan], link:dedicated-datastores.adoc[datastore boundaries] and link:execution-qualification.adoc[execution evidence] remain supporting records.
+
+== Outcome and current baseline
+
+The first external MVP is a controlled Windows development workflow over a dedicated Itur datastore: author or admit a task, implement it, prepare an inspectable result, independently verify it, obtain any configured review, deliver it according to project policy, and retain enough evidence to recover failures. Aplec should progressively run the admitted worklist without requiring human intervention at every routine step. Questions, reserved decisions and configured approvals remain explicit.
+
+Source commit `bc5d43b` provides the qualified foundation: Git/YAML+AsciiDoc storage, guarded operations and receipts, native task IDs, Codex/Claude workers, independent verification, native continuation, recovery, multi-store observation, Tuingo Lanes/Graph, retained logs and diagnostics. The recorded final Windows suite, copied-source imports, converted-corpus replay and real code pairs passed. This qualifies their recorded workloads; it does not establish Itur takeover or all remaining MVP integrations.
+
+Current boundaries are incomplete. Git implementation and domain operations share `internal/core`; runner and CLI consumers still refer to concrete stores. Small store interfaces already exist in the provider adapter. The board is read-only, actual monitor coverage can remain unknown, artifact-bound delivery drivers and review-environment lifecycle are unfinished. Package separation and shared Tuingo alone do not establish the modular architecture specified below.
+
+The proposed destination `D:/Workspace/itur/aplec-db` was absent during this roadmap's read-only check. Itur's source repository was at `b752cc67` with modified and untracked observability evidence. These are observations, not a frozen migration snapshot. The earlier 25-project/298-task Itur conversion is historical qualification, not an inventory of the latest checkout. No Itur migration or worker launch is performed by documenting this roadmap.
+
+== Architectural requirements
+
+=== Core and composition
+
+The domain owns identity, dependencies, claims, role separation, questions, verification, policy, gate evaluation and completion. Application services coordinate observations, guarded publication and external actions. Infrastructure adapters implement storage and execution. CLI, board and future clients call those same application operations.
+
+Dependency direction is clients and adapters toward application/domain contracts. Domain transitions must not require Git subprocesses, a provider SDK, Tuingo, an IDE or a deployment platform. A component can propose facts or an action result; the domain evaluates whether those facts satisfy a gate. An extension cannot directly declare a task done or skip independent verification.
+
+Use small typed interfaces around actual operations. Start with the existing Git store, two worker adapters and executable-based integrations. Extract contracts and retain behavior in bounded changes; a second persistent backend, dynamic plugin loader, public plugin marketplace and general workflow language are later work when justified by real implementations. SQLite remains excluded.
+
+Composition is a versioned project policy describing ordered steps, prerequisites, required/optional results and authorized executors. Policy can resolve from store through project and task while retaining provenance for effective values. Freeze the selected policy/configuration version for each action attempt; changing it must not silently rebind an in-flight action or native session.
+
+=== Storage and history
+
+The storage contract covers coherent reads, opaque observation tokens, conditional publication, exact operation-receipt replay, history, identity binding, backup and restore. State, history and receipt must share one publication boundary. A failed or uncertain publish must be distinguishable from a confirmed receipt.
+
+The current adapter uses Git commits, private indexes, OS publication locks and ref CAS. Keep those mechanics within the adapter. The existing `expected_commit` CLI protocol remains supported while an internal backend-neutral observation token is introduced deliberately; avoid breaking callers as part of a package move.
+
+Version control is an implementation choice behind this contract. Git currently supplies useful content and history primitives. A future backend without VCS must demonstrate equivalent concurrency, durable history, replay, human-edit detection and recovery guarantees, using established mechanisms where practical. A numeric revision alone cannot detect an ordinary human file edit. Do not implement a new event log solely to demonstrate replaceability.
+
+The agreed human authority remains YAML where sufficient and AsciiDoc with YAML front matter for rich records, in a named dedicated repository. Backend extensibility does not implicitly change that format or approve another one. Ask the operator before choosing a different authoritative format. One store can span products, and multiple stores can be composed in the same view; neither topology is the domain's default assumption.
+
+Expose optional capabilities such as remote synchronization or branching explicitly. Required semantic guarantees cannot become optional capabilities that a backend silently lacks. Run a shared conformance suite against the Git adapter and a test double before moving callers; retain real Git, crash, concurrent-writer and converted-corpus regressions as adapter tests.
+
+=== Worker and external-action execution
+
+Worker adapters retain the existing structured-outcome and native-session protocol. Keep provider selection, model/effort, tool restrictions and launcher containment explicit. A provider cannot choose another store, actor, repository, delivery target or broader permissions through its output. Failed resumes preserve their native binding and fail visibly.
+
+External-action requests identify store/project/task, role, action kind, artifact, configuration version, executor and operation key. They carry structured executable-plus-arguments and working-directory bindings. Scripts run through an explicitly selected shell with explicit arguments; command strings are not split heuristically. Configuration can refer to machine-local credentials without committing secret values.
+
+The common executor supplies bounded execution, cancellation, process/resource identity, output limits, readiness observations, retained logs and result receipts. Tool adapters translate platform operations; they do not replace domain policy. Editor launch success, check-process exit, PR creation, merge and deployment readiness are different facts.
+
+Effects such as pushing a branch or deploying are not transactionally atomic with a task-record write. Persist the action intent, use a stable operation key, observe the external result and publish its receipt through a guarded operation. On interruption, reconcile the external identity before retrying. An uncertain side effect must not become a blind second publication or a fabricated successful gate.
+
+=== Artifact identity and review actions
+
+A submitted/reviewed result identifies the product repository and exact revision or a content manifest including relevant uncommitted changes. Include the task handoff version, checks and review-environment configuration. A datastore commit alone does not identify the code that was checked.
+
+Independent verification, human acceptance, request-changes, waiver and delivery approval are distinct typed actions. Bind each decision and check to the artifact observed. Changed scope, code or required configuration invalidates affected results and requires re-evaluation; retaining historical evidence must not keep a stale pass effective.
+
+The CLI and board must use the same guarded actions. Provide answer-and-resume with the retained actor/session and explicit verifier role, ready/pause controls, request-changes and acceptance showing the configured next step. Authority-sensitive cancellation and waiver remain role-checked. Opening a dialog or viewing evidence does not claim work or accept it.
+
+IDE and diff launchers are replaceable inspection adapters. Resolve a trusted repository/worktree and artifact, then invoke configured executable/argv for folder, file or diff inspection. Report missing tools and launch failures. Personal editor paths stay machine-local; a launch receipt is not a review verdict. Begin with a generic command adapter rather than requiring a particular IDE.
+
+=== Review preparation and environment lifecycle
+
+A project may select preparation, readiness, inspection/check and cleanup commands. Generic scripts can stand up Docker Compose, a Kubernetes namespace, a Vite server or another required environment. The MVP needs a tested generic adapter; native integrations can follow. Backend work may require an environment too.
+
+Preparation returns a qualified resource handle/lease, observed artifact/configuration identity, readiness evidence and review endpoints. Startup exit zero alone is insufficient for a long-lived server: use a declared probe. Reuse is allowed only when artifact/configuration and resource identity still match.
+
+The orchestrator owns review-service lifetime independently of a model invocation. A preview may remain available while a human reviews it, under a recorded lifetime/lease. Do not keep it alive by weakening worker containment or leaving an untracked detached process. Cancellation, expiry and restart must reconcile the same owned resources.
+
+Distinguish stop from destroy. Cleanup targets only owned processes, containers, namespaces and other resources; persistent data or user work is preserved according to policy. Retain logs before cleanup. Failed or uncertain cleanup is visible, retains the resource identity and blocks conflicting reuse. A successful preparation step does not itself satisfy verification or deployment.
+
+=== Git delivery and deployment
+
+Manual, PR and direct delivery are project policies. PR creation and merging are separate capabilities; approval is required where configured rather than imposed as a universal principle. Missing required delivery configuration produces a specific blocker instead of guessing a repository or target branch.
+
+A delivery adapter binds repository, artifact, destination branch, required checks and external identities. It handles existing branches/PRs, conflicts, updated heads, draft policy, retries and observed merge results. Acceptance cannot authorize publishing a different artifact. Datastore publication is separate from product delivery.
+
+Deployment is a composable action with a configured target, artifact/digest, executor, readiness checks and recovery/rollback behavior. Model-selectable arbitrary targets are not sufficient authorization. Where deployment is required, closure waits for its observed result. An optional post-completion deployment has a separate visible outcome; task completion must not imply it succeeded. A disabled deployment step does not block work.
+
+The initial automated delivery driver should implement one complete PR path; manual remains available. Direct delivery follows the same contract and can follow the pilot unless its selected policy requires it earlier. A generic deployment script uses the common action contract; specialized platform drivers are selected by actual product needs. Factorial-only integrations such as fdev are excluded.
+
+=== Shared guarantees and trust boundary
+
+Every adapter preserves stale-write refusal, exact receipt recovery, distinct store/artifact/session identities, independent verification, retained failures and configured gates. Required failed, blocked, cancelled or uncertain actions cannot satisfy completion. Missing observation remains unknown. Plugins cannot grant themselves Supervisor authority or broaden a provider sandbox.
+
+Local actor IDs currently provide attribution, not authentication against another process running as the same OS user. The controlled MVP must state that boundary and run trusted local configuration. Before unattended privileged delivery/deployment, establish and qualify the executor's allowed operations, targets and credential boundary; declared actor names alone do not enforce it.
+
+== MVP implementation sequence
+
+These are work packages, not allocated task IDs or claims that code exists. Schedule bounded implementation tasks with independent review and explicit dependencies. Existing APLC-13C6 (board), APLC-2B3F (delivery) and APLC-1958 (Itur mapping) are related planning records; do not duplicate them silently.
+
+[cols="1,3,5",options="header"]
+|===
+|Stage |Deliverable |Exit evidence
+|M1 |Core/application/adapters boundary and artifact/action contracts
+|Move Git mechanics behind the storage port while retaining protocol compatibility. Share existing transition logic and completion checks. Add storage conformance and action receipt/reconciliation tests; preserve all qualification regressions. No second production backend is required.
+|M2 |Usable operator loop and generic review tools
+|Board answer/resume, request-changes and acceptance use the guarded application API. IDE/diff commands and preparation/readiness/cleanup scripts work on a bounded real fixture. Logs expose all attempts. Ownership-bound monitor observations prove actual coverage; configuration alone remains insufficient. Pin checked code artifacts.
+|M3 |Configured delivery through the action contract
+|One complete automatic PR path with independent acceptance, checks, artifact identity, retry/reconciliation and separate merge policy. Manual mode is supported. Qualify deployment or direct delivery before enabling either for a pilot that requires it; no blanket human-per-PR requirement.
+|M4 |Current Itur conversion, dispatch admission and activation plan
+|Fresh source manifest and mapping report, dedicated target, preserved evidence/history/IDs, explicit unresolved items and no active imported execution. Persist a task admission/hold mechanism so non-pilot records cannot dispatch. Restore a backup and rehearse activation/recovery without changing the original authority.
+|M5 |One-project operational pilot
+|Select a small self-contained Itur project and explicitly admitted low-risk tasks. Run at one worker initially, with distinct implementation/verifier actors and fresh native sessions. Exercise the actual review preparation and configured delivery path. Independently inspect artifacts, source preservation and recovery; publish an adoption report.
+|M6 |Progressive adoption and extensions
+|Expand admitted tasks/projects after pilot evidence, tune concurrency and model routing using observed quality/cost, and qualify additional delivery/environment/platform adapters. Implement another storage backend or plugin-loading mechanism only when a concrete need warrants it.
+|===
+
+M1 defines the shared contracts. M2 and M3 can proceed in parallel after their relevant contracts stabilize. M4's read-only inventory can begin immediately; conversion/activation depends on final storage and admission behavior. M5 requires the selected M1-M4 capabilities and source-specific qualification. Full visual polish, every IDE/environment driver, a web UI, another storage engine and native Unix workers are not prerequisites for this Windows pilot.
+
+The old Aplec self-store's retained continuations need a separate explicit retirement/relocation operation before replacing that authority. This is not the Itur text-tracker converter. A separately installed, explicitly selected MVP can pilot a new Itur Git store while the historical self-store and its executable stay preserved; do not mix their executable/store formats or silently promote over the old installation.
+
+== Itur migration and activation
+
+=== Inventory and inert migration
+
+. Inspect the current product registry, trackers, source workflow rules, active claims/monitors, native bindings, product repositories and dirty/untracked evidence. Record the actual source revision and per-path content hashes. Decide the managed/unmanaged/outside mapping using link:dedicated-datastores.adoc[the dedicated-store rules]. Do not reuse old inventory totals as current facts.
+. Build a conversion plan before applying it. Preserve original task IDs, history, attempts, reopen counts, verification evidence and provenance. Carry Supervisor-review reservations, quarantine and pending verification explicitly. Map role/state differences; unfamiliar claims or verdicts become unresolved facts. Do not turn every historical closed record into verified Aplec completion.
+. Create the dedicated `D:/Workspace/itur/aplec-db` repository under an explicit migration operation. Register managed records through the declared inventory. Keep selected project-direction resources unmanaged and inert source evidence labelled as imports. Product code and authoritative specifications stay at their declared locations; credentials, provider state and runtime files remain outside the committed authority. Classify dirty/untracked evidence before copying it, including possible sensitive content.
+. Import with no active execution ownership, no automatic continuation and no dispatch admission. Retain old binding references as historical evidence and require fresh native sessions. Record a reviewable disposition for each affected active source task; no silent retirement of live work.
+. Compare converted inventories, dependencies, rich text and evidence links with the selected snapshot. Resolve issues needed for the pilot and keep the rest quarantined/held. Backup, restore to a separate destination, verify equality and rehearse copy-only updates and interruption recovery. Pin source, converter, configuration and executable versions in the report.
+
+Importing the whole store is not admitting the whole backlog. A project binding and `max_workers: 1` do not restrict which eligible task in that project can start. Admission must explicitly select the pilot tasks or maintain an equivalent persisted hold on all others, independently of imported lifecycle state.
+
+=== Activation and single-authority handoff
+
+Choose a pilot without unresolved cross-authority prerequisites. Before activation, recheck source changes since the conversion snapshot and reconcile affected records. Finish or explicitly hand off active work. Stop and confirm the old monitor/claims for the selected project, then designate Aplec as its sole working task authority. No legacy and Aplec workers may schedule the same work simultaneously.
+
+Other projects can remain on their current trackers while their Aplec snapshots are visibly inactive. That requires an explicit per-project authority map: imported snapshot, pilot-active or source-active, with dispatch denied for inactive snapshots. Later conversion refreshes are deliberate reconciliations, not background dual writes. A read-only shadow planner may compare scheduling decisions without acquiring claims, launching workers or changing tracker state.
+
+Configure the selected store, project, admitted tasks, product directory/worktree, workers, review tools, preparation commands and delivery policy explicitly. Select the exact qualified executable and provider profiles. Diagnose actual ownership and coverage before dispatch. No project-specific deployment, PR target or source cleanup follows merely from import.
+
+Run the pilot on reversible low-risk work. Check every acceptance criterion against the actual final artifact and inspect the board, logs, questions, verifier resumes, failed checks and action receipts. Progressively widen the admitted worklist when results justify it; routine actions then follow configured automation without repeated discretionary approvals.
+
+=== MVP release and pilot gates
+
+* Independent review passes core/storage, freshness, permissions, recovery and external-effect handling. Full relevant suites, copied-source/converted-store checks, static checks and target-platform builds pass against the candidate.
+* Actual pilot work exercises implementation and independent verification, usable operator review and the selected environment/delivery integration. Existing synthetic code pairs alone do not prove Itur operational readiness.
+* Admission, unique execution ownership and per-project source-of-truth handoff are demonstrated. No excluded or ambiguous imported task dispatches.
+* Required decisions/checks are artifact-bound. Configuration and provider-session changes cannot silently reuse earlier acceptance. Failure/recovery tests show no fabricated completion or duplicate external effects.
+* Preserve the source repository, original evidence, previous executable and backup. Rehearse restoration and inspect runtime/process state before reverting. External Git/deployment effects require their own reconciliation or rollback; restoring task files alone cannot undo them. Resuming the old monitor requires a deliberate reverse handoff after Aplec workers have stopped.
+* Record residual limits, pilot outcomes and the decision to widen scope. Readiness for one local Windows project is not a claim of universal unattended, multi-user or native Unix operation.
+
+This roadmap authorizes no live cutover by itself. It makes the implementation and activation work concrete so a migration operation and project policy can be reviewed before execution. New integrations must satisfy these contracts without changing the selected format, weakening isolation or introducing permanent human gates beyond configured policy.

@@ -3,6 +3,8 @@
 
 Direction clarified 2026-11-07: an Aplec datastore has a named, exclusive Git repository. It is not a hidden incidental subdirectory in a product/tool/documentation repository. One store can contain projects across products; several dedicated stores can be viewed together. YAML represents sufficient structured data; AsciiDoc with YAML front matter represents records with rich prose. SQLite is excluded.
 
+See the link:roadmap.adoc[architecture and MVP roadmap] for the backend contract, current Itur inventory requirements, inert conversion, explicit task admission and per-project activation sequence.
+
 == Managed records and unmanaged resources
 
 Repository ownership and Aplec's managed namespace are different boundaries. The repository is dedicated to coordination and project direction, but it can also contain supporting material Aplec does not manage. Only the declared managed inventory contributes project/task state. A filename, task-ID mention, document heading or front-matter-looking block outside that inventory never registers a task automatically.
@@ -32,6 +34,7 @@ The initial format uses a deliberately limited YAML syntax: two-space block mapp
 The source inspected is Itur's documentation/coordination repository `D:/Workspace/itur/product`, committed revision `9f346c3b`, plus explicitly identified local modifications. It already keeps deployable products in independent sibling repositories. Its working tree has modified monitor scripts and untracked evidence; a committed snapshot alone is not the complete current working tree.
 
 [cols="2,4,4",options="header"]
+|===
 |Category |Inside the dedicated repository |Outside / migration treatment
 |Managed coordination |Project registry, current and historical projects/tasks, dependencies, questions, decisions, ownership/claim history, verification, waivers, reopen counts, retained evidence references and ID reservations. |Convert source semantics explicitly. Retain original IDs and unfamiliar history; quarantine ambiguity rather than making work runnable. Moving data does not resume old sessions or assign workers.
 |Product-direction inputs |Selected proposals, RFCs, notes, diagrams and project resources can live under resources, linked by managed records. |Existing product facts such as DOMAIN, ARCHITECTURE, UX, licensing, release procedures, use cases and runbooks keep their current authority unless an explicit content-ownership move is made. A frozen copy is labelled reference material, not another current specification.

@@ -7,6 +7,8 @@ Current source uses explicitly selected, dedicated Git datastore repositories: Y
 
 See link:docs/protocol.adoc[the operation protocol], link:docs/bootstrap-status.adoc[bootstrap evidence and remaining gates], link:docs/agent-workers.adoc[built-in worker configuration], and link:docs/execution-qualification.adoc[execution qualification and provider trial results].
 
+The link:docs/roadmap.adoc[architecture and MVP roadmap] defines extension contracts for storage, workers, review/IDE tools, environments, delivery and deployment, and the staged path to an Itur pilot.
+
 == Build and test
 
 Use Go 1.27.1 or a compatible later toolchain. Git must be available on PATH for datastore operations, including when running the built executable. From this directory:
