@@ -479,8 +479,25 @@ func (r *reader) taskctl(rel, project, ps string) error {
 		}
 		id := strings.TrimSuffix(e.Name(), ".adoc")
 		f := parseFields(s)
-		state := first(f["status"], "ready")
+		// Current taskctl uses state; status is the historical dialect. Missing or
+		// contradictory lifecycle fields cannot authorize a runnable import.
+		state := first(f["state"], f["status"])
+		if state == "" {
+			state = "missing"
+		}
 		t := taskFrom(id, project, documentTitle(s), s, state)
+		if f["state"] != "" && f["status"] != "" && !strings.EqualFold(f["state"], f["status"]) {
+			t.State = "paused"
+			t.Unresolved = unique(t.Unresolved, "conflicting state/status lifecycle attributes")
+			r.issue("state-conflict", id, p, "state and historical status disagree")
+		}
+		// Qualified dependencies and decisions need an explicit semantic mapping;
+		// reducing them to plain IDs could dispatch the wrong alternative/branch.
+		if strings.Contains(f["depends-on"], "(") || strings.Contains(f["depends on"], "(") {
+			t.State = "paused"
+			t.Unresolved = unique(t.Unresolved, "qualified dependency semantics require explicit mapping")
+			r.issue("dependency-mapping", id, p, "conditional/stacked dependency retained as provenance")
+		}
 		gate(&t, ps)
 		t.History = taskctlHistory(s)
 		if state == "paused" {

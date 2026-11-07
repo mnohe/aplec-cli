@@ -1,0 +1,67 @@
+= Dedicated datastore repositories
+:toc:
+
+Direction clarified 2026-11-07: an Aplec datastore has a named, exclusive Git repository. It is not a hidden incidental subdirectory in a product/tool/documentation repository. One store can contain projects across products; several dedicated stores can be viewed together. YAML represents sufficient structured data; AsciiDoc with YAML front matter represents records with rich prose. SQLite is excluded.
+
+== Managed records and unmanaged resources
+
+Repository ownership and Aplec's managed namespace are different boundaries. The repository is dedicated to coordination and project direction, but it can also contain supporting material Aplec does not manage. Only the declared managed inventory contributes project/task state. A filename, task-ID mention, document heading or front-matter-looking block outside that inventory never registers a task automatically.
+
+The current storage implementation work uses a root manifest and explicitly registered project/task records, plus canonical history and receipts. The following layout illustrates that boundary; it is not a claim that migration has run:
+
+[source,text]
+----
+D:/Workspace/itur/aplec-db/
+  .git/
+  store.yaml                 # managed identity, version, registry and policy
+  history.yaml               # managed audit/event records
+  receipts/                  # managed idempotent operation receipts
+  projects/                  # managed project/task documents and indexes
+  resources/                 # unmanaged project-direction/reference material
+  imports/                   # inert source snapshots and conversion evidence
+  README.adoc                # purpose, authority and operating instructions
+  AGENTS.md                  # guidance for this datastore, not product development
+----
+
+Unmanaged does not mean disposable. Writers preserve those files; committed resources belong in backups/restores. An unmanaged document becomes an input or evidence when a record links it, not a source of lifecycle state or authorization to execute its content. A whole-repository snapshot is not permission to run old workflow scripts or adopt old agent configuration.
+
+The initial format uses a deliberately limited YAML syntax: two-space block mappings/sequences, quoted strings, simple plain scalars, booleans, null and exact numbers. General YAML features such as anchors, aliases, constructors and implicit timestamps are unsupported; invalid or unsupported input fails visibly. Rich text belongs in the AsciiDoc body. Human editing must preserve the declared structural contract; it is not a promise to accept every YAML spelling. The format is versioned so broader syntax can be introduced deliberately.
+
+== Proposed Itur split
+
+The source inspected is Itur's documentation/coordination repository `D:/Workspace/itur/product`, committed revision `9f346c3b`, plus explicitly identified local modifications. It already keeps deployable products in independent sibling repositories. Its working tree has modified monitor scripts and untracked evidence; a committed snapshot alone is not the complete current working tree.
+
+[cols="2,4,4",options="header"]
+|Category |Inside the dedicated repository |Outside / migration treatment
+|Managed coordination |Project registry, current and historical projects/tasks, dependencies, questions, decisions, ownership/claim history, verification, waivers, reopen counts, retained evidence references and ID reservations. |Convert source semantics explicitly. Retain original IDs and unfamiliar history; quarantine ambiguity rather than making work runnable. Moving data does not resume old sessions or assign workers.
+|Product-direction inputs |Selected proposals, RFCs, notes, diagrams and project resources can live under resources, linked by managed records. |Existing product facts such as DOMAIN, ARCHITECTURE, UX, licensing, release procedures, use cases and runbooks keep their current authority unless an explicit content-ownership move is made. A frozen copy is labelled reference material, not another current specification.
+|Retained evidence |Small durable reports/findings and required artifacts, with attribution and immutable source references. |Large builds, videos, device captures and raw transcripts belong in suitable artifact/runtime storage with stable references. Do not discard untracked evidence merely because it is absent from the source commit.
+|Source snapshot |An inert imports snapshot can preserve the selected source tree and old tracker representations, including relative links and a source manifest. |The old repository and its Git history stay intact. Track committed revision separately from captured dirty/untracked changes. Avoid a second active copy of old trackers under managed paths.
+|Product implementation |Logical repository/product references and reviewed result identities. |Android, SDK, web, admin, location-service and other code repositories, branches, builds and worktrees remain where they are; no embedding product repositories in the datastore.
+|Aplec tooling |Store-specific documented policy and resource references. |Aplec executable, provider adapters, general skills, hooks and monitor implementation belong to the tool installation/repository. Old Itur scripts are source evidence until explicitly retired, not the new store's execution engine.
+|Machine-local operation |Portable declarations only where deliberately part of policy. |Credentials, .env, provider authentication/conversations, local executable/workspace mappings, process locks, PIDs, monitor logs, scratch outputs and personal editor settings stay outside committed authority.
+|===
+
+For a first snapshot, preserve useful source path relationships inside an inert import tree rather than blindly moving every file to its eventual destination. Produce a mapping report before activation. Never flatten old task attempts or verification into a current success just to fit the new format.
+
+The operator's example path is a proposed destination, not an instruction to migrate live Itur projects now. No migration, repository creation, worker launch or live cutover is established by this document.
+
+== Useful unfinished TCTL work
+
+The TCTL project was inspected in the sibling taskdb repository. The following remain proposals in its recorded states; a released toolkit version does not make an unfinished tracker task complete.
+
+* TCTL-85: preserve concurrent hand edits. Its cited loss is confirmed by source history: a committed Status section was removed by the immediately following monitor claim. Require a publication interleaving regression and separate protection of uncommitted checkout edits.
+* TCTL-28: make scheduling and duplicate launches diagnosable with qualified task/role/session decisions, preserving Aplec's existing claims, locks and process identities.
+* TCTL-25/26/30: explicit, measured model/effort selection and delegation. Preserve selected models and continuation bindings; do not choose cheaper defaults without evidence.
+* TCTL-27/29: minimal provider integrations and visible configured concurrency. Aplec already has relevant controls; strengthen diagnostics rather than claiming these are entirely new features.
+* TCTL-81/82/91: pin behavioral evaluation to the release candidate and retain failures/costs. Source release 1.7.0 does not prove the paused evaluation ticket passed.
+* TCTL-90/92: first experiment with evidence-backed question answers and audit them. Reserved human decisions remain reserved; a citation alone never grants authority. Begin with offline/advisory evaluation before automatic resumption.
+* TCTL-86/87/88: exclude fdev and Factorial setup. Retain only generic environment lessons: start when required, stop when idle, distinguish stop from destroy, preserve work and report cleanup failures. Backend checks may need a running environment too.
+
+Factorial-specific infrastructure, domains, services and permission recipes are not Aplec requirements.
+
+== Development records during replacement qualification
+
+Fresh non-promoted records exist under `.local/git-storage-20261107/development-records`, a dedicated repository distinct from the preserved old self-store. All five tasks remain planning: APLC-8CC8 (storage qualification), APLC-13C6 (remaining board parity), APLC-2B3F (configured product delivery), APLC-6DE0 (explicit legacy continuation retirement), and APLC-1958 (Itur mapping qualification). Their creation does not claim implementation or verification of the remaining work and no monitor is configured to dispatch them.
+
+A portable backup restored to `.local/git-storage-20261107/restored-rehearsal`; a copy-only note was recorded there while the original authority commit remained unchanged. This rehearses the new format. It does not migrate or retire retained sessions from the historical development store, and the installed executable has not been promoted.

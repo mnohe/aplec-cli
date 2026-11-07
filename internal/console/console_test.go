@@ -113,7 +113,7 @@ func filterStores(t *testing.T) (string, string) {
 	task := s.Tasks["DEMO-0001"]
 	task.Scope, task.Steps, task.AcceptanceCriteria = "Bounded scope", []string{"Implement"}, []string{"Works"}
 	applyConsoleRequests(t, a,
-		core.Request{Action: "task.update", TaskID: task.ID, Task: &task, ExpectedRevision: &s.Revision},
+		core.Request{Action: "task.update", TaskID: task.ID, Task: &task, ExpectedRevision: &s.Revision, ExpectedCommit: s.AuthorityCommit},
 		core.Request{Action: "task.ready", TaskID: task.ID},
 		core.Request{Action: "project.create", Project: &core.Project{ID: "NEXT", Title: "Other project"}},
 		core.Request{Action: "task.create", Task: &core.Task{ID: "NEXT-0001", ProjectID: "NEXT", Title: "Other work"}},

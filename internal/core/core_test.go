@@ -2,7 +2,6 @@ package core
 
 import (
 	"bytes"
-	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -25,6 +24,12 @@ func apply(t *testing.T, s *Store, r Request) Result {
 	}
 	if r.ActorID == "" {
 		r.ActorID = "human"
+	}
+	if r.ExpectedCommit == "" {
+		switch r.Action {
+		case "task.update", "project.update", "stage.update", "policy.set", "import", "ids.migrate":
+			r.ExpectedCommit = snap(t, s).AuthorityCommit
+		}
 	}
 	result, err := s.Apply(r)
 	if err != nil {
@@ -72,6 +77,12 @@ func rejects(t *testing.T, s *Store, r Request) {
 	before := snap(t, s).Revision
 	if r.OperationID == "" {
 		r.OperationID = fmt.Sprintf("reject-%d", serial.Add(1))
+	}
+	if r.ExpectedCommit == "" {
+		switch r.Action {
+		case "task.update", "project.update", "stage.update", "policy.set", "import", "ids.migrate":
+			r.ExpectedCommit = snap(t, s).AuthorityCommit
+		}
 	}
 	if _, err := s.Apply(r); err == nil {
 		t.Fatalf("%s unexpectedly succeeded", r.Action)
@@ -170,9 +181,10 @@ func TestReceiptRetryAndStaleReplacement(t *testing.T) {
 	if _, err = s.Apply(r); !errors.Is(err, ErrConflict) {
 		t.Fatalf("expected id conflict, got %v", err)
 	}
-	task := snap(t, s).Tasks["PROJ-0001"]
+	observed := snap(t, s)
+	task := observed.Tasks["PROJ-0001"]
 	stale := int64(1)
-	if _, err = s.Apply(Request{OperationID: "stale", Action: "task.update", ActorID: "human", Task: &task, ExpectedRevision: &stale}); !errors.Is(err, ErrStale) {
+	if _, err = s.Apply(Request{OperationID: "stale", Action: "task.update", ActorID: "human", Task: &task, ExpectedRevision: &stale, ExpectedCommit: observed.AuthorityCommit}); !errors.Is(err, ErrStale) {
 		t.Fatalf("expected stale rejection, got %v", err)
 	}
 }
@@ -287,7 +299,7 @@ func TestBackupRestorePreservesReceiptsAndRefusesOverwrite(t *testing.T) {
 	}
 	defer other.Close()
 	got, err := other.Apply(req)
-	if err != nil || got != (Result{OperationID: result.OperationID, StoreID: result.StoreID, Revision: result.Revision, Action: result.Action, Task: got.Task}) {
+	if err != nil || !sameSemantic(got, Result{OperationID: result.OperationID, StoreID: result.StoreID, Revision: result.Revision, Action: result.Action, Task: got.Task}) {
 		t.Fatalf("restored receipt mismatch: %+v %v", got, err)
 	}
 	if snap(t, other).Revision != result.Revision {
@@ -305,12 +317,14 @@ func TestBackupRestorePreservesReceiptsAndRefusesOverwrite(t *testing.T) {
 
 func TestUnsupportedSchemaIsRejected(t *testing.T) {
 	s, path := newStore(t)
-	if _, err := s.db.Exec("PRAGMA user_version=99"); err != nil {
-		t.Fatal(err)
-	}
+	publishTestFiles(t, path, func(files map[string]canonicalFile) {
+		f := files[markerPath]
+		f.Data = bytes.Replace(f.Data, []byte("schema_version: 2"), []byte("schema_version: 99"), 1)
+		files[markerPath] = f
+	})
 	s.Close()
 	if _, err := Open(path); err == nil || !strings.Contains(err.Error(), "unsupported") {
-		t.Fatalf("unsupported database schema accepted: %v", err)
+		t.Fatalf("unsupported schema accepted: %v", err)
 	}
 }
 
@@ -324,14 +338,7 @@ func TestCrashHelper(t *testing.T) {
 		os.Exit(81)
 	}
 	if mode == "before" {
-		tx, err := s.db.Begin()
-		if err != nil {
-			os.Exit(82)
-		}
-		if _, err = tx.Exec("UPDATE state SET payload='incomplete mutation' WHERE id=1"); err != nil {
-			os.Exit(83)
-		}
-		os.Exit(73)
+		s.beforePublish = func() { os.Exit(73) }
 	}
 	_, err = s.Apply(Request{OperationID: "crash-committed", Action: "task.note", ActorID: "worker", TaskID: "PROJ-0001", Reason: "committed before client disappeared"})
 	if err != nil {
@@ -439,75 +446,48 @@ func TestIsSupervisorRespectsTaskAndProjectScopes(t *testing.T) {
 func TestReadSnapshotDoesNotInitializeOrChangeFiles(t *testing.T) {
 	s, path := newStore(t)
 	expected := snap(t, s)
+	before, files, _ := authorityFiles(t, path)
+	indexBefore, _ := os.ReadFile(filepath.Join(path, ".git", "index"))
 	got, err := ReadSnapshot(path)
 	if err != nil || got.StoreID != expected.StoreID || got.Revision != expected.Revision {
 		t.Fatalf("read snapshot: %+v %v", got, err)
 	}
+	after, afterFiles, _ := authorityFiles(t, path)
+	indexAfter, _ := os.ReadFile(filepath.Join(path, ".git", "index"))
+	if before.Commit != after.Commit || !sameSemantic(files, afterFiles) || !bytes.Equal(indexBefore, indexAfter) {
+		t.Fatal("read changed committed files or index")
+	}
 	dir := t.TempDir()
-	empty := filepath.Join(dir, "empty # store.db")
-	if err = os.WriteFile(empty, nil, 0600); err != nil {
+	empty := filepath.Join(dir, "empty # store")
+	if err = os.Mkdir(empty, 0700); err != nil {
 		t.Fatal(err)
 	}
 	if _, err = ReadSnapshot(empty); err == nil {
-		t.Fatal("empty file accepted as initialized store")
+		t.Fatal("empty directory accepted")
 	}
-	info, _ := os.Stat(empty)
-	if info.Size() != 0 {
-		t.Fatal("read initialized empty store")
-	}
-	missing := filepath.Join(dir, "absent.db")
+	missing := filepath.Join(dir, "missing")
 	if _, err = ReadSnapshot(missing); err == nil {
-		t.Fatal("absent store accepted")
+		t.Fatal("missing store accepted")
 	}
 	if _, err = os.Stat(missing); !os.IsNotExist(err) {
-		t.Fatal("read created an absent store")
-	}
-	files, err := os.ReadDir(dir)
-	if err != nil || len(files) != 1 {
-		t.Fatalf("read left unexpected files: %v %v", files, err)
-	}
-	s.Close()
-	before, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err = ReadSnapshot(path); err != nil {
-		t.Fatal(err)
-	}
-	after, _ := os.ReadFile(path)
-	if !bytes.Equal(before, after) {
-		t.Fatal("read changed persistent store bytes")
+		t.Fatal("read created missing store")
 	}
 }
 func TestOpenRefusesUnknownExistingDatabase(t *testing.T) {
-	s, path := newStore(t)
-	before := snap(t, s).StoreID
-	if _, err := s.db.Exec("PRAGMA user_version=99"); err != nil {
+	path := filepath.Join(t.TempDir(), "historical.db")
+	original := []byte("SQLite format 3\x00Historical evidence")
+	if err := os.WriteFile(path, original, 0600); err != nil {
 		t.Fatal(err)
 	}
-	s.Close()
 	if _, err := Open(path); err == nil {
-		t.Fatal("unsupported store opened")
+		t.Fatal("legacy binary file accepted")
 	}
 	if _, err := ReadSnapshot(path); err == nil {
-		t.Fatal("unsupported store read")
+		t.Fatal("legacy binary file read as canonical")
 	}
-	db, err := sql.Open("sqlite", path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
-	var payload []byte
-	var version int
-	if err = db.QueryRow("PRAGMA user_version").Scan(&version); err != nil || version != 99 {
-		t.Fatal("unsupported version was overwritten")
-	}
-	if err = db.QueryRow("SELECT payload FROM state WHERE id=1").Scan(&payload); err != nil {
-		t.Fatal(err)
-	}
-	var got Snapshot
-	if err = json.Unmarshal(payload, &got); err != nil || got.StoreID != before {
-		t.Fatal("existing state lost")
+	after, _ := os.ReadFile(path)
+	if !bytes.Equal(original, after) {
+		t.Fatal("historical file changed")
 	}
 }
 

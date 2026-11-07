@@ -1,22 +1,20 @@
 package core
 
 import (
-	"context"
+	"bytes"
 	"crypto/rand"
 	"crypto/sha256"
-	"database/sql"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
-	"net/url"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"time"
-
-	_ "modernc.org/sqlite"
+	"unicode/utf8"
 )
 
 var ErrStale = errors.New("stale revision")
@@ -24,11 +22,14 @@ var ErrConflict = errors.New("operation conflict")
 var ErrInvalid = errors.New("invalid operation")
 
 type Store struct {
-	db           *sql.DB
-	path         string
-	taskIDRandom io.Reader
+	path              string
+	storeID           string
+	taskIDRandom      io.Reader
+	beforePublish     func()
+	beforeMaterialize func()
 }
 
+func sha256Bytes(data []byte) [32]byte { return sha256.Sum256(data) }
 func newID() string {
 	var b [16]byte
 	if _, err := rand.Read(b[:]); err != nil {
@@ -44,7 +45,8 @@ func fresh() Snapshot {
 	return Snapshot{SchemaVersion: SchemaVersion, StoreID: newID(), Projects: map[string]Project{}, Stages: map[string]Stage{}, Tasks: map[string]Task{}, Actors: map[string]Actor{}, Policy: Policy{Verification: Bool(true), Environment: Bool(false), Review: Bool(false), PR: Bool(false), Merge: Bool(false)}}
 }
 
-// Open opens a local datastore. It never supplies identity or authority from Git or the OS.
+// Open opens a dedicated canonical Git store, initializing an absent/empty root.
+// Existing SQLite files are never opened, modified, or treated as a cache.
 func Open(path string) (*Store, error) {
 	if strings.TrimSpace(path) == "" {
 		return nil, fmt.Errorf("store path is required")
@@ -53,152 +55,279 @@ func Open(path string) (*Store, error) {
 	if err != nil {
 		return nil, err
 	}
-	path = absolute
-	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+	absolute = filepath.Clean(absolute)
+	info, err := os.Lstat(absolute)
+	if err == nil && (!info.IsDir() || info.Mode()&os.ModeSymlink != 0) {
+		return nil, fmt.Errorf("store must be a dedicated Git directory; convert legacy stores explicitly from a portable backup")
+	}
+	if err != nil && !os.IsNotExist(err) {
 		return nil, err
 	}
-	db, err := sql.Open("sqlite", path)
+	if os.IsNotExist(err) {
+		if err = os.MkdirAll(absolute, 0700); err != nil {
+			return nil, err
+		}
+	}
+	gitPath := filepath.Join(absolute, ".git")
+	if _, err = os.Lstat(gitPath); os.IsNotExist(err) {
+		entries, e := os.ReadDir(absolute)
+		if e != nil {
+			return nil, e
+		}
+		if len(entries) > 0 {
+			return nil, fmt.Errorf("nonempty non-Git directory cannot be initialized implicitly")
+		}
+		if _, err = gitRun(absolute, nil, nil, "init", "-q", "--initial-branch=aplec"); err != nil {
+			return nil, err
+		}
+	}
+	root, err := dedicatedRoot(absolute)
 	if err != nil {
 		return nil, err
 	}
-	db.SetMaxOpenConns(1)
-	s := &Store{db: db, path: path, taskIDRandom: rand.Reader}
-	fail := func(err error) (*Store, error) { db.Close(); return nil, err }
-	for _, q := range []string{"PRAGMA busy_timeout=10000", "PRAGMA journal_mode=WAL", "PRAGMA synchronous=FULL"} {
-		if _, err = db.Exec(q); err != nil {
-			return fail(err)
+	s := &Store{path: root, taskIDRandom: rand.Reader}
+	if _, err = gitText(root, "rev-parse", "--verify", AuthorityRef+"^{commit}"); err == nil {
+		authority, _, _, loadErr := loadAuthority(root)
+		if loadErr != nil {
+			return nil, loadErr
 		}
+		s.storeID = authority.Snapshot.StoreID
+		return s, nil
 	}
-	conn, err := db.Conn(context.Background())
-	if err != nil {
-		return fail(err)
+	if _, err := os.Stat(filepath.Join(root, ".git", "aplec-initialized")); err == nil {
+		return nil, fmt.Errorf("designated authority ref is missing from an initialized store; inspect Git history before recovery")
 	}
-	defer conn.Close()
-	if _, err = conn.ExecContext(context.Background(), "BEGIN IMMEDIATE"); err != nil {
-		return fail(err)
+	if _, err := os.Stat(filepath.Join(root, markerPath)); err == nil {
+		return nil, fmt.Errorf("canonical declaration exists but authority ref is missing")
 	}
-	defer conn.ExecContext(context.Background(), "ROLLBACK")
-	var version int
-	if err = conn.QueryRowContext(context.Background(), "PRAGMA user_version").Scan(&version); err != nil {
-		return fail(err)
-	}
-	if version != 0 && version != 1 && version != SchemaVersion {
-		return fail(fmt.Errorf("unsupported database schema %d", version))
-	}
-	if version == 0 {
-		var tables int
-		if err = conn.QueryRowContext(context.Background(), "SELECT count(*) FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'").Scan(&tables); err != nil {
-			return fail(err)
-		}
-		if tables != 0 {
-			return fail(fmt.Errorf("unrecognized database; refusing initialization"))
-		}
-		for _, q := range []string{"CREATE TABLE state (id INTEGER PRIMARY KEY CHECK(id=1), payload BLOB NOT NULL)", "CREATE TABLE receipts (id TEXT PRIMARY KEY, digest TEXT NOT NULL, result BLOB NOT NULL)", "PRAGMA user_version=2"} {
-			if _, err = conn.ExecContext(context.Background(), q); err != nil {
-				return fail(err)
-			}
-		}
-		data, _ := json.Marshal(fresh())
-		if _, err = conn.ExecContext(context.Background(), "INSERT INTO state VALUES(1,?)", data); err != nil {
-			return fail(err)
-		}
-	}
-	var data []byte
-	if err = conn.QueryRowContext(context.Background(), "SELECT payload FROM state WHERE id=1").Scan(&data); err != nil {
-		return fail(err)
-	}
-	var snap Snapshot
-	if err = json.Unmarshal(data, &snap); err != nil {
-		return fail(err)
-	}
-	if err = ValidateSnapshot(snap); err != nil {
-		return fail(err)
-	}
-	if version == 1 {
-		snap.SchemaVersion = SchemaVersion
-		reserveIDs(&snap)
-		data, err = json.Marshal(snap)
+	parent, _ := gitText(root, "rev-parse", "--verify", "HEAD^{commit}")
+	existing := map[string]canonicalFile{}
+	if parent != "" {
+		existing, err = readTree(root, parent)
 		if err != nil {
-			return fail(err)
-		}
-		if _, err = conn.ExecContext(context.Background(), "UPDATE state SET payload=? WHERE id=1", data); err != nil {
-			return fail(err)
-		}
-		if _, err = conn.ExecContext(context.Background(), "PRAGMA user_version=2"); err != nil {
-			return fail(err)
+			return nil, err
 		}
 	}
-	if _, err = conn.ExecContext(context.Background(), "COMMIT"); err != nil {
-		return fail(err)
+	for name := range existing {
+		if name == markerPath || name == "history.yaml" {
+			return nil, fmt.Errorf("managed canonical namespace collides with existing repository files")
+		}
 	}
-	// On platforms with POSIX modes this limits new store access. Windows ACLs remain the local boundary.
-	_ = os.Chmod(path, 0600)
+	snapshot := fresh()
+	s.storeID = snapshot.StoreID
+	files, err := renderFiles(snapshot, nil, existing)
+	if err != nil {
+		return nil, err
+	}
+	if _, _, err = decodeFiles(files); err != nil {
+		return nil, err
+	}
+	if err := writeInitializationGuard(root); err != nil {
+		return nil, err
+	}
+	// Bootstrap is explicitly tool-attributed initialization, never a fabricated human action.
+	commit, err := publishTree(root, parent, files, "chore: initialize Aplec canonical store", "Aplec store initialization", true)
+	if err != nil {
+		return nil, err
+	}
+	_ = materialize(root, parent, commit)
 	return s, nil
 }
-func (s *Store) Close() error { return s.db.Close() }
+func (s *Store) Close() error { return nil }
 func (s *Store) Snapshot() (Snapshot, error) {
-	var data []byte
-	var snap Snapshot
-	err := s.db.QueryRow("SELECT payload FROM state WHERE id=1").Scan(&data)
+	snapshot, err := ReadSnapshot(s.path)
+	if err == nil && snapshot.StoreID != s.storeID {
+		return Snapshot{}, fmt.Errorf("store identity changed: expected %s, found %s", s.storeID, snapshot.StoreID)
+	}
+	return snapshot, err
+}
+func ReadSnapshot(path string) (Snapshot, error) {
+	authority, _, _, err := loadAuthority(path)
+	return authority.Snapshot, err
+}
+func (s *Store) Export(w io.Writer) error {
+	snapshot, err := s.Snapshot()
 	if err != nil {
-		return snap, err
+		return err
 	}
-	err = json.Unmarshal(data, &snap)
-	if err == nil {
-		err = ValidateSnapshot(snap)
-	}
-	return snap, err
+	encoder := json.NewEncoder(w)
+	encoder.SetIndent("", "  ")
+	return encoder.Encode(snapshot)
 }
 
-// Apply commits state, retained history, and the retry receipt together. A committed request
-// retried with the same ID and payload returns its original result, even after later changes.
+// Apply reads and validates one immutable authority commit, then publishes the
+// state, journal and retry receipt in one conditional Git ref update.
 func (s *Store) Apply(req Request) (Result, error) {
 	var zero Result
-	if strings.TrimSpace(req.OperationID) == "" {
-		return zero, fmt.Errorf("%w: operation_id is required", ErrInvalid)
-	}
-	data, err := json.Marshal(req)
+	digest, err := requestDigest(req)
 	if err != nil {
 		return zero, err
 	}
-	sum := sha256.Sum256(data)
-	digest := hex.EncodeToString(sum[:])
-	ctx := context.Background()
-	conn, err := s.db.Conn(ctx)
-	if err != nil {
-		return zero, err
-	}
-	defer conn.Close()
-	if _, err = conn.ExecContext(ctx, "BEGIN IMMEDIATE"); err != nil {
-		return zero, err
-	}
-	defer conn.ExecContext(ctx, "ROLLBACK")
-	var previousDigest string
-	var previous []byte
-	err = conn.QueryRowContext(ctx, "SELECT digest,result FROM receipts WHERE id=?", req.OperationID).Scan(&previousDigest, &previous)
-	if err == nil {
-		if previousDigest != digest {
-			return zero, fmt.Errorf("%w: operation_id already used with different input", ErrConflict)
-		}
-		var result Result
-		if err = json.Unmarshal(previous, &result); err != nil {
+	// Competing creators may observe the same candidate on each round. Allow a
+	// bounded group of writers to publish in turn without imposing a numeric
+	// ceiling smaller than ordinary monitor concurrency. Explicit observations
+	// still fail on their first lost CAS below.
+	for attempt := 0; attempt < 64; attempt++ {
+		authority, files, receipts, err := loadAuthority(s.path)
+		if err != nil {
 			return zero, err
+		}
+		if authority.Snapshot.StoreID != s.storeID {
+			return zero, fmt.Errorf("store identity changed: expected %s, found %s", s.storeID, authority.Snapshot.StoreID)
+		}
+		if result, found, replayErr := replayReceipt(receipts, req.OperationID, digest); found || replayErr != nil {
+			if found && replayErr == nil {
+				if warning := checkoutWarning(s.path, authority.Commit); warning != "" {
+					result.Warnings = []string{warning}
+				}
+			}
+			return result, replayErr
+		}
+		switch req.Action {
+		case "task.update", "project.update", "stage.update", "policy.set", "import", "ids.migrate":
+			if req.ExpectedCommit == "" {
+				return zero, fmt.Errorf("%w: expected_commit from the original observation is required for replacement", ErrInvalid)
+			}
+		}
+		if req.ExpectedCommit != "" && req.ExpectedCommit != authority.Commit {
+			return zero, fmt.Errorf("%w: expected committed observation %s, found %s", ErrStale, req.ExpectedCommit, authority.Commit)
+		}
+		snapshot := authority.Snapshot
+		if err := submissionFreshness(snapshot, receipts, req); err != nil {
+			return zero, err
+		}
+		var retired map[string][]string
+		release := func() {}
+		if req.Action == "ids.migrate" {
+			release, retired, err = s.guardIDMigration(req, snapshot)
+			if err != nil {
+				return zero, err
+			}
+		}
+		result, err := evaluate(&snapshot, req, s.taskIDRandom, retired)
+		if err != nil {
+			release()
+			return zero, err
+		}
+		resultRaw, err := json.Marshal(result)
+		if err != nil {
+			release()
+			return zero, err
+		}
+		receipts = append(receipts, receipt{ID: req.OperationID, Digest: digest, Result: resultRaw})
+		rendered, err := renderFiles(snapshot, receipts, files)
+		if err != nil {
+			release()
+			return zero, fmt.Errorf("%w: render canonical state: %s", ErrInvalid, err)
+		}
+		decoded, decodedReceipts, err := decodeFiles(rendered)
+		if err != nil || !sameSemantic(snapshot, decoded) || !sameSemantic(sortedReceipts(receipts), decodedReceipts) {
+			release()
+			return zero, fmt.Errorf("%w: canonical render round trip: %v", ErrInvalid, err)
+		}
+		if s.beforePublish != nil {
+			s.beforePublish()
+		}
+		actor := req.ActorID
+		if req.Action == "actor.register" && actor == "" && req.Actor != nil {
+			actor = req.Actor.ID
+		}
+		if actor == "" {
+			release()
+			return zero, fmt.Errorf("commit actor is required")
+		}
+		commit, err := publishTree(s.path, authority.Commit, rendered, "chore(store): "+req.Action+"\n\nOperation-ID: "+req.OperationID, actor)
+		release()
+		if errors.Is(err, ErrStale) {
+			if req.ExpectedRevision != nil || req.ExpectedCommit != "" {
+				return zero, err
+			}
+			continue
+		}
+		if err != nil {
+			return zero, err
+		}
+		if s.beforeMaterialize != nil {
+			s.beforeMaterialize()
+		}
+		if warning := materialize(s.path, authority.Commit, commit); warning != "" {
+			result.Warnings = []string{warning}
 		}
 		return result, nil
 	}
-	if !errors.Is(err, sql.ErrNoRows) {
-		return zero, err
+	return zero, fmt.Errorf("%w: concurrent authority publications did not settle", ErrStale)
+}
+
+func requestDigest(req Request) (string, error) {
+	if strings.TrimSpace(req.OperationID) == "" {
+		return "", fmt.Errorf("%w: operation_id is required", ErrInvalid)
 	}
-	var raw []byte
-	if err = conn.QueryRowContext(ctx, "SELECT payload FROM state WHERE id=1").Scan(&raw); err != nil {
-		return zero, err
+	original, err := json.Marshal(req)
+	if err != nil {
+		return "", err
 	}
-	var snap Snapshot
-	if err = json.Unmarshal(raw, &snap); err != nil {
-		return zero, err
+	sum := sha256.Sum256(original)
+	return hex.EncodeToString(sum[:]), nil
+}
+
+func replayReceipt(receipts []receipt, operationID, digest string) (Result, bool, error) {
+	for _, r := range receipts {
+		if r.ID != operationID {
+			continue
+		}
+		if r.Digest != digest {
+			return Result{}, true, fmt.Errorf("%w: operation_id already used with different input", ErrConflict)
+		}
+		var result Result
+		err := json.Unmarshal(r.Result, &result)
+		return result, true, err
 	}
-	if req.ExpectedRevision != nil && *req.ExpectedRevision != snap.Revision {
-		return zero, fmt.Errorf("%w: expected %d, found %d", ErrStale, *req.ExpectedRevision, snap.Revision)
+	return Result{}, false, nil
+}
+
+// Replay reads an exact retained receipt without evaluating or publishing a new
+// operation. In particular, legacy unbound requests can recover committed results
+// without gaining permission to publish against a newer authored observation.
+func (s *Store) Replay(req Request) (Result, bool, error) {
+	digest, err := requestDigest(req)
+	if err != nil {
+		return Result{}, false, err
+	}
+	authority, _, receipts, err := loadAuthority(s.path)
+	if err != nil {
+		return Result{}, false, err
+	}
+	if authority.Snapshot.StoreID != s.storeID {
+		return Result{}, false, fmt.Errorf("store identity changed: expected %s, found %s", s.storeID, authority.Snapshot.StoreID)
+	}
+	result, found, err := replayReceipt(receipts, req.OperationID, digest)
+	if found && err == nil {
+		if warning := checkoutWarning(s.path, authority.Commit); warning != "" {
+			result.Warnings = []string{warning}
+		}
+	}
+	return result, found, err
+}
+func sameSemantic(a, b any) bool {
+	left, err := genericJSON(a)
+	if err != nil {
+		return false
+	}
+	right, err := genericJSON(b)
+	if err != nil {
+		return false
+	}
+	encodedLeft, err := json.Marshal(left)
+	if err != nil {
+		return false
+	}
+	encodedRight, err := json.Marshal(right)
+	return err == nil && bytes.Equal(encodedLeft, encodedRight)
+}
+func evaluate(snapshot *Snapshot, req Request, random io.Reader, retired map[string][]string) (Result, error) {
+	var zero Result
+	if req.ExpectedRevision != nil && *req.ExpectedRevision != snapshot.Revision {
+		return zero, fmt.Errorf("%w: expected %d, found %d", ErrStale, *req.ExpectedRevision, snapshot.Revision)
 	}
 	switch req.Action {
 	case "task.update", "project.update", "stage.update", "policy.set", "import", "ids.migrate":
@@ -206,80 +335,46 @@ func (s *Store) Apply(req Request) (Result, error) {
 			return zero, fmt.Errorf("%w: expected_revision is required for replacement", ErrInvalid)
 		}
 	}
-	reserveIDs(&snap)
-	var runtimeRetired map[string][]string
-	if req.Action == "ids.migrate" {
-		release, retired, guardErr := s.guardIDMigration(req, snap)
-		runtimeRetired = retired
-		if guardErr != nil {
-			return zero, guardErr
-		}
-		defer release()
-	}
+	reserveIDs(snapshot)
 	if req.Action == "task.create" && req.Task != nil {
 		cloned := *req.Task
 		req.Task = &cloned
 		if req.Task.ID == "" {
-			req.Task.ID, err = allocateTaskID(snap, req.Task.ProjectID, s.taskIDRandom)
+			id, err := allocateTaskID(*snapshot, req.Task.ProjectID, random)
 			if err != nil {
 				return zero, fmt.Errorf("%w: %s", ErrInvalid, err)
 			}
+			req.Task.ID = id
 		}
 	}
-	if err = transition(&snap, req); err != nil {
+	if err := transition(snapshot, req); err != nil {
 		return zero, fmt.Errorf("%w: %s", ErrInvalid, err)
 	}
 	if req.Action == "ids.migrate" {
-		snap.IDMigrations[len(snap.IDMigrations)-1].RetiredRuntimeSessions = runtimeRetired
+		snapshot.IDMigrations[len(snapshot.IDMigrations)-1].RetiredRuntimeSessions = retired
 	}
-	reserveIDs(&snap)
-	reconcileVerification(&snap)
-	snap.Revision++
-	event := Event{StageID: req.StageID, OperationID: req.OperationID, Action: req.Action, ActorID: req.ActorID, TaskID: req.TaskID, At: time.Now().UTC().Format(time.RFC3339Nano), Reason: req.Reason, Evidence: req.Evidence, Revision: snap.Revision}
+	reserveIDs(snapshot)
+	reconcileVerification(snapshot)
+	snapshot.Revision++
+	event := Event{StageID: req.StageID, OperationID: req.OperationID, Action: req.Action, ActorID: req.ActorID, TaskID: req.TaskID, At: time.Now().UTC().Format(time.RFC3339Nano), Reason: req.Reason, Evidence: req.Evidence, Revision: snapshot.Revision}
 	if !strings.HasPrefix(req.Action, "task.") {
 		event.TaskID = ""
 	} else if req.Task != nil {
 		event.TaskID = req.Task.ID
 	}
-	snap.History = append(snap.History, event)
-	if t, ok := snap.Tasks[event.TaskID]; ok {
-		t.History = append(t.History, event)
-		snap.Tasks[t.ID] = t
+	snapshot.History = append(snapshot.History, event)
+	if task, ok := snapshot.Tasks[event.TaskID]; ok {
+		task.History = append(task.History, event)
+		snapshot.Tasks[task.ID] = task
 	}
-	if err = ValidateSnapshot(snap); err != nil {
+	if err := ValidateSnapshot(*snapshot); err != nil {
 		return zero, fmt.Errorf("%w: %s", ErrInvalid, err)
 	}
-	result := Result{OperationID: req.OperationID, StoreID: snap.StoreID, Revision: snap.Revision, Action: req.Action}
-	if t, ok := snap.Tasks[event.TaskID]; ok {
-		result.Task = &t
-	}
-	raw, err = json.Marshal(snap)
-	if err != nil {
-		return zero, err
-	}
-	resultRaw, err := json.Marshal(result)
-	if err != nil {
-		return zero, err
-	}
-	if _, err = conn.ExecContext(ctx, "UPDATE state SET payload=? WHERE id=1", raw); err != nil {
-		return zero, err
-	}
-	if _, err = conn.ExecContext(ctx, "INSERT INTO receipts(id,digest,result) VALUES(?,?,?)", req.OperationID, digest, resultRaw); err != nil {
-		return zero, err
-	}
-	if _, err = conn.ExecContext(ctx, "COMMIT"); err != nil {
-		return zero, err
+	result := Result{OperationID: req.OperationID, StoreID: snapshot.StoreID, Revision: snapshot.Revision, Action: req.Action}
+	if task, ok := snapshot.Tasks[event.TaskID]; ok {
+		result.Task = &task
 	}
 	return result, nil
-}
-func (s *Store) Export(w io.Writer) error {
-	snap, err := s.Snapshot()
-	if err != nil {
-		return err
-	}
-	enc := json.NewEncoder(w)
-	enc.SetIndent("", "  ")
-	return enc.Encode(snap)
 }
 
 type receipt struct {
@@ -288,73 +383,51 @@ type receipt struct {
 	Result json.RawMessage `json:"result"`
 }
 type backup struct {
-	Format   string    `json:"format"`
-	Snapshot Snapshot  `json:"snapshot"`
-	Receipts []receipt `json:"receipts"`
+	Format   string                   `json:"format"`
+	Snapshot Snapshot                 `json:"snapshot"`
+	Receipts []receipt                `json:"receipts"`
+	Files    map[string]canonicalFile `json:"files,omitempty"`
 }
 
-// Backup reads an existing datastore without initialization, migration, or journal
-// configuration changes. It preserves the source schema in the portable backup.
-func Backup(source, path string) error {
-	db, err := openReadOnlyDB(source)
-	if err != nil {
-		return err
-	}
-	defer db.Close()
-	return backupDatabase(db, path)
-}
-
-// Backup creates a new portable backup, including idempotency receipts, from one read transaction.
-// Existing files are never replaced. Restore refuses an existing destination.
-func (s *Store) Backup(path string) error { return backupDatabase(s.db, path) }
-
-func backupDatabase(db *sql.DB, path string) error {
-	tx, err := db.Begin()
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-	var version int
-	if err = tx.QueryRow("PRAGMA user_version").Scan(&version); err != nil {
-		return err
-	}
-	if version != 1 && version != SchemaVersion {
-		return fmt.Errorf("unsupported or uninitialized database schema %d", version)
-	}
-	var raw []byte
-	if err = tx.QueryRow("SELECT payload FROM state WHERE id=1").Scan(&raw); err != nil {
-		return err
-	}
-	b := backup{Format: "aplec-backup/1"}
-	if err = json.Unmarshal(raw, &b.Snapshot); err != nil {
-		return err
-	}
-	if err = ValidateSnapshot(b.Snapshot); err != nil {
-		return err
-	}
-	if b.Snapshot.SchemaVersion != version {
-		return fmt.Errorf("database and snapshot schema versions disagree")
-	}
-	rows, err := tx.Query("SELECT id,digest,result FROM receipts ORDER BY id")
-	if err != nil {
-		return err
-	}
-	for rows.Next() {
-		var r receipt
-		if err = rows.Scan(&r.ID, &r.Digest, &r.Result); err != nil {
-			rows.Close()
+func validateReceipts(snapshot Snapshot, receipts []receipt) error {
+	seen := map[string]bool{}
+	for _, r := range receipts {
+		var result Result
+		if !utf8.Valid(r.Result) {
+			return fmt.Errorf("invalid receipt JSON encoding")
+		}
+		if err := json.Unmarshal(r.Result, &result); err != nil {
 			return err
 		}
-		b.Receipts = append(b.Receipts, r)
+		digest, err := hex.DecodeString(r.Digest)
+		if err != nil || len(digest) != sha256.Size || r.ID == "" || seen[r.ID] || result.OperationID != r.ID || result.StoreID != snapshot.StoreID || result.Revision < 1 || result.Revision > snapshot.Revision {
+			return fmt.Errorf("invalid backup receipt")
+		}
+		seen[r.ID] = true
 	}
-	err = rows.Err()
-	rows.Close()
+	return nil
+}
+
+// Backup reads committed authority only and preserves all committed opaque files,
+// modes and exact AsciiDoc body bytes. Existing destinations are never replaced.
+func Backup(source, path string) error {
+	authority, files, receipts, err := loadAuthority(source)
 	if err != nil {
 		return err
 	}
-	if err = tx.Commit(); err != nil {
+	return writeBackup(path, backup{Format: "aplec-backup/2", Snapshot: authority.Snapshot, Receipts: receipts, Files: files})
+}
+func (s *Store) Backup(path string) error {
+	authority, files, receipts, err := loadAuthority(s.path)
+	if err != nil {
 		return err
 	}
+	if authority.Snapshot.StoreID != s.storeID {
+		return fmt.Errorf("store identity changed: expected %s, found %s", s.storeID, authority.Snapshot.StoreID)
+	}
+	return writeBackup(path, backup{Format: "aplec-backup/2", Snapshot: authority.Snapshot, Receipts: receipts, Files: files})
+}
+func writeBackup(path string, b backup) error {
 	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
 	if err != nil {
 		return err
@@ -366,9 +439,9 @@ func backupDatabase(db *sql.DB, path string) error {
 			os.Remove(path)
 		}
 	}()
-	enc := json.NewEncoder(f)
-	enc.SetIndent("", "  ")
-	if err = enc.Encode(b); err != nil {
+	encoder := json.NewEncoder(&backupBoundWriter{Writer: f, remaining: maxPortableBackupBytes})
+	encoder.SetIndent("", "  ")
+	if err = encoder.Encode(b); err != nil {
 		return err
 	}
 	if err = f.Sync(); err != nil {
@@ -380,46 +453,58 @@ func backupDatabase(db *sql.DB, path string) error {
 	success = true
 	return nil
 }
-
-// Restore builds a complete replacement off to the side, then publishes one
-// closed, checkpointed SQLite file without overwriting an existing destination.
-// A crash before publication can leave an inert .aplec-restore temporary file,
-// but can never expose an initialized empty or partly restored destination.
-func Restore(path string, r io.Reader) error {
-	return restore(path, r, nil)
-}
-
-// restore's hook is an internal fault-injection seam used by subprocess crash tests.
+func Restore(path string, r io.Reader) error { return restore(path, r, nil) }
 func restore(path string, r io.Reader, checkpoint func(string)) error {
 	var b backup
-	dec := json.NewDecoder(r)
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(&b); err != nil {
+	limited := &io.LimitedReader{R: r, N: maxPortableBackupBytes + 1}
+	decoder := json.NewDecoder(limited)
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&b); err != nil {
 		return err
 	}
 	var extra any
-	if err := dec.Decode(&extra); err != io.EOF {
+	if err := decoder.Decode(&extra); err != io.EOF {
 		return fmt.Errorf("unexpected trailing backup data")
 	}
-	if b.Format != "aplec-backup/1" {
+	if limited.N <= 0 {
+		return fmt.Errorf("portable backup size bound exceeded")
+	}
+	if b.Format != "aplec-backup/1" && b.Format != "aplec-backup/2" {
 		return fmt.Errorf("unsupported backup format %q", b.Format)
 	}
 	if err := ValidateSnapshot(b.Snapshot); err != nil {
 		return err
 	}
-	b.Snapshot.SchemaVersion = SchemaVersion
-	reserveIDs(&b.Snapshot)
-	seen := map[string]bool{}
-	for _, receipt := range b.Receipts {
-		var result Result
-		if err := json.Unmarshal(receipt.Result, &result); err != nil {
+	if err := validateReceipts(b.Snapshot, b.Receipts); err != nil {
+		return err
+	}
+	var files map[string]canonicalFile
+	var err error
+	if b.Format == "aplec-backup/1" {
+		for _, task := range b.Snapshot.Tasks {
+			if task.Claim != nil || task.SessionID != "" || len(task.Sessions) > 0 {
+				return fmt.Errorf("legacy backup retains execution continuations; explicit reviewed retirement migration is required")
+			}
+		}
+		b.Snapshot.SchemaVersion = SchemaVersion
+		reserveIDs(&b.Snapshot)
+		files, err = renderFiles(b.Snapshot, b.Receipts, nil)
+		if err != nil {
 			return err
 		}
-		digest, err := hex.DecodeString(receipt.Digest)
-		if err != nil || len(digest) != sha256.Size || receipt.ID == "" || seen[receipt.ID] || result.OperationID != receipt.ID || result.StoreID != b.Snapshot.StoreID || result.Revision < 1 || result.Revision > b.Snapshot.Revision {
-			return fmt.Errorf("invalid backup receipt")
+	} else {
+		files = b.Files
+		snapshot, receipts, err := decodeFiles(files)
+		if err != nil {
+			return err
 		}
-		seen[receipt.ID] = true
+		if !sameSemantic(snapshot, b.Snapshot) || !sameSemantic(sortedReceipts(receipts), sortedReceipts(b.Receipts)) {
+			return fmt.Errorf("backup canonical files disagree with snapshot/receipts")
+		}
+	}
+	decoded, decodedReceipts, roundTripErr := decodeFiles(files)
+	if roundTripErr != nil || !sameSemantic(decoded, b.Snapshot) || !sameSemantic(sortedReceipts(decodedReceipts), sortedReceipts(b.Receipts)) {
+		return fmt.Errorf("backup render round trip failed: %v", roundTripErr)
 	}
 	absolute, err := filepath.Abs(path)
 	if err != nil {
@@ -427,137 +512,81 @@ func restore(path string, r io.Reader, checkpoint func(string)) error {
 	}
 	if _, err = os.Lstat(absolute); err == nil {
 		return fmt.Errorf("restore destination already exists: %s", absolute)
-	} else if !errors.Is(err, os.ErrNotExist) {
+	} else if !os.IsNotExist(err) {
 		return err
 	}
 	parent := filepath.Dir(absolute)
 	if err = os.MkdirAll(parent, 0700); err != nil {
 		return err
 	}
-	f, err := os.CreateTemp(parent, ".aplec-restore-*.db")
+	temporary, err := os.MkdirTemp(parent, ".aplec-restore-*")
 	if err != nil {
 		return err
 	}
-	temporary := f.Name()
-	if err = f.Close(); err != nil {
-		os.Remove(temporary)
+	defer os.RemoveAll(temporary)
+	if _, err = gitRun(temporary, nil, nil, "init", "-q", "--initial-branch=aplec"); err != nil {
 		return err
 	}
-	defer func() { os.Remove(temporary); os.Remove(temporary + "-wal"); os.Remove(temporary + "-shm") }()
-	s, err := Open(temporary)
-	if err != nil {
-		return err
-	}
-	defer s.Close()
 	if checkpoint != nil {
 		checkpoint("initialized")
 	}
-	tx, err := s.db.Begin()
+	if err := writeInitializationGuard(temporary); err != nil {
+		return err
+	}
+	commit, err := publishTree(temporary, "", files, "chore: restore canonical Aplec backup", "Aplec backup restoration")
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback()
-	raw, err := json.Marshal(b.Snapshot)
-	if err != nil {
-		return err
+	if warning := materialize(temporary, "", commit); warning != "" {
+		return fmt.Errorf("restored checkout could not be materialized: %s", warning)
 	}
-	if _, err = tx.Exec("UPDATE state SET payload=? WHERE id=1", raw); err != nil {
-		return err
-	}
-	for _, receipt := range b.Receipts {
-		if _, err = tx.Exec("INSERT INTO receipts VALUES(?,?,?)", receipt.ID, receipt.Digest, []byte(receipt.Result)); err != nil {
-			return err
-		}
-	}
-	if err = tx.Commit(); err != nil {
+	if _, _, _, err = loadAuthority(temporary); err != nil {
 		return err
 	}
 	if checkpoint != nil {
 		checkpoint("committed")
-	}
-	var busy, logFrames, checkpointed int
-	if err = s.db.QueryRow("PRAGMA wal_checkpoint(TRUNCATE)").Scan(&busy, &logFrames, &checkpointed); err != nil {
-		return err
-	}
-	if busy != 0 {
-		return fmt.Errorf("restore checkpoint could not complete")
-	}
-	if err = s.Close(); err != nil {
-		return err
-	}
-	verified, err := ReadSnapshot(temporary)
-	if err != nil {
-		return err
-	}
-	if verified.StoreID != b.Snapshot.StoreID || verified.Revision != b.Snapshot.Revision {
-		return fmt.Errorf("restored store validation failed")
-	}
-	durable, err := os.OpenFile(temporary, os.O_RDWR, 0600)
-	if err != nil {
-		return err
-	}
-	err = durable.Sync()
-	closeErr := durable.Close()
-	if err != nil {
-		return err
-	}
-	if closeErr != nil {
-		return closeErr
-	}
-	if checkpoint != nil {
 		checkpoint("before_publish")
 	}
-	// Link is an atomic, same-filesystem, no-overwrite publication on Windows NTFS
-	// and Unix filesystems. Unsupported filesystems fail without a visible target.
-	if err = os.Link(temporary, absolute); err != nil {
-		return fmt.Errorf("publish restored store without overwrite: %w", err)
+	if err = publishDirectory(temporary, absolute); err != nil {
+		return err
 	}
 	if checkpoint != nil {
 		checkpoint("published")
 	}
 	return nil
 }
-
-func openReadOnlyDB(path string) (*sql.DB, error) {
-	absolute, err := filepath.Abs(path)
-	if err != nil {
-		return nil, err
-	}
-	uriPath := filepath.ToSlash(absolute)
-	if !strings.HasPrefix(uriPath, "/") {
-		uriPath = "/" + uriPath
-	}
-	uri := url.URL{Scheme: "file", Path: uriPath, RawQuery: "mode=ro"}
-	db, err := sql.Open("sqlite", uri.String())
-	if err != nil {
-		return nil, err
-	}
-	db.SetMaxOpenConns(1)
-	return db, nil
+func sortedReceipts(receipts []receipt) []receipt {
+	out := append([]receipt(nil), receipts...)
+	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
+	return out
 }
 
-// ReadSnapshot reads an initialized store through SQLite's read-only mode. It never
-// initializes an empty file, changes journal settings, or creates an absent store.
-func ReadSnapshot(path string) (Snapshot, error) {
-	var state Snapshot
-	db, err := openReadOnlyDB(path)
+func writeInitializationGuard(root string) error {
+	file, err := os.OpenFile(filepath.Join(root, ".git", "aplec-initialized"), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
 	if err != nil {
-		return state, err
+		return fmt.Errorf("store initialization already started: %w", err)
 	}
-	defer db.Close()
-	var version int
-	if err = db.QueryRow("PRAGMA user_version").Scan(&version); err != nil {
-		return state, err
+	_, err = file.WriteString(AuthorityRef + "\n")
+	if err == nil {
+		err = file.Sync()
 	}
-	if version != 1 && version != SchemaVersion {
-		return state, fmt.Errorf("unsupported or uninitialized database schema %d", version)
+	closeErr := file.Close()
+	if err != nil {
+		return err
 	}
-	var data []byte
-	if err = db.QueryRow("SELECT payload FROM state WHERE id=1").Scan(&data); err != nil {
-		return state, err
+	return closeErr
+}
+
+type backupBoundWriter struct {
+	io.Writer
+	remaining int
+}
+
+func (w *backupBoundWriter) Write(p []byte) (int, error) {
+	if len(p) > w.remaining {
+		return 0, fmt.Errorf("portable backup size bound exceeded")
 	}
-	if err = json.Unmarshal(data, &state); err != nil {
-		return state, err
-	}
-	return state, ValidateSnapshot(state)
+	n, err := w.Writer.Write(p)
+	w.remaining -= n
+	return n, err
 }

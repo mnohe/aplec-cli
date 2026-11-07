@@ -20,6 +20,7 @@ type StoreView struct {
 	Path     string `json:"path"`
 	StoreID  string `json:"store_id"`
 	Revision int64  `json:"revision"`
+	Commit   string `json:"commit,omitempty"`
 }
 type Row struct {
 	StorePath       string   `json:"store_path"`
@@ -118,14 +119,14 @@ func snapshotFiltered(paths []string, filters Filters, retain func(string, core.
 		if err != nil {
 			return v, fmt.Errorf("%s: %w", p, err)
 		}
-		if !st.Mode().IsRegular() {
-			return v, fmt.Errorf("%s is not a datastore file", p)
+		if !st.IsDir() {
+			return v, fmt.Errorf("%s is not a dedicated datastore repository", p)
 		}
 		snap, err := core.ReadSnapshot(p)
 		if err != nil {
 			return v, fmt.Errorf("%s: %w", p, err)
 		}
-		v.Stores = append(v.Stores, StoreView{Path: p, StoreID: snap.StoreID, Revision: snap.Revision})
+		v.Stores = append(v.Stores, StoreView{Path: p, StoreID: snap.StoreID, Revision: snap.Revision, Commit: snap.AuthorityCommit})
 		if retain != nil {
 			retain(p, snap)
 		}
@@ -191,6 +192,11 @@ func taskRow(p string, snap core.Snapshot, t core.Task) Row {
 			r.Status = "closure"
 		}
 	}
+	if problems := snap.TaskProblems[t.ID]; len(problems) > 0 {
+		r.Status = "blocked"
+		r.WaitReason = strings.Join(problems, "; ")
+		r.DispatchReasons = append(r.DispatchReasons, problems...)
+	}
 	sort.Strings(r.Dependencies)
 	return r
 }
@@ -222,6 +228,9 @@ func RenderTask(out io.Writer, path string, snap core.Snapshot, t core.Task) err
 	field("Store path", r.StorePath)
 	field("Store ID", r.StoreID)
 	field("Store revision", fmt.Sprint(snap.Revision))
+	if snap.AuthorityCommit != "" {
+		field("Authority commit", snap.AuthorityCommit)
+	}
 	field("Project", t.ProjectID)
 	field("Project title", snap.Projects[t.ProjectID].Title)
 	field("Task", t.ID)

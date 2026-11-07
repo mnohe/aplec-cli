@@ -16,7 +16,7 @@ try {
     $actions = if ($Action -eq 'all') { @('test', 'vet', 'build') } else { @($Action) }
     foreach ($step in $actions) {
         switch ($step) {
-            'test' { & $goCommand test ./... }
+            'test' { & $goCommand test -count=1 -timeout 30m ./... }
             'vet' { & $goCommand vet ./... }
             'fmt' { & $goCommand fmt ./... }
             'build' { & $goCommand build -o bin/aplec.exe ./cmd/aplec }

@@ -3,13 +3,15 @@
 
 Selected 2026-10-24: prepare the fuller Tuingo board, provider-neutral live logs, installation diagnostics and monitor-coverage reporting first. This is an implementation plan, not evidence that these additions are implemented or qualified.
 
+Updated 2026-11-07: use YAML where sufficient and AsciiDoc with YAML front matter for rich documents; remove SQLite entirely. Replacing bootstrap storage and renewing qualification precede promotion. Use taskctl's current board as the visual/interaction baseline except for justified Aplec improvements; see link:taskctl-20261107-review.adoc[the 1.7.0 review and delivery alternatives]. Historical SQLite/WAL checks below belong to the original plan and must become committed-Git consistency checks, not requirements to retain SQLite.
+
 The comparison used taskctl commit `40d074c` (`v1.2.0-2-g40d074c`) and Aplec commit `7bbebed`. Both pin Tuingo `v0.0.0-20261014204023-6c13d2c6ba01`. The gap is application behavior. Source inspection and independent review informed this plan; no taskctl runtime qualification is implied.
 
 == Result for the operator
 
 The board should explain what needs attention, show dependency context and let the operator narrow the view without restarting. A standalone log command should follow both providers across retries and continuation, with a selected-task view reachable from the board. Diagnostic commands should explain installation readiness, monitoring coverage and dispatch constraints without starting work or changing records.
 
-The milestone improves observation and presentation. Existing task operations, native-session bindings, verification policy and completion gates remain authoritative. Answer/accept/request-changes actions, notifications, automatic repair, worktrees, review units and delivery automation are later milestones.
+The milestone improves observation and presentation. Existing task operations, native-session bindings, verification policy and completion gates remain authoritative. Answer/accept/request-changes actions, notifications, automatic repair and worktrees require their corresponding guarded operations. Review units were removed upstream and are not the current target. The operator's 2026-11-07 clarification includes configurable PR/direct delivery in Aplec's direction rather than excluding it on principle; creation and merging remain separate configured capabilities. See the latest source review for the superseded manual-delivery milestone choice.
 
 == Implementation slices
 
@@ -40,10 +42,10 @@ Current entry points are `internal/console/console.go` and `tui.go`, `internal/r
 
 * The forest projects a dependency graph. Preserve every prerequisite in details, including edges outside the filter; filtering never creates apparent eligibility.
 * Distinguish questions, failed/pending verification, human review, environment and other closure waits. Do not collapse these into one review state.
-* Preserve all-records behavior as the initial default. Offer an explicit focused preset that hides planning and limits finished work to the current week, with visible indicators and a show-all action. Presets affect only the view.
+* Match taskctl's focused initial presentation: planning hidden and completed/cancelled history opt-in with current-week filtering. Keep visible filter indicators and a show-all action. This supersedes the earlier all-records-default proposal and changes only the view.
 * Keep project choices datastore-qualified and include empty projects. Restored-copy selection never opens the original store's details or logs.
-* Keep SQLite/WAL-aware refresh and the last coherent snapshot with a visible read error. Details identify source/revision; stale evidence is labelled.
-* Use accessible state cues and ASCII card fallbacks where needed. Same-version Tuingo reuse does not establish Unicode-width correctness. Test tiny layouts, resize and terminal restoration.
+* Read each Git authority snapshot from one immutable committed observation. Keep the last coherent snapshot with a visible read error. Details identify source/revision; stale evidence is labelled.
+* Use accessible state cues and grapheme-aware Unicode widths. Tuingo dependency reuse does not establish terminal/font correctness. Test tiny layouts, resize and terminal restoration.
 
 == Log and diagnostic contracts
 

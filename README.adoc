@@ -3,15 +3,17 @@
 
 Aplec is an execution product with a small documented protocol and configurable workflow policies. This development build starts with durable task authoring and adds independent worker execution. It is intended for developing Aplec itself before adoption by other projects.
 
+Current source uses explicitly selected, dedicated Git datastore repositories: YAML where sufficient and AsciiDoc with YAML front matter for rich project/task documents. SQLite is removed entirely. Bounded Windows storage/execution qualification passed; the installed predecessor remains retained pending explicit legacy-continuation cutover. Full taskctl interaction parity and configured delivery drivers remain separate work. See link:docs/execution-qualification.adoc[actual checks and limitations], link:docs/dedicated-datastores.adoc[datastore boundaries] and link:docs/taskctl-20261107-review.adoc[the latest taskctl review and board baseline].
+
 See link:docs/protocol.adoc[the operation protocol], link:docs/bootstrap-status.adoc[bootstrap evidence and remaining gates], link:docs/agent-workers.adoc[built-in worker configuration], and link:docs/execution-qualification.adoc[execution qualification and provider trial results].
 
 == Build and test
 
-Use Go 1.27.1 or a compatible later toolchain. From this directory:
+Use Go 1.27.1 or a compatible later toolchain. Git must be available on PATH for datastore operations, including when running the built executable. From this directory:
 
 [source,shell]
 ----
-go test ./...
+go test -count=1 -timeout 30m ./...
 go vet ./...
 go build -o bin/aplec ./cmd/aplec
 ----
@@ -20,18 +22,18 @@ On Windows, use `bin/aplec.exe` as the build output. The bootstrap workspace may
 
 == Start a project
 
-Commands accept structured JSON and return JSON receipts. A task starts in planning; make it ready after its scope, steps, acceptance criteria, and dependencies are complete.
+Commands accept YAML files or compatible structured JSON and return JSON receipts. Always name the dedicated repository with `--store`; no store is inferred from the product checkout. A task starts in planning; make it ready after its scope, steps, acceptance criteria, and dependencies are complete. Replacement updates require both the numeric revision and immutable `authority_commit` from the same `show` observation; a human Git edit can change content without changing the numeric revision.
 
 Native project IDs contain four uppercase letters. Native task IDs combine that code with four random hexadecimal digits, such as `DEMO-7E2A`; six-digit suffixes support larger projects. Omit the task payload's `id` to allocate one transactionally and read it from the receipt. Explicit IDs in the example below make the commands repeatable. See link:docs/native-ids.adoc[identifier allocation, historical IDs and deliberate migration].
 
 [source,shell]
 ----
-aplec init --store development.db --supervisor owner
-aplec actor add --store development.db --actor owner --file advisor.json
-aplec project create --store development.db --actor advisor --file project.json
-aplec task create --store development.db --actor advisor --file task.json
-aplec task ready DEMO-7E2A --store development.db --actor advisor
-aplec show DEMO-7E2A --store development.db
+aplec init --store development-db --supervisor owner
+aplec actor add --store development-db --actor owner --file advisor.json
+aplec project create --store development-db --actor advisor --file project.json
+aplec task create --store development-db --actor advisor --file task.json
+aplec task ready DEMO-7E2A --store development-db --actor advisor
+aplec show DEMO-7E2A --store development-db
 ----
 
 `advisor.json`:
@@ -79,11 +81,11 @@ Actor names provide attribution inside a trusted local workspace. The CLI does n
 
 [source,shell]
 ----
-aplec task claim DEMO-7E2A --store development.db --actor worker --role implementer --session session-1
-aplec task pause DEMO-7E2A --store development.db --actor worker --reason "Question: clarify the expected output"
-aplec task resume DEMO-7E2A --store development.db --actor worker --session session-1
-aplec task submit DEMO-7E2A --store development.db --actor worker --evidence "Checks passed; result available for verification"
-aplec task complete DEMO-7E2A --store development.db --actor worker
+aplec task claim DEMO-7E2A --store development-db --actor worker --role implementer --session session-1
+aplec task pause DEMO-7E2A --store development-db --actor worker --reason "Question: clarify the expected output"
+aplec task resume DEMO-7E2A --store development-db --actor worker --session session-1
+aplec task submit DEMO-7E2A --store development-db --actor worker --evidence "Checks passed; result available for verification"
+aplec task complete DEMO-7E2A --store development-db --actor worker
 ----
 
 Register `worker` as an agent before this example. Completion checks the configured closure steps. When verification is active, a different registered agent claims the submitted task with `--role verifier`, then records `task verify --outcome passed|failed --evidence ...`. Failed checks and requested changes return work for correction. Pausing releases active ownership while retaining session context and history.
@@ -92,26 +94,26 @@ Human inspection is editable: the Supervisor can request or make modifications. 
 
 == Console and monitors
 
-`aplec board --store first.db --store second.db` aggregates supplied datastores. `--format json` provides the same data to agents. Task identity includes its source store; equal task identifiers in different stores remain separate. See link:internal/runner/README.adoc[monitor configuration and recovery] for unattended execution.
+`aplec board --store first-db --store second-db` aggregates supplied datastores. `--format json` provides the same data to agents. Task identity includes its source store; equal task identifiers in different stores remain separate. See link:internal/runner/README.adoc[monitor configuration and recovery] for unattended execution.
 
 Board filters are repeatable. Values within `--project` or `--state` combine with OR; the two filters combine with AND. Project identifiers match exactly; an unknown project produces no rows. State selections match either the persisted state or its displayed status: `ready` includes both eligible and blocked ready tasks, while `eligible` selects only dispatchable work. Supported selections are `planning`, `ready`, `ongoing`, `waiting`, `paused`, `done`, `cancelled`, `eligible`, `blocked`, `question`, `verifying`, `verification`, `review`, `environment`, `pr`, `merge`, and `closure`. Empty filters and unsupported states fail before any datastore is read. Filtered output retains every source store's absolute path, identity and revision, including when no rows match.
 
 [source,shell]
 ----
-aplec board --store first.db --store second.db --project DEMO --project NEXT --state ready --state verifying
-aplec board --store first.db --store second.db --project DEMO --state eligible --format json
-aplec board --store first.db --store second.db --state eligible --state question --watch --interval 2s
-aplec board --store first.db --store second.db --tui --interval 2s
-aplec show DEMO-7E2A --format text --store first.db
+aplec board --store first-db --store second-db --project DEMO --project NEXT --state ready --state verifying
+aplec board --store first-db --store second-db --project DEMO --state eligible --format json
+aplec board --store first-db --store second-db --state eligible --state question --watch --interval 2s
+aplec board --store first-db --store second-db --tui --interval 2s
+aplec show DEMO-7E2A --format text --store first-db
 ----
 
 `show TASK --format text` provides human task inspection with the absolute store path and identity, project and task, persisted state and derived status, claim/session, submission and effective gates, dependencies, scope, steps, acceptance criteria, and evidence references. Terminal controls in authored text are replaced with spaces. Select one source store: repeated `--store` options on `show` are rejected. Default `show` output and explicit `--format json` retain the existing JSON representation; text inspection requires a task. Watch uses the same filters on every refresh and emits text; JSON snapshots are available without `--watch`.
 
-`board --tui` opens a read-only card board: work/pending on the left, active/waiting and finished on the right. Tab/ShiftTab or h/l (left/right arrows) move pane focus; j/k or up/down select cards and scroll. Enter opens scrolling snapshot details with prerequisites and the same fields as text inspection; Esc returns. Use p/P for the project chooser, / for ID/title search (submit an empty search to clear it), r to refresh, ? for help, and q or Ctrl-C to quit. The chooser qualifies projects by absolute source path and StoreID, so copied stores and repeated identifiers remain separate. CLI project filters constrain the board and chooser; state filters constrain cards throughout. Search further narrows the cards.
+`board --tui` opens a read-only Tuingo board with Lanes and Graph views. Needs attention stays pinned; Pending fills spare width and Ongoing groups active implementation and verification. Planning, Done and Cancelled start hidden. Use v to switch views, f for filters, d for display settings, w to toggle the focused view, and L for task logs. Tab/ShiftTab or h/l move focus; j/k or up/down select cards and scroll. Enter opens snapshot details; Esc returns. Use p/P for the qualified project chooser, / or Ctrl-F for ID/title search (empty clears it), r to refresh, ? for help, and q or Ctrl-C to quit. CLI filters constrain the initial dataset. Source identity remains qualified by absolute path and StoreID.
 
-The board polls SQLite snapshots, including committed WAL changes, at the positive `--interval` (default one second). Manual and periodic refresh retain filters. Failed reads display an error and retain the last valid frame. Details use the full snapshot retained with that frame, including its source path, identity and revision; they do not reread a potentially replaced database. Successful refresh reconciles selection and closes details if their qualified task disappears. `--tui` rejects `--watch` and every explicit `--format`/`--json` selection before store reads. Default table, JSON and text watch behavior remain available separately.
+The board polls immutable committed Git snapshots, at the positive `--interval` (default one second). Manual and periodic refresh retain filters. Failed reads display an error and retain the last valid frame. Details use the full snapshot retained with that frame, including its source path, identity and revision; they do not reread a potentially replaced database. Successful refresh reconciles selection and closes details if their qualified task disappears. `--tui` rejects `--watch` and every explicit `--format`/`--json` selection before store reads. Default table, JSON and text watch behavior remain available separately.
 
-Terminal controls are cleaned, and markup-bearing text is escaped. The pinned tuingo card renderer counts one column per rune; cards therefore use printable ASCII fallbacks for non-ASCII characters, including CJK and combining marks. Details retain full Unicode through tview, subject to the terminal's font and Unicode support. Tiny windows clamp dimensions safely but cannot display all content at once; enlarge the terminal for useful inspection.
+Terminal controls are cleaned, and markup-bearing text is escaped. Tuingo 1.0.0 supports grapheme-aware card widths; cards and details retain Unicode, subject to the terminal's font and Unicode support. Tiny windows clamp dimensions safely but cannot display all content at once; enlarge the terminal for useful inspection.
 
 This is a bounded interactive read-only board for local development. It does not establish full taskctl parity, Unicode/platform universality or qualification for external adoption. Actual Windows terminal smoke testing and independent review remain separate checks.
 
@@ -122,10 +124,10 @@ Monitor commands must explicitly identify the target store, project, working dir
 [source,shell]
 ----
 aplec convert --kind taskctl --source copied-database
-aplec import --kind taskctl --source copied-database --store empty-initialized.db --actor owner --expected-revision 1
-aplec export --store development.db
-aplec backup --store development.db --output development-backup.json
-aplec restore --store recovered.db --file development-backup.json
+aplec import --kind taskctl --source copied-database --store empty-initialized-store --actor owner --expected-revision 1 --expected-commit <observed-commit>
+aplec export --store development-db
+aplec backup --store development-db --output development-backup.json
+aplec restore --store recovered-store --file development-backup.json
 ----
 
 Converters also accept `itur`, `cvai`, and `braid`. Conversion produces a report before import. Imported live claims become inert evidence, and ambiguous records are held with explicit unresolved issues. Resolve those issues through an attributed update before enabling work. Import requires an otherwise empty project/task store; it does not merge over existing tasks. Restore requires an absent destination.

@@ -107,11 +107,13 @@ type convertedStore struct {
 
 func qualificationApply(t *testing.T, s *core.Store, r core.Request) core.Result {
 	t.Helper()
-	snap, err := s.Snapshot()
-	if err != nil {
-		t.Fatal(err)
+	if r.ExpectedRevision == nil {
+		snap, err := s.Snapshot()
+		if err != nil {
+			t.Fatal(err)
+		}
+		r.ExpectedRevision = &snap.Revision
 	}
-	r.ExpectedRevision = &snap.Revision
 	r.OperationID = fmt.Sprintf("converted-setup-%d", qualificationOps.Add(1))
 	if r.ActorID == "" {
 		r.ActorID = "operator"
@@ -139,7 +141,7 @@ func loadConvertedStore(t *testing.T, root, kind string) *convertedStore {
 	if err = os.MkdirAll(dir, 0700); err != nil {
 		t.Fatal(err)
 	}
-	p := filepath.Join(root, kind, "tasks.db")
+	p := filepath.Join(root, kind, "store.git")
 	s, err := core.Open(p)
 	if err != nil {
 		t.Fatal(err)
@@ -149,8 +151,16 @@ func loadConvertedStore(t *testing.T, root, kind string) *convertedStore {
 	for _, id := range []string{"fake-implementer", "fake-verifier"} {
 		qualificationApply(t, s, core.Request{Action: "actor.register", Actor: &core.Actor{ID: id, Kind: "agent"}})
 	}
-	qualificationApply(t, s, core.Request{Action: "import", Snapshot: &input.Snapshot})
-	qualificationApply(t, s, core.Request{Action: "policy.set", Policy: &core.Policy{Verification: core.Bool(true)}, AgentCLIs: []string{"test-implementation-cli", "test-verification-cli"}})
+	beforeImport, err := s.Snapshot()
+	if err != nil {
+		t.Fatal(err)
+	}
+	qualificationApply(t, s, core.Request{Action: "import", ExpectedRevision: &beforeImport.Revision, ExpectedCommit: beforeImport.AuthorityCommit, Snapshot: &input.Snapshot})
+	beforePolicy, err := s.Snapshot()
+	if err != nil {
+		t.Fatal(err)
+	}
+	qualificationApply(t, s, core.Request{Action: "policy.set", ExpectedRevision: &beforePolicy.Revision, ExpectedCommit: beforePolicy.AuthorityCommit, Policy: &core.Policy{Verification: core.Bool(true)}, AgentCLIs: []string{"test-implementation-cli", "test-verification-cli"}})
 	imported, err := s.Snapshot()
 	if err != nil {
 		t.Fatal(err)
@@ -188,7 +198,9 @@ func convertedCommand(t *testing.T, s *convertedStore, project, role string) run
 }
 func runConvertedMonitor(t *testing.T, c runner.Config) {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	// Four corpus authorities require Git reads/publications as well as real
+	// subprocess work; full independent verification exceeds one minute on Windows.
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()
 	if err := runner.Run(ctx, c, true); err != nil {
 		t.Fatal(err)

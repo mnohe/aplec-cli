@@ -10,6 +10,8 @@ settings.
 
 == Before you start
 
+* [ ] Select the executable and storage generation deliberately. The new source requires an explicit dedicated Git repository; it cannot open the preserved historical SQLite store. Requalify a candidate against a restored disposable copy before promotion. Legacy backups with retained native continuations require reviewed retirement or relocation, not silent activation.
+* [ ] For replacement operations, retain the revision and `authority_commit` from the original observation. Supply both preconditions; do not refresh them merely to force a stale edit through.
 * [ ] Confirm you are operating the internal development build, not treating
 it as an alpha for an external project.
 * [ ] Keep a known-working installed executable and its predecessor alongside

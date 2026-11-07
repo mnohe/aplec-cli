@@ -5,7 +5,9 @@ This is an internal development build, not an alpha for other projects. The `boo
 
 == What is usable
 
-The CLI creates and updates projects, stages, tasks and actor records; validates dependencies; records claims, pauses, submissions, verification and optional closure steps; and preserves operation receipts for safe retries. SQLite transactions protect competing claims and state/history writes. Snapshot revisions protect replacement updates. Backups include operation receipts and restore only to an absent destination.
+The source changed storage on 2026-11-07 following the operator's explicit decision: dedicated Git repositories, YAML and AsciiDoc with YAML front matter, with SQLite removed entirely. The previously installed executable and its source datastore remain preserved historical evidence. Qualification below that predates this change does not qualify the replacement automatically; see link:execution-qualification.adoc[the execution record] for current results and remaining checks.
+
+The CLI creates and updates projects, stages, tasks and actor records; validates dependencies; records claims, pauses, submissions, verification and optional closure steps; and preserves operation receipts for safe retries. Conditional Git ref publication protects competing claims and state/history writes. Replacement updates require both the observed revision and authority commit. Backups include canonical files and operation receipts and restore only to an absent destination.
 
 New native projects use four uppercase letters; task IDs use that project code followed by four random uppercase hexadecimal digits, such as `APLC-7E2A`. Allocation is transactional, retries preserve the original ID, and issued IDs remain reserved. Six-digit suffixes provide growth beyond the four-digit namespace. Imports retain source identities. See link:native-ids.adoc[the identifier and migration rules], including schema-version compatibility and continuation retirement.
 
@@ -13,7 +15,7 @@ The board accepts several explicit datastore locations, with a static table, str
 
 Task authoring, the board, and the monitor are separate commands. Agents can use the CLI directly. No MCP adapter is required or included. The console provides a table and watch view with repeatable project/state filters, readable datastore-qualified task details through `show TASK --format text`, and an explicit read-only interactive card board through `board --tui`. Bounded self-development pilots qualified these slices, including keyboard navigation and Windows terminal checks against the full converted corpus. Task mutations and monitor administration remain separate commands; full taskctl parity is not claimed.
 
-The next selected milestone is link:operator-visibility-plan.adoc[the fuller Tuingo board, live logs and diagnostics plan]. It is planned work, not an extension of the qualification claims above. A current-taskctl dialect conversion defect is recorded there and blocks taking over current taskctl data until corrected and rehearsed.
+The current source implements the main slices of link:operator-visibility-plan.adoc[the fuller Tuingo board, live logs and diagnostics plan]: Lanes/Graph, task logs, doctor and monitor reporting. Full taskctl interaction parity remains unfinished, and diagnostics return unknown rather than infer actual monitor coverage from configuration. The current-taskctl state/status conversion defect has a source fix and regressions; this does not clear a live takeover without a source-specific conversion rehearsal.
 
 == Conversion evidence
 

@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"path/filepath"
 	"strconv"
 	"strings"
 
@@ -21,7 +20,12 @@ const version = "0.0.0-bootstrap"
 func main() {
 	if err := run(os.Args[1:], os.Stdin, os.Stdout); err != nil {
 		_ = json.NewEncoder(os.Stderr).Encode(map[string]any{"ok": false, "error": err.Error()})
-		os.Exit(1)
+		code := 1
+		var status interface{ ExitCode() int }
+		if errors.As(err, &status) {
+			code = status.ExitCode()
+		}
+		os.Exit(code)
 	}
 }
 
@@ -38,7 +42,7 @@ func (o options) get(k string) string {
 func parse(args []string) ([]string, options, error) {
 	o := options{}
 	var words []string
-	allowed := " store actor file supervisor expected-revision operation-id project state stage id title reason role session retry-at outcome evidence agent-cli output source kind format config interval context "
+	allowed := " store actor file supervisor expected-revision expected-commit operation-id project state stage id title reason role session retry-at outcome evidence agent-cli output source kind format config interval context task tail settings "
 	for i := 0; i < len(args); i++ {
 		a := args[i]
 		if a == "--help" || a == "-h" {
@@ -48,7 +52,7 @@ func parse(args []string) ([]string, options, error) {
 			o["format"] = []string{"json"}
 			continue
 		}
-		if a == "--once" || a == "--watch" || a == "--tui" {
+		if a == "--once" || a == "--watch" || a == "--tui" || a == "--follow" || a == "--verbose" {
 			o[strings.TrimPrefix(a, "--")] = []string{"true"}
 			continue
 		}
@@ -90,7 +94,18 @@ func readJSON(path string, in io.Reader, dest any) error {
 		defer f.Close()
 		in = f
 	}
-	d := json.NewDecoder(in)
+	raw, err := io.ReadAll(io.LimitReader(in, 8*1024*1024+1))
+	if err != nil {
+		return err
+	}
+	if len(raw) > 8*1024*1024 {
+		return errors.New("structured input exceeds 8 MiB")
+	}
+	trimmed := strings.TrimSpace(string(raw))
+	if trimmed != "" && trimmed[0] != '{' && trimmed[0] != '[' {
+		return core.DecodeYAML(raw, dest)
+	}
+	d := json.NewDecoder(strings.NewReader(string(raw)))
 	d.DisallowUnknownFields()
 	if err := d.Decode(dest); err != nil {
 		return err
@@ -121,11 +136,11 @@ func run(args []string, in io.Reader, out io.Writer) error {
 	}
 	command := words[0]
 	if command == "version" {
-		return encode(out, map[string]any{"version": version, "schema_version": core.SchemaVersion})
+		return encode(out, map[string]any{"version": version, "schema_version": core.SchemaVersion, "store_format": core.CanonicalFormat, "store_format_version": core.CanonicalFormatVersion})
 	}
 	storePath := opts.get("store")
-	if storePath == "" {
-		storePath = filepath.Join(".aplec", "state.db")
+	if storePath == "" && strings.Contains(" init show export backup restore apply project stage task actor grant policy ids import ", " "+command+" ") {
+		return fmt.Errorf("%s requires an explicit --store naming a dedicated datastore repository", command)
 	}
 	if command == "restore" {
 		file := opts.get("file")
@@ -147,6 +162,21 @@ func run(args []string, in io.Reader, out io.Writer) error {
 	}
 	if command == "board" {
 		return board(opts, out)
+	}
+	if command == "log" {
+		if len(words) != 1 {
+			return errors.New("log uses --task selectors, not positional arguments")
+		}
+		return logCommand(opts, out)
+	}
+	if command == "doctor" || command == "report" {
+		if len(words) != 1 {
+			return errors.New("diagnostic commands do not accept positional arguments")
+		}
+		if command == "doctor" {
+			return doctorCommand(opts, out)
+		}
+		return reportCommand(opts, out)
 	}
 	if command == "convert" || command == "import" {
 		return convertCommand(command, opts, in, out, storePath)
@@ -202,6 +232,18 @@ func run(args []string, in io.Reader, out io.Writer) error {
 				}
 				return encode(out, t)
 			}
+			if command == "show" {
+				data, e := json.Marshal(snapshot)
+				if e != nil {
+					return e
+				}
+				var fields map[string]any
+				if e = json.Unmarshal(data, &fields); e != nil {
+					return e
+				}
+				fields["authority_commit"] = snapshot.AuthorityCommit
+				return encode(out, fields)
+			}
 			return encode(out, snapshot)
 		}
 	}
@@ -211,6 +253,7 @@ func run(args []string, in io.Reader, out io.Writer) error {
 	}
 	defer store.Close()
 	r := core.Request{OperationID: opts.get("operation-id"), ActorID: opts.get("actor"), Reason: opts.get("reason"), ProjectID: opts.get("project"), StageID: opts.get("stage"), Role: opts.get("role"), SessionID: opts.get("session"), RetryAt: opts.get("retry-at"), Outcome: opts.get("outcome")}
+	r.ExpectedCommit = opts.get("expected-commit")
 	if v := opts.get("expected-revision"); v != "" {
 		n, e := strconv.ParseInt(v, 10, 64)
 		if e != nil {
@@ -319,24 +362,26 @@ func run(args []string, in io.Reader, out io.Writer) error {
 
 const help = `Aplec bootstrap — task authoring and execution
 
-  aplec init --store state.db --supervisor HUMAN
-  aplec actor add --store state.db --actor HUMAN --file actor.json
-  aplec project create --store state.db --actor ACTOR --file project.json
-  aplec stage create --store state.db --actor ACTOR --file stage.json
-  aplec task create --store state.db --actor ACTOR --file task.json
+  aplec init --store aplec-db --supervisor HUMAN
+  aplec actor add --store aplec-db --actor HUMAN --file actor.json
+  aplec project create --store aplec-db --actor ACTOR --file project.json
+  aplec stage create --store aplec-db --actor ACTOR --file stage.json
+  aplec task create --store aplec-db --actor ACTOR --file task.json
   aplec task ready|claim|pause|resume|submit|verify|complete|cancel|reopen|note ID ...
-  aplec show [TASK] --store state.db
-  aplec show TASK --format text --store state.db
-  aplec board --store first.db --store second.db [--format json|text] [--project ID] [--state STATE] [--watch | --tui] [--interval 1s]
-  aplec apply --store state.db --file request.json
-  aplec grant --store state.db --actor HUMAN --file grant.json
-  aplec policy set --store state.db --actor HUMAN --file policy.json --expected-revision N
-  aplec ids migrate --store state.db --actor SUPERVISOR --expected-revision N --reason TEXT --file plan.json
-  aplec export --store state.db
-  aplec backup --store state.db --output backup.json
-  aplec restore --store absent.db --file backup.json
+  aplec show [TASK] --store aplec-db
+  aplec show TASK --format text --store aplec-db
+  aplec board --store first-aplec-db --store second-aplec-db [--format json|text] [--project ID] [--state STATE] [--watch | --tui] [--interval 1s] [--settings board.json]
+  aplec log --store aplec-db [--project ID] [--task ID] [--role ROLE] [--session ID] [--tail 10] [--follow] [--verbose] [--format text|json]
+  aplec doctor|report --store aplec-db [--config monitor.json] [--format text|json]
+  aplec apply --store aplec-db --file request.json
+  aplec grant --store aplec-db --actor HUMAN --file grant.json
+  aplec policy set --store aplec-db --actor HUMAN --file policy.yaml --expected-revision N --expected-commit COMMIT
+  aplec ids migrate --store aplec-db --actor SUPERVISOR --expected-revision N --expected-commit COMMIT --reason TEXT --file plan.yaml
+  aplec export --store aplec-db
+  aplec backup --store aplec-db --output backup.json
+  aplec restore --store absent-aplec-db --file backup.json
   aplec convert --kind taskctl|itur|cvai|braid --source SNAPSHOT_ROOT
-  aplec import --kind KIND --source SNAPSHOT_ROOT --store state.db --actor HUMAN --expected-revision N
+  aplec import --kind KIND --source SNAPSHOT_ROOT --store aplec-db --actor HUMAN --expected-revision N --expected-commit COMMIT
   aplec monitor --config monitor.json [--once]
   aplec monitor recover --config monitor.json --session ID --actor SUPERVISOR --reason TEXT
   aplec worker --config worker.json --context claimed-task.context.json
@@ -344,10 +389,12 @@ const help = `Aplec bootstrap — task authoring and execution
 Native projects use four uppercase letters. Native task IDs are PROJECT-XXXX (uppercase hex);
 omit task.id to allocate atomically. Six-digit hexadecimal suffixes support namespace growth.
 ID migration retires explicitly selected continuations and preserves immutable historical evidence.
-Mutations return JSON receipts. --file - reads JSON from stdin.
+Mutations return JSON receipts. --file - reads YAML or compatible JSON from stdin.
 Board --project and --state are repeatable (OR within each, AND across filters).
 States match persisted states and displayed statuses; show defaults to JSON.
-Use --operation-id to retry a mutation safely; updates require --expected-revision.
+Use --operation-id to retry a mutation safely; replacements require --expected-revision and --expected-commit from the same observation.
+--store always names an explicit dedicated Git repository; there is no implicit store in a product directory.
+Human input files may use YAML or compatible JSON; task/project authority uses YAML+AsciiDoc front matter.
 Claim: --actor ID --role implementer|verifier --session SESSION.
 Pause/cancel/reopen: --reason TEXT. Submit/verify: --evidence TEXT; verify: --outcome passed|failed.
 Actor identity is local attribution, not remote authentication. Keep the datastore access-controlled.

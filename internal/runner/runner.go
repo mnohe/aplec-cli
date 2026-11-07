@@ -253,8 +253,8 @@ func openStores(c Config) ([]*storeRun, error) {
 		if err != nil {
 			return fail(err)
 		}
-		if !info.Mode().IsRegular() {
-			return fail(fmt.Errorf("datastore %s is not a file", p))
+		if !info.IsDir() {
+			return fail(fmt.Errorf("datastore %s is not a dedicated Git repository", p))
 		}
 		if _, err := core.ReadSnapshot(p); err != nil {
 			return fail(err)
@@ -406,6 +406,9 @@ func reconcile(c Config, st *storeRun, s *Session, detail string, uncertain bool
 	if err != nil {
 		return err
 	}
+	return reconcileObserved(c, st, s, detail, uncertain, snap)
+}
+func reconcileObserved(c Config, st *storeRun, s *Session, detail string, uncertain bool, snap core.Snapshot) error {
 	t, ok := snap.Tasks[s.TaskID]
 	if !ok || !matching(t, s) || approvedResume(t, s) {
 		return nil
@@ -414,11 +417,33 @@ func reconcile(c Config, st *storeRun, s *Session, detail string, uncertain bool
 	if !uncertain && s.Attempt <= *c.MaxRecoveries {
 		retry = time.Now().Add(time.Duration(c.RecoveryDelaySeconds * float64(time.Second))).UTC().Format(time.RFC3339Nano)
 	}
-	_, err = st.store.Apply(core.Request{OperationID: id(), ExpectedRevision: &snap.Revision, Action: "task.pause", ActorID: s.ActorID, TaskID: s.TaskID, Reason: detail, RetryAt: retry, Evidence: []core.Evidence{{Kind: "process", Summary: detail, Reference: s.LogPath}}})
+	_, err := st.store.Apply(core.Request{OperationID: id(), ExpectedRevision: &snap.Revision, ExpectedCommit: snap.AuthorityCommit, Action: "task.pause", ActorID: s.ActorID, TaskID: s.TaskID, Reason: detail, RetryAt: retry, Evidence: []core.Evidence{{Kind: "process", Summary: detail, Reference: s.LogPath}}})
 	if errors.Is(err, core.ErrStale) {
 		return nil
 	}
 	return err
+}
+func phaseExitDetail(s *Session, snap core.Snapshot, code int) string {
+	t, exists := snap.Tasks[s.TaskID]
+	if exists && snap.StoreID == s.StoreID {
+		for _, event := range t.History {
+			if event.Revision <= s.ClaimRevision {
+				continue
+			}
+			// Later claims belong to another invocation, including a continuation
+			// under the same actor/session. Do not attribute its result to this exit.
+			if event.Action == "task.claim" || event.Action == "task.resume" {
+				break
+			}
+			if event.ActorID == s.ActorID && (event.Action == "task.pause" || (s.Role == "implementer" && event.Action == "task.submit") || (s.Role == "verifier" && event.Action == "task.verify")) {
+				return fmt.Sprintf("worker exited %d after recorded %s at revision %d; observed task state %s", code, event.Action, event.Revision, t.State)
+			}
+		}
+		if matching(t, s) {
+			return fmt.Sprintf("worker exited %d without completing its claimed phase; inspect log and retained session", code)
+		}
+	}
+	return fmt.Sprintf("worker exited %d; claimed phase outcome is unconfirmed; inspect authoritative task history and retained session", code)
 }
 func finish(c Config, w *worker, processErr error) error {
 	s := w.session
@@ -426,10 +451,6 @@ func finish(c Config, w *worker, processErr error) error {
 	s.Status = "exited"
 	code := w.command.ProcessState.ExitCode()
 	s.ExitCode = &code
-	s.Detail = fmt.Sprintf("worker exited %d without completing its claimed phase; inspect log and retained session", code)
-	if processErr != nil {
-		s.Detail += " (" + processErr.Error() + ")"
-	}
 	stop := (*processTree).stop
 	if c.stopProcessTree != nil {
 		stop = c.stopProcessTree
@@ -441,11 +462,20 @@ func finish(c Config, w *worker, processErr error) error {
 	}
 	w.log.Close()
 	w.directoryLock.Close()
+	snap, err := w.store.store.Snapshot()
+	if err != nil {
+		s.Detail = fmt.Sprintf("worker exited %d; authoritative phase outcome unavailable: %v", code, err)
+		return errors.Join(err, save(w.store, s))
+	}
+	s.Detail = phaseExitDetail(s, snap, code)
+	if processErr != nil {
+		s.Detail += " (" + processErr.Error() + ")"
+	}
 	if err := save(w.store, s); err != nil {
 		return err
 	}
 	c.say("%s / %s / %s: process exited %d; session %s", w.store.path, s.ProjectID, s.TaskID, code, s.SessionID)
-	return reconcile(c, w.store, s, s.Detail, false)
+	return reconcileObserved(c, w.store, s, s.Detail, false, snap)
 }
 
 func launch(ctx context.Context, c Config, st *storeRun, snap core.Snapshot, t core.Task, cmd Command, action string, dirLock *os.File) (*worker, error) {
@@ -477,7 +507,7 @@ func launch(ctx context.Context, c Config, st *storeRun, snap core.Snapshot, t c
 	}
 	claimed := core.Result{Task: &t, Revision: snap.Revision}
 	if action != "adopt" {
-		claimed, err = st.store.Apply(core.Request{OperationID: id(), ExpectedRevision: &snap.Revision, Action: action, ActorID: cmd.ActorID, TaskID: t.ID, SessionID: session, Role: cmd.Role})
+		claimed, err = st.store.Apply(core.Request{OperationID: id(), ExpectedRevision: &snap.Revision, ExpectedCommit: snap.AuthorityCommit, Action: action, ActorID: cmd.ActorID, TaskID: t.ID, SessionID: session, Role: cmd.Role})
 	}
 	s.ClaimRevision = claimed.Revision
 	if err != nil {
@@ -585,6 +615,19 @@ func Run(ctx context.Context, c Config, once bool) (runErr error) {
 		}
 	}()
 	running := map[string]*worker{}
+	reportedProblems := map[string]bool{}
+	reportProblems := func(st *storeRun, snap core.Snapshot, task core.Task) bool {
+		reasons := snap.TaskProblems[task.ID]
+		if len(reasons) == 0 {
+			return false
+		}
+		key := st.path + "\x00" + task.ID + "\x00" + snap.AuthorityCommit
+		if !reportedProblems[key] {
+			c.say("%s / %s / %s: blocked: %s", st.path, task.ProjectID, task.ID, strings.Join(reasons, "; "))
+			reportedProblems[key] = true
+		}
+		return true
+	}
 	recoveredLocks := map[string]*os.File{}
 	defer func() {
 		for _, lock := range recoveredLocks {
@@ -712,13 +755,16 @@ func Run(ctx context.Context, c Config, once bool) (runErr error) {
 				ids = append(ids, id)
 			}
 			sort.Strings(ids)
+			for _, taskID := range ids {
+				reportProblems(st, snap, snap.Tasks[taskID])
+			}
 			// Completion follows recorded outcomes and the core's enabled policy gates.
 			for _, taskID := range ids {
 				if busy[st.path+"\x00"+taskID] {
 					continue
 				}
 				candidate := snap.Tasks[taskID]
-				if !candidate.Submitted || candidate.State != "waiting" || candidate.Claim != nil {
+				if len(core.CompletionReasons(snap, candidate)) > 0 {
 					continue
 				}
 				snap, err = st.store.Snapshot()
@@ -726,14 +772,15 @@ func Run(ctx context.Context, c Config, once bool) (runErr error) {
 					return err
 				}
 				t := snap.Tasks[taskID]
-				if !t.Submitted || t.State != "waiting" || t.Claim != nil {
+				reportProblems(st, snap, t)
+				if len(core.CompletionReasons(snap, t)) > 0 {
 					continue
 				}
 				for _, cmd := range c.Commands {
 					if cmd.Store != st.path || cmd.ProjectID != t.ProjectID || cmd.Role != "implementer" {
 						continue
 					}
-					_, e := st.store.Apply(core.Request{OperationID: id(), ExpectedRevision: &snap.Revision, Action: "task.complete", ActorID: cmd.ActorID, TaskID: t.ID, Reason: "recorded submission and configured closure gates satisfied"})
+					_, e := st.store.Apply(core.Request{OperationID: id(), ExpectedRevision: &snap.Revision, ExpectedCommit: snap.AuthorityCommit, Action: "task.complete", ActorID: cmd.ActorID, TaskID: t.ID, Reason: "recorded submission and configured closure gates satisfied"})
 					if e == nil {
 						c.say("%s / %s / %s: complete", st.path, t.ProjectID, t.ID)
 						break
@@ -762,11 +809,17 @@ func Run(ctx context.Context, c Config, once bool) (runErr error) {
 					if cmd.Store != st.path || cmd.ProjectID != candidate.ProjectID || occupied[cmd.Directory] {
 						continue
 					}
+					if cmd.Role == "verifier" && len(snap.TaskProblems[taskID]) > 0 {
+						continue
+					}
 					snap, err = st.store.Snapshot()
 					if err != nil {
 						return err
 					}
 					t := snap.Tasks[taskID]
+					if reportProblems(st, snap, t) && cmd.Role == "verifier" {
+						continue
+					}
 					if t.ProjectID != cmd.ProjectID || occupied[cmd.Directory] {
 						continue
 					}

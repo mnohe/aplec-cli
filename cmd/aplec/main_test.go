@@ -2,10 +2,10 @@ package main
 
 import (
 	"bytes"
-	"database/sql"
 	"encoding/json"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -22,6 +22,50 @@ func invoke(t *testing.T, input string, args ...string) string {
 		t.Fatalf("%v: %v", args, err)
 	}
 	return out.String()
+}
+
+func TestCLIReplacementRequiresObservedCommitAfterHumanEdit(t *testing.T) {
+	store := filepath.Join(t.TempDir(), "store.git")
+	invoke(t, "", "init", "--store", store, "--supervisor", "owner")
+	invoke(t, `{"id":"DEMO","title":"Demo"}`, "project", "create", "--store", store, "--actor", "owner", "--file", "-")
+	invoke(t, `{"id":"DEMO-0001","project_id":"DEMO","title":"Initial","scope":"old scope"}`, "task", "create", "--store", store, "--actor", "owner", "--file", "-")
+	snapshot, err := core.ReadSnapshot(store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	task := snapshot.Tasks["DEMO-0001"]
+	task.Title = "Stale proposed title"
+	raw, _ := json.Marshal(task)
+	path := filepath.Join(store, "projects", "DEMO", "tasks", "DEMO-0001.adoc")
+	body, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	changed := bytes.Replace(body, []byte("old scope"), []byte("human revised scope"), 1)
+	if bytes.Equal(body, changed) {
+		t.Fatal("fixture scope missing")
+	}
+	if err := os.WriteFile(path, changed, 0600); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{{"add", "--", path}, {"-c", "user.name=Human editor", "-c", "user.email=editor@example.invalid", "-c", "commit.gpgSign=false", "-c", "core.hooksPath=" + t.TempDir(), "commit", "-qm", "docs: clarify task scope"}} {
+		command := exec.Command("git", append([]string{"-C", store}, args...)...)
+		if output, err := command.CombinedOutput(); err != nil {
+			t.Fatalf("git: %s %v", output, err)
+		}
+	}
+	var out bytes.Buffer
+	err = run([]string{"task", "update", task.ID, "--store", store, "--actor", "owner", "--expected-revision", strconv.FormatInt(snapshot.Revision, 10), "--expected-commit", snapshot.AuthorityCommit, "--file", "-"}, bytes.NewReader(raw), &out)
+	if err == nil || !strings.Contains(err.Error(), "stale") {
+		t.Fatalf("stale edit accepted: %v", err)
+	}
+	current, err := core.ReadSnapshot(store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if current.Revision != snapshot.Revision || current.Tasks[task.ID].Scope != "human revised scope" || current.Tasks[task.ID].Title != "Initial" {
+		t.Fatal("human edit lost")
+	}
 }
 
 func TestAuthoringLifecycleAndRecoveryThroughCLI(t *testing.T) {
@@ -130,11 +174,12 @@ func TestNativeAutomaticIDsAndMigrationCLI(t *testing.T) {
 		t.Fatal("CLI accepted invalid native task")
 	}
 	var snapshot struct {
-		Revision int64 `json:"revision"`
+		Revision        int64  `json:"revision"`
+		AuthorityCommit string `json:"authority_commit"`
 	}
 	json.Unmarshal([]byte(invoke(t, "", "show", "--store", db)), &snapshot)
 	plan := fmt.Sprintf(`{"projects":{"DEMO":"NEXT"},"tasks":{%q:"NEXT-A1B2"}}`, receipt.Task.ID)
-	invoke(t, plan, "ids", "migrate", "--store", db, "--actor", "owner", "--expected-revision", strconv.FormatInt(snapshot.Revision, 10), "--reason", "Reviewed canonical migration", "--file", "-")
+	invoke(t, plan, "ids", "migrate", "--store", db, "--actor", "owner", "--expected-revision", strconv.FormatInt(snapshot.Revision, 10), "--expected-commit", snapshot.AuthorityCommit, "--reason", "Reviewed canonical migration", "--file", "-")
 	if !strings.Contains(invoke(t, "", "show", "NEXT-A1B2", "--store", db), `"project_id": "NEXT"`) {
 		t.Fatal("CLI migration missing")
 	}
@@ -283,70 +328,71 @@ func TestShowTextDetailsAndDefaultJSONCompatibility(t *testing.T) {
 	}
 }
 
-func TestBackupCLILeavesSchemaOneSourceUnchanged(t *testing.T) {
-	source := filepath.Join(t.TempDir(), "legacy # cli.db")
-	state := core.Snapshot{SchemaVersion: 1, StoreID: "legacy-cli", Projects: map[string]core.Project{"OLD": {ID: "OLD", Title: "Legacy"}}, Stages: map[string]core.Stage{}, Tasks: map[string]core.Task{"OLD-1": {ID: "OLD-1", ProjectID: "OLD", Title: "Legacy work", State: "planning"}}, Actors: map[string]core.Actor{"owner": {ID: "owner", Kind: "human"}}}
-	db, err := sql.Open("sqlite", source)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, q := range []string{"CREATE TABLE state (id INTEGER PRIMARY KEY CHECK(id=1), payload BLOB NOT NULL)", "CREATE TABLE receipts (id TEXT PRIMARY KEY, digest TEXT NOT NULL, result BLOB NOT NULL)", "PRAGMA user_version=1"} {
-		if _, err = db.Exec(q); err != nil {
-			db.Close()
-			t.Fatal(err)
-		}
-	}
-	payload, _ := json.Marshal(state)
-	if _, err = db.Exec("INSERT INTO state VALUES(1,?)", payload); err != nil {
-		db.Close()
-		t.Fatal(err)
-	}
-	db.Close()
-	before, err := os.ReadFile(source)
+func TestBackupCLILeavesCanonicalSourceAndHistoricalFilesUnchanged(t *testing.T) {
+	dir := t.TempDir()
+	source := filepath.Join(dir, "canonical-store")
+	invoke(t, "", "init", "--store", source, "--supervisor", "owner")
+	before, err := core.ReadSnapshot(source)
 	if err != nil {
 		t.Fatal(err)
 	}
 	var out bytes.Buffer
 	if err = run([]string{"backup", "--store", source}, strings.NewReader(""), &out); err == nil || !strings.Contains(err.Error(), "--output is required") {
-		t.Fatalf("output not validated before store access: %v", err)
+		t.Fatalf("missing output: %v", err)
 	}
-	after, _ := os.ReadFile(source)
-	if !bytes.Equal(before, after) {
-		t.Fatal("invalid backup command upgraded source")
-	}
-	target := filepath.Join(t.TempDir(), "legacy-backup.json")
+	target := filepath.Join(dir, "backup.json")
 	invoke(t, "", "backup", "--store", source, "--output", target)
-	after, _ = os.ReadFile(source)
-	if !bytes.Equal(before, after) {
-		t.Fatal("CLI backup upgraded schema-one source")
-	}
 	raw, err := os.ReadFile(target)
 	if err != nil {
 		t.Fatal(err)
 	}
-	var b struct {
-		Snapshot core.Snapshot `json:"snapshot"`
+	after, err := core.ReadSnapshot(source)
+	if err != nil {
+		t.Fatal(err)
 	}
-	if err = json.Unmarshal(raw, &b); err != nil || b.Snapshot.SchemaVersion != 1 || b.Snapshot.StoreID != state.StoreID || b.Snapshot.Tasks["OLD-1"].ID != "OLD-1" {
-		t.Fatalf("CLI backup normalized source: %+v %v", b.Snapshot, err)
+	beforeJSON, _ := json.Marshal(before)
+	afterJSON, _ := json.Marshal(after)
+	if !bytes.Equal(beforeJSON, afterJSON) {
+		t.Fatal("backup changed authority")
 	}
 	if err = run([]string{"backup", "--store", source, "--output", target}, strings.NewReader(""), &out); err == nil {
-		t.Fatal("CLI overwrote existing backup")
+		t.Fatal("overwrote backup")
 	}
 	outputAfter, _ := os.ReadFile(target)
-	after, _ = os.ReadFile(source)
-	if !bytes.Equal(before, after) || !bytes.Equal(raw, outputAfter) {
-		t.Fatal("failed CLI backup changed source or existing output")
+	if !bytes.Equal(raw, outputAfter) {
+		t.Fatal("failed backup changed output")
 	}
-	absent := filepath.Join(t.TempDir(), "absent.db")
-	absentOutput := filepath.Join(t.TempDir(), "absent-backup.json")
+	restored := filepath.Join(dir, "restored-store")
+	invoke(t, "", "restore", "--store", restored, "--file", target)
+	copy, err := core.ReadSnapshot(restored)
+	if err != nil {
+		t.Fatal(err)
+	}
+	copyJSON, _ := json.Marshal(copy)
+	if !bytes.Equal(beforeJSON, copyJSON) {
+		t.Fatal("restore changed snapshot")
+	}
+	historical := filepath.Join(dir, "historical-file.db")
+	historicalBytes := []byte("inert historical datastore; final Aplec must not open or upgrade it")
+	if err = os.WriteFile(historical, historicalBytes, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err = run([]string{"backup", "--store", historical, "--output", filepath.Join(dir, "historical-backup.json")}, strings.NewReader(""), &out); err == nil {
+		t.Fatal("legacy backend still active")
+	}
+	unchanged, _ := os.ReadFile(historical)
+	if !bytes.Equal(unchanged, historicalBytes) {
+		t.Fatal("historical source changed")
+	}
+	absent := filepath.Join(dir, "absent-store")
+	absentOutput := filepath.Join(dir, "absent-backup.json")
 	if err = run([]string{"backup", "--store", absent, "--output", absentOutput}, strings.NewReader(""), &out); err == nil {
-		t.Fatal("CLI initialized absent backup source")
+		t.Fatal("initialized backup source")
 	}
 	if _, err = os.Stat(absent); !os.IsNotExist(err) {
-		t.Fatal("CLI created missing datastore")
+		t.Fatal("created missing store")
 	}
 	if _, err = os.Stat(absentOutput); !os.IsNotExist(err) {
-		t.Fatal("CLI created output for missing source")
+		t.Fatal("created missing backup")
 	}
 }

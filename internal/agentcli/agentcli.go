@@ -134,11 +134,7 @@ func config(c *Config) error {
 	return nil
 }
 func authored(t core.Task) string {
-	return digest(struct {
-		ID, Project, Stage, Title, Scope          string
-		Steps, Criteria, Dependencies, Unresolved []string
-		Policy                                    *core.Policy
-	}{t.ID, t.ProjectID, t.StageID, t.Title, t.Scope, t.Steps, t.AcceptanceCriteria, t.Dependencies, t.Unresolved, t.Policy})
+	return core.AuthoredTaskDigest(t)
 }
 func claimRevision(t core.Task) int64 {
 	for i := len(t.History) - 1; i >= 0; i-- {
@@ -152,7 +148,17 @@ func claimRevision(t core.Task) int64 {
 func matching(w runner.WorkerContext, t core.Task) bool {
 	return t.State == "ongoing" && t.Claim != nil && t.ID == w.Task.ID && t.ProjectID == w.Task.ProjectID && t.Claim.ActorID == w.ActorID && t.Claim.SessionID == w.SessionID && t.Claim.Role == w.Role
 }
-func current(s *core.Store, w runner.WorkerContext, inv *invocation) (core.Snapshot, core.Task, error) {
+
+type snapshotStore interface {
+	Snapshot() (core.Snapshot, error)
+}
+type outcomeStore interface {
+	snapshotStore
+	Apply(core.Request) (core.Result, error)
+	Replay(core.Request) (core.Result, bool, error)
+}
+
+func current(s snapshotStore, w runner.WorkerContext, inv *invocation) (core.Snapshot, core.Task, error) {
 	snap, e := s.Snapshot()
 	if e != nil {
 		return snap, core.Task{}, e
@@ -398,7 +404,7 @@ func validateOutcome(o Outcome, role string) error {
 	}
 	return nil
 }
-func applyPending(store *core.Store, w runner.WorkerContext, inv *invocation, dir string) error {
+func applyPending(store outcomeStore, w runner.WorkerContext, inv *invocation, dir string) error {
 	if inv.Outcome == nil {
 		return fmt.Errorf("pending invocation has no validated outcome")
 	}
@@ -417,7 +423,7 @@ func applyPending(store *core.Store, w runner.WorkerContext, inv *invocation, di
 		if saved.ExpectedRevision == nil || *saved.ExpectedRevision < 0 {
 			return fmt.Errorf("pending request has invalid CAS revision")
 		}
-		expected := outcomeRequest(w, inv, path, saved.ExpectedRevision)
+		expected := outcomeRequest(w, inv, path, saved.ExpectedRevision, saved.ExpectedCommit)
 		if digest(saved) != digest(expected) {
 			return fmt.Errorf("pending request differs from its bound task, actor, invocation or outcome")
 		}
@@ -428,14 +434,29 @@ func applyPending(store *core.Store, w runner.WorkerContext, inv *invocation, di
 			if e != nil {
 				return fmt.Errorf("%w: %v", errStaleOutcome, e)
 			}
-			r := outcomeRequest(w, inv, path, &snap.Revision)
+			r := outcomeRequest(w, inv, path, &snap.Revision, snap.AuthorityCommit)
 			inv.Requests = append(inv.Requests, r)
 			inv.Status = "pending"
 			if e = writeJSON(path, inv); e != nil {
 				return e
 			}
 		}
-		result, e := store.Apply(inv.Requests[len(inv.Requests)-1])
+		request := inv.Requests[len(inv.Requests)-1]
+		// Legacy pending requests have no committed observation. Only an exact
+		// existing receipt can authorize replay; a miss must never publish them.
+		if request.ExpectedCommit == "" {
+			result, found, e := store.Replay(request)
+			if e != nil {
+				return e
+			}
+			if !found {
+				return fmt.Errorf("%w: pending request has no committed observation", errStaleOutcome)
+			}
+			inv.Receipt = &result
+			inv.Status = "applied"
+			return writeJSON(path, inv)
+		}
+		result, e := store.Apply(request)
 		if e == nil {
 			inv.Receipt = &result
 			inv.Status = "applied"
@@ -444,14 +465,15 @@ func applyPending(store *core.Store, w runner.WorkerContext, inv *invocation, di
 		if !errors.Is(e, core.ErrStale) {
 			return e
 		}
-		// ErrStale proves this operation has no committed receipt. Only the CAS
-		// revision may change, after the original claim/content are checked again.
+		// ErrStale proves this operation has no committed receipt. Refresh both
+		// observations only after the original claim/content are checked again.
 		snap, _, e := current(store, w, inv)
 		if e != nil {
 			return fmt.Errorf("%w: %v", errStaleOutcome, e)
 		}
 		r := inv.Requests[len(inv.Requests)-1]
 		r.ExpectedRevision = &snap.Revision
+		r.ExpectedCommit = snap.AuthorityCommit
 		inv.Requests = append(inv.Requests, r)
 		if e = writeJSON(path, inv); e != nil {
 			return e
@@ -460,8 +482,8 @@ func applyPending(store *core.Store, w runner.WorkerContext, inv *invocation, di
 	return fmt.Errorf("coordination store kept changing during bounded outcome commit")
 }
 
-func outcomeRequest(w runner.WorkerContext, inv *invocation, path string, revision *int64) core.Request {
-	r := core.Request{OperationID: "worker:" + inv.ID, ActorID: w.ActorID, TaskID: w.Task.ID, ExpectedRevision: revision, Reason: inv.Outcome.Summary}
+func outcomeRequest(w runner.WorkerContext, inv *invocation, path string, revision *int64, commit string) core.Request {
+	r := core.Request{OperationID: "worker:" + inv.ID, ActorID: w.ActorID, TaskID: w.Task.ID, ExpectedRevision: revision, ExpectedCommit: commit, Reason: inv.Outcome.Summary}
 	switch inv.Outcome.Outcome {
 	case "submitted":
 		r.Action = "task.submit"

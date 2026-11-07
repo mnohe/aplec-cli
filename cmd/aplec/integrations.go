@@ -7,7 +7,6 @@ import (
 	"io"
 	"os"
 	"os/signal"
-	"path/filepath"
 	"strconv"
 	"time"
 
@@ -32,13 +31,16 @@ func workerCommand(words []string, opts options, in io.Reader, out io.Writer) er
 }
 
 func board(opts options, out io.Writer) error {
+	if opts.get("settings") != "" && opts.get("tui") != "true" {
+		return errors.New("--settings requires --tui")
+	}
 	filters := console.Filters{Projects: opts["project"], States: opts["state"]}
 	if err := filters.Validate(); err != nil {
 		return err
 	}
 	paths := opts["store"]
 	if len(paths) == 0 {
-		paths = []string{filepath.Join(".aplec", "state.db")}
+		return errors.New("board requires explicit --store datastore repositories")
 	}
 	format := opts.get("format")
 	if opts.get("tui") == "true" && (opts.get("watch") == "true" || len(opts["format"]) > 0) {
@@ -62,7 +64,7 @@ func board(opts options, out io.Writer) error {
 		ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt)
 		defer cancel()
 		if opts.get("tui") == "true" {
-			return console.RunBoard(ctx, paths, interval, filters)
+			return console.RunBoardWithSettings(ctx, paths, interval, filters, opts.get("settings"))
 		}
 		return console.WatchFiltered(ctx, paths, interval, out, filters)
 	}
@@ -88,8 +90,8 @@ func convertCommand(command string, opts options, in io.Reader, out io.Writer, s
 	var store *core.Store
 	var revision int64
 	if command == "import" {
-		if opts.get("actor") == "" || opts.get("expected-revision") == "" {
-			return errors.New("import requires --actor and --expected-revision")
+		if opts.get("actor") == "" || opts.get("expected-revision") == "" || opts.get("expected-commit") == "" {
+			return errors.New("import requires --actor, --expected-revision and --expected-commit")
 		}
 		var err error
 		revision, err = strconv.ParseInt(opts.get("expected-revision"), 10, 64)
@@ -136,7 +138,7 @@ func convertCommand(command string, opts options, in io.Reader, out io.Writer, s
 	if op == "" {
 		op = newID()
 	}
-	result, err := store.Apply(core.Request{OperationID: op, ExpectedRevision: &revision, Action: "import", ActorID: opts.get("actor"), Snapshot: &report.Snapshot})
+	result, err := store.Apply(core.Request{OperationID: op, ExpectedRevision: &revision, ExpectedCommit: opts.get("expected-commit"), Action: "import", ActorID: opts.get("actor"), Snapshot: &report.Snapshot})
 	if err != nil {
 		return err
 	}

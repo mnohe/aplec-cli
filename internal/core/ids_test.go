@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -138,11 +137,8 @@ func TestMigrationPreservesEvidenceAndRewritesCurrentReferences(t *testing.T) {
 	before := snap(t, s)
 	history, _ := json.Marshal(before.History)
 	taskHistory, _ := json.Marshal(before.Tasks["PROJ-0001"].History)
-	var receiptBefore []byte
-	if err := s.db.QueryRow("SELECT result FROM receipts WHERE id=?", before.History[0].OperationID).Scan(&receiptBefore); err != nil {
-		t.Fatal(err)
-	}
-	req := Request{OperationID: "migration-1", Action: "ids.migrate", ActorID: "human", IDMigration: plan, ExpectedRevision: revision(t, s), Reason: "deliberate canonical migration"}
+	receiptBefore := receiptBytes(t, s.path, before.History[0].OperationID)
+	req := Request{OperationID: "migration-1", ExpectedCommit: snap(t, s).AuthorityCommit, Action: "ids.migrate", ActorID: "human", IDMigration: plan, ExpectedRevision: revision(t, s), Reason: "deliberate canonical migration"}
 	withoutRetirement := *plan
 	withoutRetirement.RetireContinuations = false
 	rejects(t, s, Request{Action: req.Action, ActorID: req.ActorID, IDMigration: &withoutRetirement, ExpectedRevision: req.ExpectedRevision, Reason: req.Reason})
@@ -157,8 +153,7 @@ func TestMigrationPreservesEvidenceAndRewritesCurrentReferences(t *testing.T) {
 	if !bytes.Equal(history, afterHistory) || !bytes.Equal(taskHistory, afterTaskHistory) {
 		t.Fatal("migration rewrote immutable history")
 	}
-	var receiptAfter []byte
-	s.db.QueryRow("SELECT result FROM receipts WHERE id=?", before.History[0].OperationID).Scan(&receiptAfter)
+	receiptAfter := receiptBytes(t, s.path, before.History[0].OperationID)
 	if !bytes.Equal(receiptBefore, receiptAfter) {
 		t.Fatal("migration rewrote receipt")
 	}
@@ -178,87 +173,33 @@ func TestMigrationPreservesEvidenceAndRewritesCurrentReferences(t *testing.T) {
 }
 
 func TestLegacySchemaOneBackupAndImportIdentity(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "legacy.db")
+	legacy, original, req, result := portableLegacy(t)
+	path := filepath.Join(t.TempDir(), "restored-legacy")
+	if err := Restore(path, bytes.NewReader(legacy)); err != nil {
+		t.Fatal(err)
+	}
 	s, err := Open(path)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer s.Close()
-	apply(t, s, Request{Action: "actor.register", Actor: &Actor{ID: "human", Kind: "human"}})
-	source := Snapshot{SchemaVersion: 1, Projects: map[string]Project{"source project": {ID: "source project", Title: "Source"}}, Tasks: map[string]Task{"source-task-17": {ID: "source-task-17", ProjectID: "source project", Title: "Historical", State: "paused", History: []Event{{Action: "source.claim", TaskID: "source-task-17"}}, Provenance: json.RawMessage(`{"id":"source-task-17"}`)}}}
-	importReq := Request{OperationID: "stable-import", Action: "import", ActorID: "human", Snapshot: &source, ExpectedRevision: revision(t, s)}
-	beforeImport, _ := json.Marshal(importReq)
-	firstImport := apply(t, s, importReq)
-	afterImport, _ := json.Marshal(importReq)
-	if !bytes.Equal(beforeImport, afterImport) {
-		t.Fatal("import mutated original request")
+	state := snap(t, s)
+	if state.SchemaVersion != SchemaVersion || state.Tasks["OLD-1"].ID != "OLD-1" || !state.IssuedTaskIDs["OLD-1"] {
+		t.Fatal("legacy backup lost identity or ledger")
 	}
-	if again := apply(t, s, importReq); !reflect.DeepEqual(firstImport, again) {
-		t.Fatal("import retry changed receipt")
+	if replay := apply(t, s, req); !sameSemantic(replay, result) {
+		t.Fatal("legacy receipt changed")
 	}
-	imported := snap(t, s)
-	if imported.Tasks["source-task-17"].IDProfile != "imported-v1" || string(imported.Tasks["source-task-17"].Provenance) != `{"id":"source-task-17"}` {
-		t.Fatal("source identity lost")
+	if state.Revision != original.Revision {
+		t.Fatal("explicit format migration changed semantic revision")
 	}
-	rejects(t, s, Request{Action: "task.create", ActorID: "human", Task: &Task{ID: "source-task-18", ProjectID: "source project", Title: "new noncanonical"}})
-	// Exercise an actual v1 portable backup, with no new fields or profiles.
-	imported.SchemaVersion = 1
-	imported.IssuedTaskIDs = nil
-	imported.IssuedProjectIDs = nil
-	p := imported.Projects["source project"]
-	p.IDProfile = ""
-	imported.Projects[p.ID] = p
-	task := imported.Tasks["source-task-17"]
-	task.IDProfile = ""
-	imported.Tasks[task.ID] = task
-	portable := filepath.Join(t.TempDir(), "before-v1-backup.json")
-	if err := s.Backup(portable); err != nil {
+	rejects(t, s, Request{Action: "task.create", ActorID: "owner", Task: &Task{ID: "OLD-2", ProjectID: "OLD", Title: "new noncanonical"}})
+	converted := filepath.Join(t.TempDir(), "canonical.json")
+	if err = Backup(path, converted); err != nil {
 		t.Fatal(err)
 	}
-	backupRaw, err := os.ReadFile(portable)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var oldBackup backup
-	if err := json.Unmarshal(backupRaw, &oldBackup); err != nil {
-		t.Fatal(err)
-	}
-	oldBackup.Snapshot = imported
-	data, _ := json.Marshal(oldBackup)
-	restored := filepath.Join(t.TempDir(), "restored.db")
-	if err := Restore(restored, bytes.NewReader(data)); err != nil {
-		t.Fatal(err)
-	}
-	got, err := ReadSnapshot(restored)
-	if err != nil || got.SchemaVersion != 2 || !got.IssuedTaskIDs[task.ID] || got.Tasks[task.ID].ID != task.ID {
-		t.Fatalf("v1 recovery: %+v %v", got, err)
-	}
-	restoredStore, err := Open(restored)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer restoredStore.Close()
-	if retried := apply(t, restoredStore, importReq); !reflect.DeepEqual(firstImport, retried) {
-		t.Fatal("schema-one restore lost original receipt")
-	}
-	// Opening an old SQLite v1 database upgrades its gate and payload atomically.
-	raw, _ := json.Marshal(imported)
-	if _, err = s.db.Exec("UPDATE state SET payload=?", raw); err != nil {
-		t.Fatal(err)
-	}
-	if _, err = s.db.Exec("PRAGMA user_version=1"); err != nil {
-		t.Fatal(err)
-	}
-	s.Close()
-	upgraded, err := Open(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer upgraded.Close()
-	var version int
-	upgraded.db.QueryRow("PRAGMA user_version").Scan(&version)
-	if version != 2 || snap(t, upgraded).Tasks[task.ID].ID != task.ID {
-		t.Fatal("v1 upgrade changed historical identity")
+	if readPortableBackup(t, converted).Format != "aplec-backup/2" {
+		t.Fatal("new backup emitted legacy format")
 	}
 }
 

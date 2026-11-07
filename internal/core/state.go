@@ -470,6 +470,7 @@ func transition(s *Snapshot, r Request) error {
 		if t.ProjectID != old.ProjectID {
 			return fmt.Errorf("task project cannot change")
 		}
+		old.Tags = append([]string(nil), t.Tags...)
 		old.Title = t.Title
 		old.Scope = t.Scope
 		old.StageID = t.StageID
@@ -695,27 +696,11 @@ func transition(s *Snapshot, r Request) error {
 			t.Merge = "passed"
 		}
 	case "task.complete":
-		if !t.Submitted || t.Claim != nil || t.State != "waiting" {
-			return fmt.Errorf("complete requires unclaimed submitted work")
+		if reasons := CompletionReasons(*s, t); len(reasons) > 0 {
+			return fmt.Errorf("%s", strings.Join(reasons, "; "))
 		}
 		if !contains(t.Implementers, r.ActorID) && !isSupervisor {
 			return fmt.Errorf("completion requires an implementer or Supervisor")
-		}
-		p := EffectivePolicy(*s, t)
-		if VerificationEnabled(*s, t) && t.Verification != "passed" && t.Verification != "skipped" {
-			return fmt.Errorf("verification is pending or failed")
-		}
-		if enabled(p.Review) && t.Review != "passed" {
-			return fmt.Errorf("review is pending")
-		}
-		if enabled(p.Environment) && t.Environment != "passed" {
-			return fmt.Errorf("environment preparation is pending")
-		}
-		if enabled(p.PR) && t.PR != "passed" {
-			return fmt.Errorf("PR is pending")
-		}
-		if enabled(p.Merge) && t.Merge != "passed" {
-			return fmt.Errorf("merge is pending")
 		}
 		t.State = "done"
 	case "task.cancel":

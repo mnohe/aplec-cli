@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -121,7 +122,7 @@ func applyTest(t *testing.T, s *core.Store, r core.Request) core.Result {
 func fixture(t *testing.T, provider string) (Config, runner.WorkerContext, string, string) {
 	t.Helper()
 	dir := t.TempDir()
-	storePath := filepath.Join(dir, "tasks.db")
+	storePath := filepath.Join(dir, "store.git")
 	workspace := filepath.Join(dir, "workspace")
 	if e := os.Mkdir(workspace, 0700); e != nil {
 		t.Fatal(e)
@@ -228,6 +229,10 @@ func TestProviderSubmissionAndReceiptReplay(t *testing.T) {
 			if n.NativeSessionID == "" || inv.Receipt == nil {
 				t.Fatal("native identity or receipt lost")
 			}
+			committed, e := core.ReadAuthority(w.Store)
+			if e != nil {
+				t.Fatal(e)
+			}
 			// Simulate process death immediately after core commit, before receipt write.
 			inv.Receipt = nil
 			inv.Status = "pending"
@@ -239,6 +244,13 @@ func TestProviderSubmissionAndReceiptReplay(t *testing.T) {
 			}
 			if len(calls(t, marker)) != 1 {
 				t.Fatal("committed request called provider twice")
+			}
+			replayed, e := core.ReadAuthority(w.Store)
+			if e != nil {
+				t.Fatal(e)
+			}
+			if replayed.Commit != committed.Commit {
+				t.Fatal("receipt recovery published the committed outcome twice")
 			}
 		})
 	}
@@ -457,8 +469,8 @@ func TestFinalBeforeRequestRecoveredWithoutProvider(t *testing.T) {
 	}
 }
 func TestCASRetryAllowsNotesButRejectsAuthoredChange(t *testing.T) {
-	for _, change := range []bool{false, true} {
-		t.Run(fmt.Sprint(change), func(t *testing.T) {
+	for _, change := range []string{"note", "scope", "tags"} {
+		t.Run(change, func(t *testing.T) {
 			_, w, _, _ := fixture(t, "codex")
 			s, e := core.Open(w.Store)
 			if e != nil {
@@ -468,22 +480,155 @@ func TestCASRetryAllowsNotesButRejectsAuthoredChange(t *testing.T) {
 			before, _ := s.Snapshot()
 			inv := invocation{ID: uuid(), ClaimRevision: claimRevision(w.Task), ContentDigest: authored(w.Task), Outcome: &Outcome{Outcome: "submitted", Summary: "finished", Evidence: []string{"check"}}}
 			stateDir, _ := statePaths(w)
-			inv.Requests = []core.Request{outcomeRequest(w, &inv, filepath.Join(stateDir, inv.ID+".json"), &before.Revision)}
-			if change {
+			inv.Requests = []core.Request{outcomeRequest(w, &inv, filepath.Join(stateDir, inv.ID+".json"), &before.Revision, before.AuthorityCommit)}
+			if change != "note" {
 				updated := w.Task
-				updated.Scope = "new scope"
-				applyTest(t, s, core.Request{Action: "task.update", ActorID: w.ActorID, Task: &updated, ExpectedRevision: &before.Revision})
+				if change == "scope" {
+					updated.Scope = "new scope"
+				} else {
+					updated.Tags = []string{"human-authored-tag"}
+				}
+				applyTest(t, s, core.Request{Action: "task.update", ActorID: w.ActorID, Task: &updated, ExpectedRevision: &before.Revision, ExpectedCommit: before.AuthorityCommit})
 			} else {
 				applyTest(t, s, core.Request{Action: "task.note", ActorID: "operator", TaskID: w.Task.ID, Reason: "unrelated note"})
 			}
 			dir, _ := statePaths(w)
 			os.MkdirAll(dir, 0700)
 			e = applyPending(s, w, &inv, dir)
-			if change && e == nil {
+			if change != "note" && e == nil {
 				t.Fatal("authored change accepted")
 			}
-			if !change && (e != nil || inv.Receipt == nil || len(inv.Requests) != 2) {
+			if change == "note" && (e != nil || inv.Receipt == nil || len(inv.Requests) != 2) {
 				t.Fatalf("note rejected: %v %+v", e, inv)
+			}
+			if change == "note" && inv.Requests[0].ExpectedCommit == inv.Requests[1].ExpectedCommit {
+				t.Fatal("CAS retry did not refresh its committed observation")
+			}
+		})
+	}
+}
+
+type interleavedOutcomeStore struct {
+	*core.Store
+	beforeApply func()
+}
+
+func (s *interleavedOutcomeStore) Apply(request core.Request) (core.Result, error) {
+	if s.beforeApply != nil {
+		before := s.beforeApply
+		s.beforeApply = nil
+		before()
+	}
+	return s.Store.Apply(request)
+}
+
+func commitHumanScope(t *testing.T, store string, task core.Task) {
+	t.Helper()
+	record := filepath.Join("projects", task.ProjectID, "tasks", task.ID+".adoc")
+	path := filepath.Join(store, record)
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	changed := bytes.Replace(raw, []byte(task.Scope), []byte("Human changed the required outcome"), 1)
+	if bytes.Equal(raw, changed) {
+		t.Fatal("scope fixture was not found in canonical document")
+	}
+	if err = os.WriteFile(path, changed, 0600); err != nil {
+		t.Fatal(err)
+	}
+	hooks := t.TempDir()
+	for _, args := range [][]string{{"add", "--", record}, {"commit", "-q", "-m", "docs: clarify the task scope"}} {
+		base := []string{"--no-replace-objects", "-C", store, "-c", "core.hooksPath=" + hooks, "-c", "commit.gpgSign=false", "-c", "user.name=Human test editor", "-c", "user.email=human@example.invalid"}
+		command := exec.Command("git", append(base, args...)...)
+		for _, entry := range os.Environ() {
+			key, _, _ := strings.Cut(entry, "=")
+			if !strings.HasPrefix(strings.ToUpper(key), "GIT_") {
+				command.Env = append(command.Env, entry)
+			}
+		}
+		if output, err := command.CombinedOutput(); err != nil {
+			t.Fatalf("human Git edit: %v: %s", err, output)
+		}
+	}
+}
+
+func TestHumanCommitCannotPublishStalePendingOutcome(t *testing.T) {
+	for _, mode := range []string{"pending", "before-first-apply", "legacy-pending", "committed-replay", "legacy-replay"} {
+		t.Run(mode, func(t *testing.T) {
+			_, w, _, _ := fixture(t, "codex")
+			store, err := core.Open(w.Store)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer store.Close()
+			before, err := store.Snapshot()
+			if err != nil {
+				t.Fatal(err)
+			}
+			dir, _ := statePaths(w)
+			if err = os.MkdirAll(dir, 0700); err != nil {
+				t.Fatal(err)
+			}
+			inv := invocation{ID: uuid(), ClaimRevision: claimRevision(w.Task), ContentDigest: authored(w.Task), Status: "pending", Outcome: &Outcome{Outcome: "submitted", Summary: "Original scope implemented", Evidence: []string{"Original scope checks passed"}}}
+			path := filepath.Join(dir, inv.ID+".json")
+			commit := before.AuthorityCommit
+			if strings.HasPrefix(mode, "legacy-") {
+				commit = ""
+			}
+			if mode != "before-first-apply" {
+				inv.Requests = []core.Request{outcomeRequest(w, &inv, path, &before.Revision, commit)}
+			}
+			replayed := mode == "committed-replay" || mode == "legacy-replay"
+			if replayed {
+				if _, err = store.Apply(inv.Requests[0]); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err = writeJSON(path, inv); err != nil {
+				t.Fatal(err)
+			}
+			var observed core.Snapshot
+			edit := func() {
+				prior, err := store.Snapshot()
+				if err != nil {
+					t.Fatal(err)
+				}
+				commitHumanScope(t, w.Store, prior.Tasks[w.Task.ID])
+				observed, err = store.Snapshot()
+				if err != nil {
+					t.Fatal(err)
+				}
+				if observed.Revision != prior.Revision || observed.AuthorityCommit == prior.AuthorityCommit {
+					t.Fatal("human fixture must change only the commit and authored scope")
+				}
+			}
+			wrapped := &interleavedOutcomeStore{Store: store}
+			if mode == "before-first-apply" {
+				wrapped.beforeApply = edit
+			} else {
+				edit()
+			}
+			err = applyPending(wrapped, w, &inv, dir)
+			if replayed {
+				if err != nil || inv.Receipt == nil {
+					t.Fatalf("exact committed receipt was not recovered: %v", err)
+				}
+			} else if !errors.Is(err, errStaleOutcome) || inv.Receipt != nil {
+				t.Fatalf("human edit accepted a stale pending outcome: %v", err)
+			}
+			after, err := store.Snapshot()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if after.AuthorityCommit != observed.AuthorityCommit || after.Revision != observed.Revision || after.Tasks[w.Task.ID].Submitted != replayed {
+				t.Fatal("pending recovery published a transition, receipt or stale submission")
+			}
+			if inv.Outcome == nil || inv.Outcome.Summary != "Original scope implemented" || len(inv.Requests) != 1 {
+				t.Fatal("pending evidence was lost or rewritten")
+			}
+			if mode == "before-first-apply" && inv.Requests[0].ExpectedCommit != before.AuthorityCommit {
+				t.Fatal("first request did not bind the original committed observation")
 			}
 		})
 	}
@@ -500,7 +645,7 @@ func TestVerifierOutcomesUseExactClaim(t *testing.T) {
 				}
 				applyTest(t, s, core.Request{Action: "actor.register", ActorID: "operator", Actor: &core.Actor{ID: "checker", Kind: "agent"}})
 				snap, _ := s.Snapshot()
-				applyTest(t, s, core.Request{Action: "policy.set", ActorID: "operator", ExpectedRevision: &snap.Revision, Policy: &core.Policy{}, AgentCLIs: []string{"cli-a", "cli-b"}})
+				applyTest(t, s, core.Request{Action: "policy.set", ActorID: "operator", ExpectedRevision: &snap.Revision, ExpectedCommit: snap.AuthorityCommit, Policy: &core.Policy{}, AgentCLIs: []string{"cli-a", "cli-b"}})
 				applyTest(t, s, core.Request{Action: "task.submit", ActorID: "worker", TaskID: w.Task.ID, Evidence: []core.Evidence{{Summary: "implemented"}}})
 				result := applyTest(t, s, core.Request{Action: "task.claim", ActorID: "checker", TaskID: w.Task.ID, Role: "verifier", SessionID: "verification-session"})
 				s.Close()
@@ -678,7 +823,7 @@ func TestNewClaimSupersedesOnlyProvenUncommittedStaleOutcome(t *testing.T) {
 				}
 				before, _ := s.Snapshot()
 				if pending {
-					old.Requests = []core.Request{outcomeRequest(w, &old, oldPath, &before.Revision)}
+					old.Requests = []core.Request{outcomeRequest(w, &old, oldPath, &before.Revision, before.AuthorityCommit)}
 					old.Status = "pending"
 				}
 				native := nativeState{Version: 1, Provider: c.Provider, ConfigDigest: digest(binding), StoreID: w.StoreID, TaskID: w.Task.ID, ActorID: w.ActorID, Role: w.Role, SessionID: w.SessionID, Directory: w.Directory, NativeSessionID: old.NativeSessionID, NativeObserved: true, Invocation: old.ID}
@@ -692,7 +837,7 @@ func TestNewClaimSupersedesOnlyProvenUncommittedStaleOutcome(t *testing.T) {
 				snap, _ := s.Snapshot()
 				updated := snap.Tasks[w.Task.ID]
 				updated.Scope = "new scope with required correction"
-				applyTest(t, s, core.Request{Action: "task.update", ActorID: "operator", ExpectedRevision: &snap.Revision, Task: &updated, Reason: "corrected scope"})
+				applyTest(t, s, core.Request{Action: "task.update", ActorID: "operator", ExpectedRevision: &snap.Revision, ExpectedCommit: snap.AuthorityCommit, Task: &updated, Reason: "corrected scope"})
 				result := applyTest(t, s, core.Request{Action: "task.resume", ActorID: w.ActorID, TaskID: w.Task.ID})
 				w.Task = *result.Task
 				if e = writeJSON(p, w); e != nil {
@@ -760,7 +905,7 @@ func TestSameClaimScopeChangeCannotSupersedePendingFinal(t *testing.T) {
 	snap, _ := s.Snapshot()
 	updated := w.Task
 	updated.Scope = "scope changed under same claim"
-	result := applyTest(t, s, core.Request{Action: "task.update", ActorID: w.ActorID, Task: &updated, ExpectedRevision: &snap.Revision})
+	result := applyTest(t, s, core.Request{Action: "task.update", ActorID: w.ActorID, Task: &updated, ExpectedRevision: &snap.Revision, ExpectedCommit: snap.AuthorityCommit})
 	s.Close()
 	w.Task = *result.Task
 	writeJSON(p, w)

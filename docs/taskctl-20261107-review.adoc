@@ -1,0 +1,52 @@
+= taskctl 1.7.0 review and board baseline
+:toc:
+
+Reviewed 2026-11-07 from the operator's clean taskctl checkout, commit `bb371dc` (release 1.7.0): eleven commits after `107ddfc`. This is source review, not newly executed upstream tests or external integration qualification.
+
+== Delivery alternatives
+
+The operator initially selected manual product Git delivery for this milestone. After reviewing the alternatives on 2026-11-07, the operator clarified that Aplec should streamline agent-driven development and should not exclude PR delivery on principle: configuration must govern it. This supersedes the earlier capability restriction. Product delivery concerns publishing branches, opening PRs and landing changes, not committing Aplec's task records.
+
+[cols="2,4",options="header"]
+|===
+|Alternative |Meaning
+|Manual product delivery |An available project policy: a human or explicitly instructed session pushes, opens PRs and integrates changes. Aplec records evidence and enforces configured closure gates.
+|Optional PR delivery |Configured automation publishes a branch, creates/updates its PR and observes checks and merge. Who may merge is a separate policy; opening a PR does not authorize automatic merging.
+|Optional PR and direct delivery |Also supports checking and pushing accepted work directly to a configured integration/default branch. This needs artifact-bound acceptance, branch ownership, conflict/retry handling and durable publication evidence.
+|===
+
+PR creation and merging are separate configurable permissions/gates. The clarification authorizes implementing configurable delivery capabilities; it does not configure or publish any particular external project's code. Unconfigured execution must not guess a product repository or publishing policy.
+
+== Useful changes and limits
+
+[cols="2,4,4",options="header"]
+|Change |Current source |Aplec disposition
+|State/note separation |Separate commands; old move refuses with migration guidance. Note also edits some metadata. |Keep Aplec's distinct operations. Use typed intent and actor attribution rather than interpreting English History prefixes.
+|Pure transition planning |state.Plan takes files, request and observed facts, returning edits/notices/follow-up intentions. A shared table and taskfile representation reduce duplicated rules. |Separate planning, publication and external execution around existing guarded transitions and receipts.
+|Central Git store |gitstore centralizes read/write/sync and reads committed trees in memory. Publication still edits working files, commits, rebases/autostashes/pushes and soft-resets on failure. Some lock/validation failures are ignored. |Use immutable observations and isolated conditional ref publication. Do not copy fail-open locks or rollback of ambient checkout state.
+|Dependency hand-back |--depends-on adds dependencies in a hand-back and rejects missing/self/cyclic dependencies. |Useful atomic operation: amend prerequisites, release claim and retain reason under Aplec authorization.
+|Accepted PR readiness |merging rejects drafts except correctly targeted stacked PRs. Pending required checks are allowed, failures refused. Opening ready PRs is chiefly an agent instruction. |Support configured delivery and closure gates; do not override product draft policies by copying instructions.
+|Editor launch |Configured editor, folder/diff fallback and visible failures. |Useful inspection action with trusted workspace bindings and executable-plus-argv configuration; avoid whitespace-splitting command strings.
+|Session/terminal separation |Claude behavior and macOS terminal presentation are separate packages. |Use this separation with both providers. macOS-specific terminal/diff defaults do not establish other-platform support.
+|Logs/dashboard |Logs recognize new commands and old transcripts; README describes tmux board/monitor/log panes. |Keep native/imported IDs and both providers. Provide platform-appropriate launch guidance that preserves errors and avoids duplicate monitors.
+|===
+
+Source anchors at the recorded commit: internal/state/plan.go, internal/state/purpose.go, internal/taskdb/transitions.go, internal/taskfile/task.go, internal/gitstore/gitstore.go, internal/gitstore/trees.go, internal/state/checks.go, internal/board/actions.go, internal/terminal/terminal.go, internal/logs/logs.go and README.md.
+
+== Board acceptance baseline
+
+The operator expects Aplec's board to look like taskctl's unless Aplec has a demonstrably better alternative. The reference is its current board, rather than the bootstrap's three-pane overview or the unfinished proposal for many status lanes.
+
+* Match Lanes/Graph views, rounded cards, state palette, keyboard conventions, filter/display dialogs and visible active filters.
+* Pin Needs attention at the left with a heavy border. Pending takes spare width; Ongoing groups active work. Done and Cancelled are optional lanes, current-week filtered with a clear route to older records.
+* Preserve adjustable lane columns/order and scrolling, remembered presentation, ID finding, graph arrows and additional-prerequisite markers.
+* Use concise details, wrapped History comments, distinct closing/staying-open action keys and modal focus through refresh.
+* Compare terminal frames and interactions at matching dimensions. Sharing Tuingo does not establish parity.
+
+Justified Aplec differences are qualified multi-store identity; distinct implementation/verifier roles and human acceptance; Codex and Claude native bindings; visible stale/read errors with coherent retained snapshots; and explicit configured delivery policy. Express these within the shared layout rather than adding lanes without need. An Accept action states the configured next step and does not silently acquire an unconfigured push/landing behavior.
+
+== Storage direction
+
+The operator's clarification governs storage: YAML where sufficient; AsciiDoc with YAML front matter for rich documents, a small structural contract and one authoritative location per fact. SQLite is excluded entirely, including caches and runtime dependencies. Taskctl's flat attributes and Braid's whole protocol are not adopted merely to match the board.
+
+Existing SQLite stores and qualification remain historical evidence. Replacement storage, backup/restore, concurrency, receipt replay, recovery and source-preserving migration need renewed checks before promotion.

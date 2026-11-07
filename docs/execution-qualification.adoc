@@ -1,6 +1,51 @@
 = Execution qualification
 
+The current source passed bounded Windows qualification after removing SQLite in favor of dedicated Git/YAML+AsciiDoc datastore repositories, porting the board and adding logs/diagnostics. The dated historical sections retain the earlier installed bootstrap and its original storage; their SQLite/WAL checks do not qualify this replacement. No source/live Itur or taskctl datastore has been migrated. The installed executable and original development store remain retained and unpromoted pending an explicit continuation-retirement cutover.
+
 This record separates executable regression checks from actual provider runs. The source projects remain on their existing trackers and monitors. Aplec's own development store and disposable copies provide the qualification environments.
+
+== Git datastore requalification (2026-11-07)
+
+The replacement uses dedicated Git repositories, an explicit managed inventory, YAML and rich AsciiDoc documents with YAML front matter. SQLite dependencies and backend code are removed. Immutable commit observations, conditional ref publication, exact operation receipts and commit-bound replacement requests replace the previous transaction mechanism. Original source datastores and the installed executable remain untouched.
+
+Actual provider trials used fresh disposable stores and unchanged provider filesystem permissions: Codex 0.166.0 with MXC and Claude 2.1.319. Candidate SHA256 was `BEE64ADC7724BFB8F9F166E6D0B9764664A8338B1D6CDCC3279AC2F586DA832F`; subsequent safety corrections below are not retrospectively included in that binary's evidence.
+
+* Codex implemented the bounded Clamp fixture; Claude independently verified it. The monitor completed GNAT-C001. An independent rerun passed seven fixed cases; all four supplied inputs retained their original hashes.
+* Claude implemented the FormatLabel fixture; Codex independently verified it. Both roles first returned mandatory scripted questions and resumed their original native conversations. Verifier resumption explicitly used `--role verifier`. The monitor completed RVRS-C002; an independent rerun passed eight fixed cases and all four supplied inputs retained their original hashes.
+* The reverse verifier initially blocked despite passing checks because its context lacked the original input hashes. The task remained paused with verification pending. Supplying the already-captured baseline as operator evidence and explicitly resuming the same verifier produced a later passed verdict. The earlier blocked outcome remains visible. This was a fixture evidence omission, not a waived criterion.
+
+The questions are a scripted continuation qualification, not evidence of naturally occurring ambiguity. Claude retained native session `26b6f45d-fc28-4f23-9ade-0aa1cf8084bb` across question/submission; Codex retained `01a1b635-9333-7953-b59d-11a7fb759e0c` across question/blocked/passed outcomes. Local evidence is under `.local/git-storage-20261107/native/`, including candidate/source manifests, provider configurations, operation receipts, immutable task snapshots, native metadata, check output and before/after input hashes.
+
+Four additional fresh-store trials exercised actual foreground work, timeout and cancellation with both providers on candidate `41221DD2469AD107A8AF766A6C714D9A8F673B9B20EEFE8614E6D484C5EA504F`. Each timeout stopped a fixed 120-second heartbeat workload at the configured 75-second adapter bound. A reviewed driver separately cancelled the monitor Run API after seven observed heartbeat lines and a native identity; this does not qualify terminal Ctrl-C or hard monitor crashes. Repeated hashes and host process-identity inspection confirmed the recorded heartbeat processes stopped; no uninterrupted finish artifact appeared. Provider permissions were unchanged.
+
+After explicit audited recovery, a release note and `--role implementer` resume, all four retained native conversations submitted continuation evidence without rerunning the workload. All four remain waiting for independent verification. Completion attempts failed with both revision and authority commit unchanged. Aplec's log command retained the timeout errors, canonical interruption pauses and interrupted cancellation invocations alongside the later submissions; no completion event was fabricated. All twelve protected files remained unchanged. Evidence is under `.local/git-storage-20261107/interruptions/`. This candidate predates the final console and publication-lock corrections; those changes are covered by their separate source review and regression evidence.
+
+After the publication correction below, final candidate `65E6107FAEBA0872FA429756930884A1106B8298306D53B12C22E95B235397CB` repeated both code directions in new disposable stores with four fresh native sessions. Both tasks completed through Aplec's monitor after independent verification. Independent reruns passed seven Clamp and eight FormatLabel cases; all eight supplied inputs and all protected profiles/scripts/monitor files remained unchanged. The final source manifest had zero deltas. These final positive trials did not repeat scripted questions; earlier continuation and interruption evidence remains bound to its recorded candidates. Evidence: `.local/git-storage-20261107/final-paired/`.
+
+Independent source review found and prompted corrections for human Git edits at unchanged numeric revisions, StoreID replacement, stale authored submissions and a provider-outcome publication race. New provider outcomes bind the observed commit; saved legacy requests can recover exact existing receipts but cannot publish an unbound result. Review found no remaining concrete blocker after correction, conditional on final regressions and combined checks passing for that source.
+
+Retained failed checks include the original ten-minute package watchdog, an insufficient implicit CAS retry bound under sixteen concurrent writers, and a migration test that omitted its new commit precondition. Migration tests now assert their intended rejection reasons rather than accepting any error. A subsequent full core run failed after 1329.624 seconds: one of sixteen simultaneous creates encountered a Windows Git loose-object write permission error, leaving fifteen successes. A per-store OS publication lock and under-lock ref recheck corrected cooperating-writer contention while preserving CAS against human Git. Stable Git errors and exhausted lock waits remain failures. All sixteen concurrent creates passed in the final full run (50.16 seconds); cross-process exclusion, process-death release and actual ref-error classification regressions also passed.
+
+The first aggregate run also exposed substantial Go test-cache processing overhead: the adapter input log reached approximately 145 MB through repeated Windows executable lookups. After its test children exited, the old cache-processing driver was cancelled; its input log was retained compressed with a hash and process record. That cancelled run is not claimed as a full pass. Qualification commands now use `-count=1` to execute tests without cache replay or cache-input hashing; this does not remove tests or change production timeouts.
+
+A new-format development-record backup restored successfully and accepted a copy-only note. The original revision and authority commit stayed unchanged; the previous installed executable and historical source store remain retained. Windows terminal smoke checks exercised Lanes/Graph, details, filters, display settings, retained provider logs and clean exit. These checks do not establish full taskctl interaction parity or a legacy continuation migration.
+
+Final uncached checks (`-count=1 -timeout 30m`) passed against frozen source:
+
+[cols="2,2,4",options="header"]
+|===
+|Check |Result |Evidence
+|Core |PASS, 1319.345 seconds; 64 top-level passes, zero failures |core-final-locked.jsonl and core-final-locked-summary.json
+|Seven remaining packages |PASS, zero failures |packages-final-locked.jsonl; adapter 1295.404 seconds and runner 1184.968 seconds
+|Converted corpus |PASS, 376.91 seconds |All 598 imported records across 75 projects preserved; eight new tasks completed in sixteen role-qualified sessions
+|Retained copied-source imports |PASS with APLEC_FIXTURE_SNAPSHOTS set |copied-source-final.log: taskctl 4/98, Itur 25/298, CVAI 36/105 and Braid 10/97 projects/tasks
+|Static/build |PASS |go vet, formatting/whitespace checks, Windows executable and Linux/macOS amd64 cross-builds
+|Independent review |PASS |Commit CAS, StoreID binding, exact receipts, provider publication freshness, bounded output, OS publication locking, settings and diagnostic integration
+|===
+
+Evidence paths above are relative to `.local/git-storage-20261107/`. The optional copied-source check was initially skipped and then run explicitly. Remaining platform skips are Windows symlink-creation privilege and a Unix process-group test on Windows; Windows nested Job Object tests passed. Cross-builds do not establish native Unix test execution. The final corrected executable also passed a fresh restored-copy update rehearsal; the old executable and source store hashes remained unchanged.
+
+These results qualify the recorded internal Windows workflows, not external takeover. Plain legacy backup restoration refuses retained execution continuations; a reviewed explicit retirement/relocation path is still required before replacing the old development authority or promoting the new executable over its installation. Power-loss durability and native Unix provider containment remain unqualified. Read-only diagnostics report unknown monitoring coverage when available runtime evidence cannot prove it. Remaining board interaction parity and configured product-delivery drivers are tracked separately; no PR or direct publication target was configured.
 
 == Converted-project replay
 

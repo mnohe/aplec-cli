@@ -28,11 +28,12 @@ type Grant struct {
 	Reason    string `json:"reason"`
 }
 type Project struct {
-	IDProfile   string  `json:"id_profile,omitempty"`
-	ID          string  `json:"id"`
-	Title       string  `json:"title"`
-	Description string  `json:"description,omitempty"`
-	Policy      *Policy `json:"policy,omitempty"`
+	Tags        []string `json:"tags,omitempty"`
+	IDProfile   string   `json:"id_profile,omitempty"`
+	ID          string   `json:"id"`
+	Title       string   `json:"title"`
+	Description string   `json:"description,omitempty"`
+	Policy      *Policy  `json:"policy,omitempty"`
 }
 type Stage struct {
 	Review        string     `json:"review,omitempty"`
@@ -68,6 +69,7 @@ type Claim struct {
 	SessionID string `json:"session_id"`
 }
 type Task struct {
+	Tags               []string          `json:"tags,omitempty"`
 	IDProfile          string            `json:"id_profile,omitempty"`
 	VerificationWaived bool              `json:"verification_waived,omitempty"` // Explicit Supervisor skip, distinct from disabled configuration.
 	Sessions           map[string]string `json:"sessions,omitempty"`
@@ -114,22 +116,25 @@ type IDMigrationPlan struct {
 	RetireContinuations bool              `json:"retire_continuations,omitempty"`
 }
 type Snapshot struct {
-	IssuedTaskIDs    map[string]bool    `json:"issued_task_ids,omitempty"`
-	IssuedProjectIDs map[string]bool    `json:"issued_project_ids,omitempty"`
-	IDMigrations     []IDMigration      `json:"id_migrations,omitempty"`
-	SchemaVersion    int                `json:"schema_version"`
-	StoreID          string             `json:"store_id"`
-	Revision         int64              `json:"revision"`
-	Projects         map[string]Project `json:"projects"`
-	Stages           map[string]Stage   `json:"stages"`
-	Tasks            map[string]Task    `json:"tasks"`
-	Actors           map[string]Actor   `json:"actors"`
-	Grants           []Grant            `json:"grants,omitempty"`
-	History          []Event            `json:"history,omitempty"`
-	Policy           Policy             `json:"policy"`
-	AgentCLIs        []string           `json:"agent_clis,omitempty"`
+	AuthorityCommit  string              `json:"-"`
+	TaskProblems     map[string][]string `json:"-"`
+	IssuedTaskIDs    map[string]bool     `json:"issued_task_ids,omitempty"`
+	IssuedProjectIDs map[string]bool     `json:"issued_project_ids,omitempty"`
+	IDMigrations     []IDMigration       `json:"id_migrations,omitempty"`
+	SchemaVersion    int                 `json:"schema_version"`
+	StoreID          string              `json:"store_id"`
+	Revision         int64               `json:"revision"`
+	Projects         map[string]Project  `json:"projects"`
+	Stages           map[string]Stage    `json:"stages"`
+	Tasks            map[string]Task     `json:"tasks"`
+	Actors           map[string]Actor    `json:"actors"`
+	Grants           []Grant             `json:"grants,omitempty"`
+	History          []Event             `json:"history,omitempty"`
+	Policy           Policy              `json:"policy"`
+	AgentCLIs        []string            `json:"agent_clis,omitempty"`
 }
 type Request struct {
+	ExpectedCommit   string           `json:"expected_commit,omitempty"`
 	IDMigration      *IDMigrationPlan `json:"id_migration,omitempty"`
 	OperationID      string           `json:"operation_id"`
 	ExpectedRevision *int64           `json:"expected_revision,omitempty"`
@@ -154,9 +159,10 @@ type Request struct {
 	Evidence         []Evidence       `json:"evidence,omitempty"`
 }
 type Result struct {
-	OperationID string `json:"operation_id"`
-	StoreID     string `json:"store_id"`
-	Revision    int64  `json:"revision"`
-	Action      string `json:"action"`
-	Task        *Task  `json:"task,omitempty"`
+	Warnings    []string `json:"warnings,omitempty"`
+	OperationID string   `json:"operation_id"`
+	StoreID     string   `json:"store_id"`
+	Revision    int64    `json:"revision"`
+	Action      string   `json:"action"`
+	Task        *Task    `json:"task,omitempty"`
 }

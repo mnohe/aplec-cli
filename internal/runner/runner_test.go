@@ -2,6 +2,7 @@ package runner
 
 import (
 	"aplec/internal/core"
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -168,7 +169,7 @@ func apply(t *testing.T, s *core.Store, r core.Request) core.Result {
 func fixture(t *testing.T, verify bool) (string, Config) {
 	t.Helper()
 	dir := t.TempDir()
-	p := filepath.Join(dir, "tasks.db")
+	p := filepath.Join(dir, "store.git")
 	s, err := core.Open(p)
 	if err != nil {
 		t.Fatal(err)
@@ -183,7 +184,7 @@ func fixture(t *testing.T, verify bool) (string, Config) {
 	apply(t, s, core.Request{Action: "task.ready", ActorID: "operator", TaskID: "DEMO-0001"})
 	if verify {
 		snap, _ := s.Snapshot()
-		apply(t, s, core.Request{Action: "policy.set", ActorID: "operator", ExpectedRevision: &snap.Revision, Policy: &core.Policy{Verification: core.Bool(true)}, AgentCLIs: []string{"cli-a", "cli-b"}})
+		apply(t, s, core.Request{Action: "policy.set", ActorID: "operator", ExpectedRevision: &snap.Revision, ExpectedCommit: snap.AuthorityCommit, Policy: &core.Policy{Verification: core.Bool(true)}, AgentCLIs: []string{"cli-a", "cli-b"}})
 	}
 	executable, err := os.Executable()
 	if err != nil {
@@ -211,7 +212,9 @@ func taskState(t *testing.T, p string) core.Task {
 }
 func runOnce(t *testing.T, c Config) {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	// A complete implementation/verification cycle includes several committed
+	// Git operations and real subprocesses, including under package parallelism.
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	if err := Run(ctx, c, true); err != nil {
 		t.Fatal(err)
@@ -253,6 +256,9 @@ func TestExitNeverMeansCompletion(t *testing.T) {
 	if len(sessions) != 1 || sessions[0].PID <= 0 || sessions[0].ExitCode == nil || *sessions[0].ExitCode != 0 {
 		t.Fatalf("missing recovery record: %+v", sessions)
 	}
+	if !strings.Contains(sessions[0].Detail, "without completing its claimed phase") {
+		t.Fatalf("exit-only worker was described as a recorded outcome: %s", sessions[0].Detail)
+	}
 	data, err := os.ReadFile(sessions[0].ContextPath)
 	if err != nil {
 		t.Fatal(err)
@@ -275,6 +281,98 @@ func TestSemanticSubmissionVerificationAndCompletion(t *testing.T) {
 	sessions := sessionFiles(t, p)
 	if len(sessions) != 2 || sessions[0].ActorID == sessions[1].ActorID || sessions[0].SessionID == sessions[1].SessionID {
 		t.Fatalf("verification not independent: %+v", sessions)
+	}
+	for _, session := range sessions {
+		action := "task.submit"
+		if session.Role == "verifier" {
+			action = "task.verify"
+		}
+		if !strings.Contains(session.Detail, "after recorded "+action) || strings.Contains(session.Detail, "without completing") {
+			t.Fatalf("recorded phase was reported as incomplete: %+v", session)
+		}
+	}
+}
+
+func commitHumanScope(t *testing.T, store string) {
+	t.Helper()
+	record := filepath.Join("projects", "DEMO", "tasks", "DEMO-0001.adoc")
+	path := filepath.Join(store, record)
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	changed := bytes.Replace(raw, []byte("disposable work"), []byte("New human-authored scope"), 1)
+	if bytes.Equal(raw, changed) {
+		t.Fatal("canonical scope fixture was not found")
+	}
+	if err = os.WriteFile(path, changed, 0600); err != nil {
+		t.Fatal(err)
+	}
+	hooks := t.TempDir()
+	for _, args := range [][]string{{"add", "--", record}, {"commit", "-q", "-m", "docs: clarify the task scope"}} {
+		base := []string{"--no-replace-objects", "-C", store, "-c", "core.hooksPath=" + hooks, "-c", "commit.gpgSign=false", "-c", "user.name=Human test editor", "-c", "user.email=human@example.invalid"}
+		command := exec.Command("git", append(base, args...)...)
+		for _, entry := range os.Environ() {
+			key, _, _ := strings.Cut(entry, "=")
+			if !strings.HasPrefix(strings.ToUpper(key), "GIT_") {
+				command.Env = append(command.Env, entry)
+			}
+		}
+		if output, err := command.CombinedOutput(); err != nil {
+			t.Fatalf("human Git edit: %v: %s", err, output)
+		}
+	}
+}
+
+func TestHumanScopeEditVisiblyBlocksMonitorForwardProgress(t *testing.T) {
+	for _, verification := range []string{"pending", "passed"} {
+		t.Run(verification, func(t *testing.T) {
+			path, cfg := fixture(t, true)
+			store, err := core.Open(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer store.Close()
+			apply(t, store, core.Request{Action: "task.claim", ActorID: "worker-a", TaskID: "DEMO-0001", Role: "implementer", SessionID: "original-implementation"})
+			apply(t, store, core.Request{Action: "task.submit", ActorID: "worker-a", TaskID: "DEMO-0001", Evidence: []core.Evidence{{Summary: "Original scope implemented"}}})
+			if verification == "passed" {
+				apply(t, store, core.Request{Action: "task.claim", ActorID: "worker-b", TaskID: "DEMO-0001", Role: "verifier", SessionID: "original-verification"})
+				apply(t, store, core.Request{Action: "task.verify", ActorID: "worker-b", TaskID: "DEMO-0001", Outcome: "passed", Evidence: []core.Evidence{{Summary: "Original scope independently checked"}}})
+			}
+			before, err := store.Snapshot()
+			if err != nil {
+				t.Fatal(err)
+			}
+			commitHumanScope(t, path)
+			observed, err := store.Snapshot()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if observed.Revision != before.Revision || observed.AuthorityCommit == before.AuthorityCommit || len(observed.TaskProblems["DEMO-0001"]) == 0 {
+				t.Fatal("human edit fixture did not retain revision and expose stale submission")
+			}
+			var output bytes.Buffer
+			cfg.Output = &output
+			if verification == "passed" {
+				ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
+				defer cancel()
+				if err = Run(ctx, cfg, false); err != nil {
+					t.Fatal(err)
+				}
+			} else {
+				runOnce(t, cfg)
+			}
+			after, err := store.Snapshot()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if after.AuthorityCommit != observed.AuthorityCommit || after.Tasks["DEMO-0001"].State != "waiting" || len(sessionFiles(t, path)) != 0 {
+				t.Fatal("monitor dispatched or completed stale human-edited content")
+			}
+			if strings.Count(output.String(), ": blocked:") != 1 || !strings.Contains(output.String(), "content changed after submission") || strings.Contains(output.String(), ": complete") {
+				t.Fatalf("monitor lost, repeated or contradicted the blocked diagnostic: %s", output.String())
+			}
+		})
 	}
 }
 func TestQuestionRequiresAnswerAndResumesSameSession(t *testing.T) {
@@ -324,7 +422,9 @@ func TestRenamedCommandRetainsSessionAndRecoveryBudgetAcrossRestart(t *testing.T
 	p, cfg := fixture(t, false)
 	one := 1
 	cfg.MaxRecoveries = &one
-	cfg.RecoveryDelaySeconds = 0.1
+	// The retry must remain in the future through committed Git publication and
+	// the first monitor's final scheduling pass, so restart owns the retry.
+	cfg.RecoveryDelaySeconds = 5
 	cfg.Commands[0].Env["APLEC_TEST_MODE"] = "stall"
 	runOnce(t, cfg)
 	before := taskState(t, p)

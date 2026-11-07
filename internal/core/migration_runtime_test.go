@@ -76,7 +76,7 @@ func TestIdentifierMigrationRuntimeQuiescence(t *testing.T) {
 			s, path := newStore(t)
 			newTask(t, s, "PROJ-0001")
 			snapshot := snap(t, s)
-			req := Request{OperationID: "migrate-runtime", Action: "ids.migrate", ActorID: "human", ExpectedRevision: &snapshot.Revision, Reason: "reviewed stopped-work migration", IDMigration: &IDMigrationPlan{Projects: map[string]string{"PROJ": "NEXT"}, Tasks: map[string]string{"PROJ-0001": "NEXT-ABCD"}, RetireContinuations: true}}
+			req := Request{OperationID: "migrate-runtime", Action: "ids.migrate", ActorID: "human", ExpectedRevision: &snapshot.Revision, ExpectedCommit: snapshot.AuthorityCommit, Reason: "reviewed stopped-work migration", IDMigration: &IDMigrationPlan{Projects: map[string]string{"PROJ": "NEXT"}, Tasks: map[string]string{"PROJ-0001": "NEXT-ABCD"}, RetireContinuations: true}}
 			root := path + ".runtime"
 			if err := os.MkdirAll(root, 0700); err != nil {
 				t.Fatal(err)
@@ -148,8 +148,14 @@ func TestIdentifierMigrationRuntimeQuiescence(t *testing.T) {
 					t.Fatal("migration retry changed original receipt")
 				}
 			} else {
-				if err == nil {
-					t.Fatal("unsafe runtime allowed identifier migration")
+				expected := map[string]string{
+					"monitor-lock": "stopped monitors", "provider-lock": "stopped provider session",
+					"running": "resolved runtime session", "uncertain": "resolved runtime session",
+					"foreign": "foreign or invalid runtime session", "live-exited": "live or uninspectable worker",
+					"pending-outcome": "unreceipted provider outcome", "unreceipted-error": "unreceipted provider outcome",
+				}[mode]
+				if err == nil || !strings.Contains(err.Error(), expected) {
+					t.Fatalf("expected %s runtime guard, got %v", expected, err)
 				}
 				after := snap(t, s)
 				if after.Revision != snapshot.Revision {

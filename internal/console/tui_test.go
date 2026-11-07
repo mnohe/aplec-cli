@@ -42,6 +42,9 @@ func startBoard(t *testing.T, f boardFrame, load func() (boardFrame, error), int
 	b.app.SetAfterDrawFunc(func(s tcell.Screen) {
 		o := boardObservation{mode: b.mode, project: b.project, query: b.query, focus: b.focus, err: b.lastError != nil}
 		for i, p := range b.panes {
+			if i >= len(o.selected) {
+				break
+			} // Legacy observations cover the compact three-pane view.
 			o.selected[i] = p.Selected()
 			o.counts[i] = len(b.rows[i])
 		}
@@ -393,7 +396,7 @@ func TestBoardLargeProjectChooserAndMarkup(t *testing.T) {
 	h.finish(t)
 }
 
-func TestBoardTupleKeysAndCardUnicodeFallback(t *testing.T) {
+func TestBoardTupleKeysAndCardUnicodeColumnSafety(t *testing.T) {
 	if tuple("a|b", "c") == tuple("a", "b|c") {
 		t.Fatal("tuple delimiter collision")
 	}
@@ -405,10 +408,8 @@ func TestBoardTupleKeysAndCardUnicodeFallback(t *testing.T) {
 	}
 	for _, s := range []string{"a", "中日", "e\u0301", "[red][\"region\"]\x1b[2J\u009b"} {
 		got := cardText(s)
-		for _, r := range got {
-			if r < 32 || r > 126 {
-				t.Fatalf("unsafe card %q", got)
-			}
+		if got != clean(s) || strings.ContainsAny(got, "\x1b\u009b") {
+			t.Fatalf("unsafe card %q", got)
 		}
 		p := newCardBoard(syntheticBoard(1), nil)
 		p.frame.view.Tasks[0].Title = s
@@ -426,15 +427,21 @@ func TestBoardTupleKeysAndCardUnicodeFallback(t *testing.T) {
 	}
 }
 
-func TestBoardSQLiteFrameCopiesWALDetailsAndReplacement(t *testing.T) {
+func TestBoardGitFrameRestoredCopiesCommittedDetailsAndReplacement(t *testing.T) {
 	dir := t.TempDir()
 	a, b := filepath.Join(dir, "a.db"), filepath.Join(dir, "b.db")
 	store(t, a, "[red][\"region\"] 中 e\u0301\x1b[2J\u009b")
-	data, err := os.ReadFile(a)
+	backupPath := filepath.Join(dir, "snapshot.json")
+	if err := core.Backup(a, backupPath); err != nil {
+		t.Fatal(err)
+	}
+	backupFile, err := os.Open(backupPath)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = os.WriteFile(b, data, 0600); err != nil {
+	err = core.Restore(b, backupFile)
+	backupFile.Close()
+	if err != nil {
 		t.Fatal(err)
 	}
 	f, err := readBoardFrame([]string{a, b}, Filters{})
@@ -467,7 +474,7 @@ func TestBoardSQLiteFrameCopiesWALDetailsAndReplacement(t *testing.T) {
 	}
 	h.cancel()
 	h.finish(t)
-	// Keep a writer open: the read-only connection must see committed WAL data.
+	// Keep an API handle open: a new frame must see the next authority commit.
 	w, err := core.Open(a)
 	if err != nil {
 		t.Fatal(err)
@@ -477,8 +484,8 @@ func TestBoardSQLiteFrameCopiesWALDetailsAndReplacement(t *testing.T) {
 		t.Fatal(err)
 	}
 	task := snap.Tasks["DEMO-0001"]
-	task.Title = "new WAL title"
-	_, err = w.Apply(core.Request{Action: "task.update", ActorID: "operator", TaskID: task.ID, Task: &task, ExpectedRevision: &snap.Revision, OperationID: "wal-update"})
+	task.Title = "new committed title"
+	_, err = w.Apply(core.Request{Action: "task.update", ActorID: "operator", TaskID: task.ID, Task: &task, ExpectedRevision: &snap.Revision, ExpectedCommit: snap.AuthorityCommit, OperationID: "git-update"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -486,11 +493,11 @@ func TestBoardSQLiteFrameCopiesWALDetailsAndReplacement(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if newFrame.view.Tasks[0].Title != "new WAL title" || newFrame.view.Stores[0].Revision <= f.view.Stores[0].Revision {
-		t.Fatal("poll missed WAL commit")
+	if newFrame.view.Tasks[0].Title != "new committed title" || newFrame.view.Stores[0].Revision <= f.view.Stores[0].Revision {
+		t.Fatal("poll missed authority commit")
 	}
 	oldDetail, _ := f.detail(key)
-	if oldDetail != detail || strings.Contains(detail, "new WAL title") {
+	if oldDetail != detail || strings.Contains(detail, "new committed title") {
 		t.Fatal("old frame details changed")
 	}
 	if err = w.Close(); err != nil {
