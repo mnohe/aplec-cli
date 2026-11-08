@@ -5,6 +5,8 @@ Direction clarified 2026-11-07: an Aplec datastore has a named, exclusive Git re
 
 See the link:roadmap.adoc[architecture and MVP roadmap] for the backend contract, current Itur inventory requirements, inert conversion, explicit task admission and per-project activation sequence.
 
+On 2026-11-08 the operator authorized the committed-Git evaluation migration. See link:itur-evaluation-migration-20261108.adoc[its actual source revision, inventory, holds and tooling checks]. The proposal and earlier source observations below remain historical context; the evaluation copy does not transfer live execution authority.
+
 == Managed records and unmanaged resources
 
 Repository ownership and Aplec's managed namespace are different boundaries. The repository is dedicated to coordination and project direction, but it can also contain supporting material Aplec does not manage. Only the declared managed inventory contributes project/task state. A filename, task-ID mention, document heading or front-matter-looking block outside that inventory never registers a task automatically.

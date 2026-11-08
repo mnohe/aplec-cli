@@ -13,6 +13,8 @@ Current boundaries are incomplete. Git implementation and domain operations shar
 
 The proposed destination `D:/Workspace/itur/aplec-db` was absent during this roadmap's read-only check. Itur's source repository was at `b752cc67` with modified and untracked observability evidence. These are observations, not a frozen migration snapshot. The earlier 25-project/298-task Itur conversion is historical qualification, not an inventory of the latest checkout. No Itur migration or worker launch is performed by documenting this roadmap.
 
+Update 2026-11-08: the operator subsequently authorized a committed-Git evaluation migration for board/basic-tooling testing. link:itur-evaluation-migration-20261108.adoc[The migration record] documents the created repository with 28 projects and 364 tasks, retained source evidence and holds on all unfinished work. This completes the evaluation-copy portion of M4; execution admission, project handoff and M5 remain separate work.
+
 == Architectural requirements
 
 === Core and composition

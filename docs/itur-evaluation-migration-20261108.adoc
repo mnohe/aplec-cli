@@ -1,0 +1,47 @@
+= Itur evaluation migration, 2026-11-08
+
+The operator authorized a snapshot and migration for board/basic-tooling tests, then specified committed Git content only. The migrated repository is `D:/Workspace/itur/aplec-db`. The original Itur tracker remains the execution authority; no workers were activated or source tracker files changed by this migration.
+
+== Source and retained evidence
+
+Input is pinned Git commit `23a9fbff08f3b59a10f39bc9bcd28bcd11d33a45` from `D:/Workspace/itur/product`. Extraction read immutable Git blobs, checked their object IDs and recorded SHA-256 hashes. Working-tree, uncommitted and `.tmp` content is excluded from this migration.
+
+The committed snapshot is `D:/Workspace/itur/aplec-db-snapshots/20261108-git-23a9fbff08f3/tree`; its adjacent manifest covers 9,664 files and 217,087,263 bytes. The manifest SHA-256 is `8a33a74a5a58fc0b373b5348180ca633e942841721f2e206450f6defb8ac0507`. Supporting evidence remains in that frozen original layout. The datastore retains 443 original registry/project/tracker/detail documents under `resources/source-reference`, and the full conversion report, source manifest and hold transformations under `resources/migration/20261108`.
+
+Relative source links are retained, not rewritten. Use the full frozen tree for complete original link context. Source history is retained as provenance and recognized history entries; it is not fabricated native Aplec execution history. Source configuration and scripts are inert reference material.
+
+== Imported records and holds
+
+[cols="3,1",options="header"]
+|===
+|Item |Count
+|Projects |28
+|Tasks |364
+|Tasks represented by detail files |333
+|Additional tracker-only tasks |31
+|Historical done / cancelled |289 / 1
+|Unfinished, paused with migration-review holds |74
+|Tasks with original converter unresolved findings |69
+|Reported converter issues |53
+|===
+
+All unfinished tasks receive a distinct unresolved migration-review hold. Existing findings remain intact. All terminal records and other source fields are preserved; native import profiles are assigned without renaming legacy identifiers. There are no current claims, session bindings, ongoing tasks or eligible board rows. Only the local human `operator` is registered; there are no worker/provider configurations or remotes.
+
+The converter conservatively quarantines 37 source completion-verification ambiguities and reports 14 incomplete handoffs and two unlocated details. These findings are distinct from the blanket evaluation holds. Retained narrative does not mean every legacy handoff section has become a structured Aplec step or acceptance criterion; execution requires explicit review and a complete handoff.
+
+StoreID: `adff32a4-811e-45bc-9390-064f70fd22f5`. The import produced revision 2 at authority commit `42b1223e2bb9ecc2b848d8d38807395d52e8781c`; later documentation commits can change the observed commit without changing the operation revision. Use a fresh `show` observation for replacement writes.
+
+== Tooling and checks
+
+The separate executable is `D:/Workspace/itur/aplec-tools/20261108-65e6107/aplec.exe`, SHA-256 `65E6107FAEBA0872FA429756930884A1106B8298306D53B12C22E95B235397CB`. The old Aplec self-development executable/store are not replaced.
+
+* Independent read-only audit passed: every snapshot blob/file hash, source-detail coverage, provenance, prepared hold and final imported project/task/stage was checked.
+* CLI wrappers and doctor passed. Backup/restore reproduced the logical snapshot, and exact import-receipt replay published no additional change.
+* A disposable restored copy passed native four-letter project creation, random native task-ID allocation, imported-task notes and a complete-handoff probe demonstrating that the migration hold rejects readiness without publishing. The actual evaluation datastore stayed unchanged.
+* Windows terminal browsing showed all 364 records, Lanes/Graph, qualified details and filters. Read-only terminal exit passed. The outer automation sandbox could not save preferences outside its writable roots; a separate normal-user write probe confirmed the actual settings directory is writable. Preferences remain outside the datastore.
+
+The destination's `board.cmd` launches the board; `aplec.cmd` supplies the store path for basic CLI commands. Press `w` for all history/planning. Its README includes native authoring examples using a new `PLAY` project; historical lowercase/short project IDs are retained rather than silently renamed.
+
+Machine-local evidence is under `.local/itur-migration-20261108` in the bootstrap worktree. Portable datastore backup and restored-copy rehearsals are under `D:/Workspace/itur/aplec-db-snapshots`. The datastore backup covers its managed records and committed resources, not the separately retained full source snapshot.
+
+This is an evaluation snapshot, not a live Itur handoff or a completed MVP. Further execution follows link:roadmap.adoc[the roadmap]: explicit admission, reviewed bindings and gates, a single-authority project handoff, and source-specific pilot qualification.
