@@ -111,4 +111,4 @@ jobs:
           if [[ "$RUNNER_OS" == "Windows" ]]; then
             binary="$(cygpath -u "$binary")"
           fi
-          "$binary" spec validate --store ../aplec-db
+          "$binary" spec validate --store aplec-db
