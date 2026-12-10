@@ -594,14 +594,16 @@ func TestCASRetryAllowsNotesButRejectsAuthoredChange(t *testing.T) {
 			dir, _ := statePaths(w)
 			os.MkdirAll(dir, 0700)
 			e = applyPending(s, w, &inv, dir)
-			planOnly := change == "note" || change == "steps"
-			if !planOnly && e == nil {
+			// Tags are grouping metadata, while steps are a revisable plan.
+			// Neither changes acceptance; a scope edit still fences this outcome.
+			retryAllowed := change == "note" || change == "steps" || change == "tags"
+			if !retryAllowed && e == nil {
 				t.Fatal("authored change accepted")
 			}
-			if planOnly && (e != nil || inv.Receipt == nil || len(inv.Requests) != 2) {
-				t.Fatalf("note rejected: %v %+v", e, inv)
+			if retryAllowed && (e != nil || inv.Receipt == nil || len(inv.Requests) != 2) {
+				t.Fatalf("metadata or plan edit rejected: %v %+v", e, inv)
 			}
-			if planOnly && inv.Requests[0].ExpectedCommit == inv.Requests[1].ExpectedCommit {
+			if retryAllowed && inv.Requests[0].ExpectedCommit == inv.Requests[1].ExpectedCommit {
 				t.Fatal("CAS retry did not refresh its committed observation")
 			}
 		})
