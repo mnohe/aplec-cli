@@ -145,8 +145,21 @@ func TestResourceProbeFailedObservationIsCachedAndPassingProbeResumes(t *testing
 	if err != nil {
 		t.Fatal(err)
 	}
-	if task := snapshot.Tasks["DEMO-000001"]; task.State != "done" || len(sessionFiles(t, path)) != 1 {
-		t.Fatalf("passing probe did not release the resource gate: %+v", task)
+	sessions := sessionFiles(t, path)
+	launched := 0
+	for _, session := range sessions {
+		if session.PID > 0 {
+			launched++
+			continue
+		}
+		// Initial authority binding can invalidate the guarded claim before
+		// process creation. Its retained unclaimed audit record is not a launch.
+		if session.Status != "unclaimed" {
+			t.Fatalf("passing probe left an unresolved prelaunch session: %+v", session)
+		}
+	}
+	if task := snapshot.Tasks["DEMO-000001"]; task.State != "done" || launched != 1 {
+		t.Fatalf("passing probe did not dispatch exactly one worker: task=%+v sessions=%+v", task, sessions)
 	}
 }
 
