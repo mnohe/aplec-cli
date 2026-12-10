@@ -170,6 +170,16 @@ func TestResourceOperationsShareCapacityAndStopBeforeRelease(t *testing.T) {
 	first, second := newOperationWorker(t, pool), newOperationWorker(t, pool)
 	observed := map[string]string{}
 	for _, worker := range []operationTestWorker{first, second} {
+		// First use durably pins the physical admission pool. Observe the
+		// authority after that one-time setup so this test can still prove
+		// that executing and cancelling operations adds no coordination edits.
+		snapshot, err := worker.store.Snapshot()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := ensureResourceAuthority(Config{ResourceDirectory: pool}, worker.worker.Store, snapshot, operationTestResource); err != nil {
+			t.Fatal(err)
+		}
 		authority, err := core.ReadAuthority(worker.worker.Store)
 		if err != nil {
 			t.Fatal(err)
