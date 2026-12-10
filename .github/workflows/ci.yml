@@ -12,6 +12,14 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check out the authoritative specification database
+        env:
+          APLEC_SPEC_DATABASE_URL: ${{ vars.APLEC_SPEC_DATABASE_URL }}
+          APLEC_SPEC_DATABASE_READ_TOKEN: ${{ secrets.APLEC_SPEC_DATABASE_READ_TOKEN }}
+          APLEC_SPEC_DATABASE_USERNAME: ${{ vars.APLEC_SPEC_DATABASE_USERNAME }}
+        run: python scripts/checkout_spec_database.py --destination ../aplec-db
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
