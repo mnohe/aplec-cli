@@ -10,9 +10,12 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/mnohe/aplec/internal/processutil"
 )
 
 const AuthorityRef = "refs/heads/aplec"
@@ -29,7 +32,8 @@ func gitEnv(extra ...string) []string {
 	var env []string
 	for _, entry := range os.Environ() {
 		key, _, _ := strings.Cut(entry, "=")
-		if !strings.HasPrefix(strings.ToUpper(key), "GIT_") {
+		identity := slices.Contains([]string{"GIT_AUTHOR_NAME", "GIT_AUTHOR_EMAIL", "GIT_AUTHOR_DATE", "GIT_COMMITTER_NAME", "GIT_COMMITTER_EMAIL", "GIT_COMMITTER_DATE"}, strings.ToUpper(key))
+		if identity || !strings.HasPrefix(strings.ToUpper(key), "GIT_") {
 			env = append(env, entry)
 		}
 	}
@@ -61,9 +65,16 @@ func (b *gitOutputBuffer) Write(p []byte) (int, error) {
 }
 
 func gitRunContextBound(ctx context.Context, root string, input []byte, extraEnv []string, limit int64, args ...string) ([]byte, error) {
-	full := []string{"--no-replace-objects", "--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "commit.gpgSign=false", "-c", "core.fsync=committed", "-c", "core.fsyncMethod=fsync", "-C", root}
+	return gitOutput(ctx, "", []string{"-C", root}, input, extraEnv, limit, args...)
+}
+
+func gitOutput(ctx context.Context, directory string, location []string, input []byte, extraEnv []string, limit int64, args ...string) ([]byte, error) {
+	full := []string{"--no-replace-objects", "--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "commit.gpgSign=false", "-c", "core.fsync=committed", "-c", "core.fsyncMethod=fsync"}
+	full = append(full, location...)
 	full = append(full, args...)
 	cmd := exec.CommandContext(ctx, "git", full...)
+	processutil.HideWindow(cmd)
+	cmd.Dir = directory
 	cmd.WaitDelay = 2 * time.Second
 	cmd.Env = gitEnv(extraEnv...)
 	if input != nil {
@@ -86,7 +97,31 @@ func gitText(root string, args ...string) (string, error) {
 func dedicatedRoot(path string) (string, error) {
 	return dedicatedRootContext(context.Background(), path)
 }
+
+// An explicit working directory lets a reader stay in its permitted execution
+// directory while reading the designated store through its existing read access.
+type authorityReader struct {
+	directory string
+}
+
+func (r authorityReader) run(ctx context.Context, root string, input []byte, args ...string) ([]byte, error) {
+	if r.directory == "" {
+		return gitRunContext(ctx, root, input, nil, args...)
+	}
+	location := []string{"--git-dir=" + filepath.Join(root, ".git"), "--work-tree=" + root}
+	return gitOutput(ctx, r.directory, location, input, nil, maxCanonicalTreeBytes+32*1024*1024, args...)
+}
+
+func (r authorityReader) text(ctx context.Context, root string, args ...string) (string, error) {
+	raw, err := r.run(ctx, root, nil, args...)
+	return strings.TrimSpace(string(raw)), err
+}
+
 func dedicatedRootContext(ctx context.Context, path string) (string, error) {
+	return (authorityReader{}).dedicatedRoot(ctx, path)
+}
+
+func (r authorityReader) dedicatedRoot(ctx context.Context, path string) (string, error) {
 	absolute, err := filepath.Abs(path)
 	if err != nil {
 		return "", err
@@ -106,7 +141,28 @@ func dedicatedRootContext(ctx context.Context, path string) (string, error) {
 	if _, e := os.Lstat(filepath.Join(absolute, ".git", "commondir")); e == nil {
 		return "", fmt.Errorf("store must not share a Git common directory")
 	}
-	admin, err := gitTextContext(ctx, absolute, "rev-parse", "--path-format=absolute", "--absolute-git-dir", "--git-common-dir")
+	if r.directory != "" {
+		// --work-tree overrides these configuration values. Check the original
+		// topology before trusting the explicit Git locations.
+		bare, err := r.text(ctx, absolute, "config", "--type=bool", "--default=false", "--get", "core.bare")
+		if err != nil {
+			return "", err
+		}
+		if bare != "false" {
+			return "", fmt.Errorf("store must be a dedicated non-bare Git repository")
+		}
+		worktree, err := r.text(ctx, absolute, "config", "--path", "--default="+absolute, "--get", "core.worktree")
+		if err != nil {
+			return "", err
+		}
+		if !filepath.IsAbs(worktree) {
+			worktree = filepath.Join(absolute, ".git", worktree)
+		}
+		if !samePath(worktree, absolute) {
+			return "", fmt.Errorf("configured Git worktree differs from the dedicated store")
+		}
+	}
+	admin, err := r.text(ctx, absolute, "rev-parse", "--path-format=absolute", "--absolute-git-dir", "--git-common-dir")
 	if err != nil {
 		return "", err
 	}
@@ -114,14 +170,14 @@ func dedicatedRootContext(ctx context.Context, path string) (string, error) {
 	if len(dirs) != 2 || !samePath(dirs[0], filepath.Join(absolute, ".git")) || !samePath(dirs[1], filepath.Join(absolute, ".git")) {
 		return "", fmt.Errorf("store does not own its Git common directory")
 	}
-	top, err := gitTextContext(ctx, absolute, "rev-parse", "--show-toplevel")
+	top, err := r.text(ctx, absolute, "rev-parse", "--show-toplevel")
 	if err != nil {
 		return "", err
 	}
 	if !samePath(top, absolute) {
 		return "", fmt.Errorf("store path is not the dedicated Git top level")
 	}
-	bare, err := gitTextContext(ctx, absolute, "rev-parse", "--is-bare-repository")
+	bare, err := r.text(ctx, absolute, "rev-parse", "--is-bare-repository")
 	if err != nil || bare != "false" {
 		return "", fmt.Errorf("store must be a dedicated non-bare Git repository")
 	}
@@ -137,7 +193,16 @@ func readTree(root, commit string) (map[string]canonicalFile, error) {
 	return readTreeContext(context.Background(), root, commit)
 }
 func readTreeContext(ctx context.Context, root, commit string) (map[string]canonicalFile, error) {
-	listing, err := gitRunContext(ctx, root, nil, nil, "ls-tree", "-r", "-l", "-z", commit)
+	return (authorityReader{}).readTree(ctx, root, commit)
+}
+
+func (r authorityReader) readTree(ctx context.Context, root, commit string, selectedPaths ...string) (map[string]canonicalFile, error) {
+	args := []string{"ls-tree", "-r", "-l", "-z", commit}
+	if len(selectedPaths) > 0 {
+		args = append(args, "--")
+		args = append(args, selectedPaths...)
+	}
+	listing, err := r.run(ctx, root, nil, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -180,7 +245,7 @@ func readTreeContext(ctx context.Context, root, commit string) (map[string]canon
 		return files, nil
 	}
 	input := []byte(strings.Join(ids, "\n") + "\n")
-	raw, err := gitRunContext(ctx, root, input, nil, "cat-file", "--batch")
+	raw, err := r.run(ctx, root, input, "cat-file", "--batch")
 	if err != nil {
 		return nil, err
 	}
@@ -218,27 +283,37 @@ func loadAuthority(path string) (Authority, map[string]canonicalFile, []receipt,
 	return loadAuthorityContext(context.Background(), path)
 }
 func loadAuthorityContext(ctx context.Context, path string) (Authority, map[string]canonicalFile, []receipt, error) {
-	root, err := dedicatedRootContext(ctx, path)
+	return (authorityReader{}).load(ctx, path)
+}
+
+func (r authorityReader) load(ctx context.Context, path string) (Authority, map[string]canonicalFile, []receipt, error) {
+	root, err := r.dedicatedRoot(ctx, path)
 	if err != nil {
 		return Authority{}, nil, nil, err
 	}
-	if symbolic, err := gitTextContext(ctx, root, "symbolic-ref", "-q", AuthorityRef); err == nil && symbolic != "" {
+	if symbolic, err := r.text(ctx, root, "symbolic-ref", "-q", AuthorityRef); err == nil && symbolic != "" {
 		return Authority{}, nil, nil, fmt.Errorf("authority ref must be direct, not symbolic")
 	}
-	commit, err := gitTextContext(ctx, root, "rev-parse", "--verify", AuthorityRef+"^{commit}")
+	commit, err := r.text(ctx, root, "rev-parse", "--verify", AuthorityRef+"^{commit}")
 	if err != nil {
 		return Authority{}, nil, nil, fmt.Errorf("missing Aplec authority ref: %w", err)
 	}
-	files, err := readTreeContext(ctx, root, commit)
+	files, err := r.readTree(ctx, root, commit)
 	if err != nil {
 		return Authority{}, nil, nil, err
 	}
-	snapshot, receipts, err := decodeFiles(files)
+	snapshot, receipts, err := decodeFiles(files, func(s *Snapshot) error { return r.hydrateSpecifications(ctx, root, commit, files, s) })
 	if err != nil {
 		return Authority{}, nil, nil, err
 	}
 	snapshot.AuthorityCommit = commit
-	snapshot.TaskProblems = submissionProblems(snapshot, receipts)
+	snapshot.ReconciledCommit, err = r.reconciliationTag(ctx, root)
+	if err != nil {
+		return Authority{}, nil, nil, err
+	}
+	find := submissionResults(receipts)
+	snapshot.proofProblems = dependencyReceiptProblems(snapshot, find)
+	snapshot.TaskProblems = taskSubmissionProblems(snapshot, find)
 	return Authority{Path: root, Ref: AuthorityRef, Commit: commit, Snapshot: snapshot}, files, receipts, nil
 }
 
@@ -254,6 +329,17 @@ func ReadAuthorityContext(ctx context.Context, path string) (Authority, error) {
 	}
 	authority.CheckoutWarning = checkoutWarningContext(ctx, authority.Path, authority.Commit)
 	return authority, nil
+}
+
+// ReadCommittedAuthorityFrom reads the designated ref with Git processes
+// running in directory. It only examines committed objects and repository
+// metadata, so its result carries no checkout status or index warning.
+func ReadCommittedAuthorityFrom(ctx context.Context, path, directory string) (Authority, error) {
+	if !filepath.IsAbs(path) || !filepath.IsAbs(directory) {
+		return Authority{}, fmt.Errorf("store and Git working directory must be absolute")
+	}
+	authority, _, _, err := (authorityReader{directory: directory}).load(ctx, path)
+	return authority, err
 }
 func checkoutWarning(root, commit string) string {
 	return checkoutWarningContext(context.Background(), root, commit)
@@ -273,7 +359,18 @@ func checkoutWarningContext(ctx context.Context, root, commit string) string {
 	}
 	return ""
 }
-func publishTree(root, parent string, files map[string]canonicalFile, message, actor string, initial ...bool) (published string, err error) {
+
+type gitPublication struct {
+	Initial        bool
+	SpecRevisionID string
+	Reconciled     *string // Original lightweight-tag object ID; empty means absent.
+}
+
+func publishTree(root, parent string, files map[string]canonicalFile, message, _ string, initial ...bool) (string, error) {
+	return publishGitTree(root, parent, files, message, gitPublication{Initial: len(initial) > 0 && initial[0]})
+}
+
+func publishGitTree(root, parent string, files map[string]canonicalFile, message string, options gitPublication) (published string, err error) {
 	if err := validateFileMap(files); err != nil {
 		return "", err
 	}
@@ -283,7 +380,7 @@ func publishTree(root, parent string, files map[string]canonicalFile, message, a
 	}
 	defer lock.Close()
 	expected := parent
-	if len(initial) > 0 && initial[0] {
+	if options.Initial {
 		expected = ""
 	}
 	// Inspect failures only while the evaluated parent is still known. Permission
@@ -302,6 +399,15 @@ func publishTree(root, parent string, files map[string]canonicalFile, message, a
 	}
 	if current != expected {
 		return "", fmt.Errorf("%w: authority changed before object publication", ErrStale)
+	}
+	if options.Reconciled != nil {
+		actual, e := (authorityReader{}).reconciliationTag(context.Background(), root)
+		if e != nil {
+			return "", e
+		}
+		if actual != *options.Reconciled {
+			return "", fmt.Errorf("%w: reconciliation tag changed", ErrStale)
+		}
 	}
 	gitDir := filepath.Join(root, ".git")
 	temp, err := os.CreateTemp(gitDir, "aplec-index-*")
@@ -359,27 +465,52 @@ func publishTree(root, parent string, files map[string]canonicalFile, message, a
 	if err != nil {
 		return "", err
 	}
+	if strings.ContainsRune(message, 0) {
+		return "", fmt.Errorf("Git commit message cannot contain NUL")
+	}
+	if options.SpecRevisionID != "" {
+		if !validSpecRevisionID(options.SpecRevisionID) {
+			return "", fmt.Errorf("invalid specification revision ID")
+		}
+		specTree, e := gitText(root, "rev-parse", "--verify", strings.TrimSpace(string(tree))+":"+SpecificationDirectory)
+		if e != nil {
+			return "", fmt.Errorf("durable specification reference requires a specs/ tree: %w", e)
+		}
+		message += "\nSpec-Revision-ID: " + options.SpecRevisionID + "\nSpec-Tree: " + specTree
+	}
 	args := []string{"commit-tree", strings.TrimSpace(string(tree))}
 	if parent != "" {
 		args = append(args, "-p", parent)
 	}
-	if strings.TrimSpace(actor) == "" {
-		return "", fmt.Errorf("commit attribution is required")
-	}
-	actor = strings.NewReplacer("\n", " ", "\r", " ", "<", "[", ">", "]").Replace(actor)
-	sum := fmt.Sprintf("%x", sha256Bytes([]byte(actor)))
-	authorEnv := []string{"GIT_AUTHOR_NAME=" + actor, "GIT_COMMITTER_NAME=" + actor, "GIT_AUTHOR_EMAIL=" + sum[:16] + "@aplec.invalid", "GIT_COMMITTER_EMAIL=" + sum[:16] + "@aplec.invalid"}
-	commit, err := gitRun(root, []byte(message+"\n"), authorEnv, args...)
+	// Git resolves the caller's configured identity. Aplec never manufactures an
+	// author from coordination labels; Git identity itself is not authentication.
+	commit, err := gitRun(root, []byte(message+"\n"), nil, args...)
 	if err != nil {
 		return "", err
 	}
 	oid := strings.TrimSpace(string(commit))
 	old := parent
-	if old == "" || len(initial) > 0 && initial[0] {
+	if old == "" || options.Initial {
 		old = strings.Repeat("0", len(oid))
 	}
-	if _, err = gitRun(root, nil, nil, "update-ref", "--no-deref", AuthorityRef, oid, old); err != nil {
-		return "", err
+	if options.Reconciled == nil {
+		if _, err = gitRun(root, nil, nil, "update-ref", "--no-deref", AuthorityRef, oid, old); err != nil {
+			return "", err
+		}
+	} else {
+		previous := *options.Reconciled
+		if previous == "" {
+			previous = strings.Repeat("0", len(oid))
+		}
+		transaction := "start\nupdate " + AuthorityRef + " " + oid + " " + old + "\nupdate " + ReconciliationRef + " " + oid + " " + previous + "\nprepare\ncommit\n"
+		if _, err = gitRun(root, []byte(transaction), nil, "update-ref", "--no-deref", "--stdin"); err != nil {
+			current, readErr := gitText(root, "rev-parse", "--verify", AuthorityRef)
+			tag, tagErr := (authorityReader{}).reconciliationTag(context.Background(), root)
+			if readErr == nil && tagErr == nil && (current != expected || tag != *options.Reconciled) {
+				return "", fmt.Errorf("%w: authority or reconciliation tag changed during publication", ErrStale)
+			}
+			return "", err
+		}
 	}
 	return oid, nil
 }

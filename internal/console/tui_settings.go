@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+
+	"github.com/mnohe/aplec/internal/pathutil"
 )
 
 // Resolve the existing ancestor as well as the final file. A not-yet-created
@@ -32,7 +34,7 @@ func resolvedSettingsPath(path string) (string, error) {
 		suffix = append(suffix, filepath.Base(current))
 		current = parent
 	}
-	current, err = filepath.EvalSymlinks(current)
+	current, err = pathutil.Resolve(current)
 	if err != nil {
 		return "", err
 	}

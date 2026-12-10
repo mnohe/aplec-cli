@@ -1,0 +1,18 @@
+= Aplec 0.1.0 MVP
+:revdate: 2026-12-10
+
+This baseline supports development of Itur through Aplec. Its scope is the link:../../aplec-db/specs/cli/cli.adoc[public CLI contract]: explicit specification assessment, retained reconciliation plans, task and queue coordination, guarded RPC, Windows provider execution, bounded worker jobs and fenced resource custody. Specifications remain authoritative in the selected database. Independent assessment is optional; task completion does not establish conformance by itself.
+
+The datastore uses format 2 with deterministic managed-record discovery, separate store/task histories, dedicated assessment and reconciliation records, reconstructed permanent ID reservations and only additional reservations in store metadata. Format 2 is the only supported persisted layout. Historical commits and backups using this layout remain readable and retain exact receipt bytes; other format versions are rejected.
+
+== Use and known limits
+
+Use the committed CLI and standalone worker sources together with the recorded specification revision. Build executables from those inputs and retain their identities. Keep machine configuration, credentials, runtime directories and raw project datastores outside source commits. The CLI's `worker` entry point forwards to its sibling standalone worker executable.
+
+Finding challenges require the original live input routes to remain unchanged. Historical offline challenge replay is a subsequent improvement. Windows provider execution and Linux worker0 jobs have separate execution boundaries; Linux worker0 is not qualified to host LLM sessions. Source-level or protocol-fixture tests do not replace observations from an advertised execution environment. Release evidence records remaining skipped and unassessed variants explicitly.
+
+== Versioning and follow-up
+
+The initial MVP is `0.1.0`. Correctness fixes and small workflow improvements use `0.1.1`, `0.1.2` and later patch versions. Material changes to the CLI, workflow or storage contract use a new minor version such as `0.2.0`. Preserve retained coordination data, permanent identities and replay semantics; supply conversion when a persisted layout changes. Itur development should supply bounded, reproducible defect reports and evidence for these follow-up releases.
+
+The MVP baseline is a local release decision. A Git tag does not authorize publication, pushing or deployment.

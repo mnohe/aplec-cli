@@ -1,10 +1,10 @@
 package diagnostics
 
 import (
-	"aplec/internal/agentcli"
-	"aplec/internal/core"
-	"aplec/internal/runner"
 	"fmt"
+	"github.com/mnohe/aplec/internal/agentcli"
+	"github.com/mnohe/aplec/internal/core"
+	"github.com/mnohe/aplec/internal/runner"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -55,13 +55,6 @@ func checkConfig(r *Result, c runner.Config, stores []inspected) {
 		}
 		if st == nil {
 			r.add("error", "command_store", source, "Command must name an explicit store among the selected stores.")
-		} else if st.snap.StoreID != "" {
-			if _, ok := st.snap.Projects[cmd.ProjectID]; !ok {
-				r.add("error", "command_project", source, "Command project is absent from its selected store.")
-			}
-			if _, ok := st.snap.Actors[cmd.ActorID]; !ok {
-				r.add("error", "command_actor", source, "Command actor is not registered in its selected store.")
-			}
 		}
 		checkPath(r, cmd.Executable, false, source+" executable")
 		checkPath(r, cmd.Directory, true, source+" directory")
@@ -185,7 +178,7 @@ func scopeCommands(c *runner.Config, path, project, role string) []runner.Comman
 	if c != nil {
 		for _, cmd := range c.Commands {
 			p, err := canonical(cmd.Store)
-			if err == nil && p == path && cmd.ProjectID == project && commandRole(cmd) == role {
+			if err == nil && p == path && (cmd.Project == "" || cmd.Project == project) && commandRole(cmd) == role {
 				commands = append(commands, cmd)
 			}
 		}
@@ -194,15 +187,15 @@ func scopeCommands(c *runner.Config, path, project, role string) []runner.Comman
 	return commands
 }
 func inspectCoverage(r *Result, st inspected, c *runner.Config) {
-	projects := make([]string, 0, len(st.snap.Projects))
-	for id := range st.snap.Projects {
+	projects := make([]string, 0, len(st.snap.Groupings()))
+	for id := range st.snap.Groupings() {
 		projects = append(projects, id)
 	}
 	sort.Strings(projects)
 	for _, project := range projects {
-		verification := core.VerificationEnabled(st.snap, core.Task{ProjectID: project})
+		verification := core.VerificationEnabled(st.snap, core.Task{Project: project})
 		for _, t := range st.snap.Tasks {
-			if t.ProjectID == project && core.VerificationEnabled(st.snap, t) {
+			if t.Project == project && core.VerificationEnabled(st.snap, t) {
 				verification = true
 			}
 		}

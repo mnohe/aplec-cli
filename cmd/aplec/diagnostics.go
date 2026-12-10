@@ -1,9 +1,9 @@
 package main
 
 import (
-	"aplec/internal/diagnostics"
-	"aplec/internal/runner"
 	"fmt"
+	"github.com/mnohe/aplec/internal/diagnostics"
+	"github.com/mnohe/aplec/internal/runner"
 	"io"
 )
 

@@ -1,10 +1,10 @@
 package diagnostics
 
 import (
-	"aplec/internal/agentcli"
-	"aplec/internal/core"
-	"aplec/internal/runner"
 	"encoding/hex"
+	"github.com/mnohe/aplec/internal/agentcli"
+	"github.com/mnohe/aplec/internal/core"
+	"github.com/mnohe/aplec/internal/runner"
 	"os"
 	"path/filepath"
 	"sort"
@@ -19,7 +19,7 @@ type nativeRecord struct {
 	ConfigDigest    string `json:"config_digest"`
 	StoreID         string `json:"store_id"`
 	TaskID          string `json:"task_id"`
-	ActorID         string `json:"actor_id"`
+	ExecutionKey    string `json:"execution_key"`
 	Role            string `json:"role"`
 	SessionID       string `json:"session_id"`
 	Directory       string `json:"directory"`
@@ -69,7 +69,7 @@ func inspectNative(r *Result, st inspected) {
 		path := filepath.Join(dir, e.Name())
 		var native nativeRecord
 		readErr := readMetadata(filepath.Join(path, "native.json"), &native)
-		if e.IsDir() && readErr == nil && native.StoreID == st.snap.StoreID && native.SessionID == sid && retiredBinding(st.snap, native.TaskID, native.ActorID, sid) {
+		if e.IsDir() && readErr == nil && native.StoreID == st.snap.StoreID && native.SessionID == sid && retiredBinding(st.snap, native.TaskID, native.ExecutionKey, sid) {
 			r.add("info", "native_retired", path, "Explicitly retired native runtime evidence is historical and inert; original task and provider bindings are preserved and cannot authorize continuation.")
 			continue
 		}
@@ -80,18 +80,18 @@ func inspectNative(r *Result, st inspected) {
 		}
 		if !ok {
 			task, exists := st.snap.Tasks[native.TaskID]
-			if readErr != nil || !exists || native.StoreID != st.snap.StoreID || native.SessionID != sid || native.Version != 1 || !oneOf(native.Provider, "codex", "claude") || !validDigest(native.ConfigDigest) || st.snap.Actors[native.ActorID].ID == "" || !oneOf(native.Role, "implementer", "verifier") || !filepath.IsAbs(native.Directory) {
+			if readErr != nil || !exists || native.StoreID != st.snap.StoreID || native.SessionID != sid || native.Version != 1 || !oneOf(native.Provider, "codex", "claude") || !validDigest(native.ConfigDigest) || native.ExecutionKey == "" || !oneOf(native.Role, "implementer", "verifier") || !filepath.IsAbs(native.Directory) {
 				r.add("error", "native_foreign", path, "Native runtime metadata does not match a current task or an explicitly retired binding in this store.")
 				continue
 			}
-			if (task.Sessions[native.ActorID] == sid || task.Claim != nil && task.Claim.SessionID == sid) && intendedMonitoredContinuation(st, task, native.ActorID, native.Role, sid) {
+			if (task.Sessions[native.ExecutionKey] == sid || task.Claim != nil && task.Claim.SessionID == sid) && intendedMonitoredContinuation(st, task, native.ExecutionKey, native.Role, sid) {
 				r.add("error", "native_runner_missing", path, "Configured monitored native continuation has no valid runner record; inspect matching metadata before monitor resumption.")
 			} else {
 				r.add("info", "native_monitoring_unknown", path, "Native evidence has no runner observation; standalone/manual execution remains valid and monitored ownership is unknown.")
 			}
 			// Validate native evidence using its own qualified identity. This does
 			// not create a runner observation or supply a dispatchable session.
-			s = runner.Session{StoreID: native.StoreID, TaskID: native.TaskID, ActorID: native.ActorID, Role: native.Role, SessionID: native.SessionID, Directory: native.Directory}
+			s = runner.Session{StoreID: native.StoreID, TaskID: native.TaskID, ExecutionKey: native.ExecutionKey, Role: native.Role, SessionID: native.SessionID, Directory: native.Directory}
 		}
 		inspectNativeSession(r, st, s, path)
 	}
@@ -114,7 +114,7 @@ func inspectNativeSession(r *Result, st inspected, s runner.Session, dir string)
 		r.add("error", "native_malformed", path, "Native binding is missing, unreadable, oversized or malformed.")
 		return
 	}
-	if native.Version != 1 || !oneOf(native.Provider, "codex", "claude") || !validDigest(native.ConfigDigest) || native.StoreID != st.snap.StoreID || native.TaskID != s.TaskID || native.ActorID != s.ActorID || native.Role != s.Role || native.SessionID != s.SessionID || filepath.Clean(native.Directory) != filepath.Clean(s.Directory) || (!validIdentifier(native.NativeSessionID) && native.NativeSessionID != "") || (!validIdentifier(native.Invocation) && native.Invocation != "") {
+	if native.Version != 1 || !oneOf(native.Provider, "codex", "claude") || !validDigest(native.ConfigDigest) || native.StoreID != st.snap.StoreID || native.TaskID != s.TaskID || native.ExecutionKey != s.ExecutionKey || native.Role != s.Role || native.SessionID != s.SessionID || filepath.Clean(native.Directory) != filepath.Clean(s.Directory) || (!validIdentifier(native.NativeSessionID) && native.NativeSessionID != "") || (!validIdentifier(native.Invocation) && native.Invocation != "") {
 		r.add("error", "native_foreign", path, "Native binding does not match the retained store/task/actor/role/session/directory or its v1 schema; safe continuation is unproven.")
 		return
 	}
@@ -155,7 +155,7 @@ func inspectNativeSession(r *Result, st inspected, s runner.Session, dir string)
 			r.add("warning", "invocation_failed", file, "Retained historical provider invocation failed; inspect its raw output. Failure does not establish task completion.")
 		}
 		for _, req := range inv.Requests {
-			if req.OperationID != "worker:"+inv.ID || req.ActorID != s.ActorID || req.TaskID != s.TaskID || req.ExpectedRevision == nil || *req.ExpectedRevision < 0 {
+			if req.OperationID != "worker:"+inv.ID || req.ExecutionKey != s.ExecutionKey || req.TaskID != s.TaskID || req.ExpectedRevision == nil || *req.ExpectedRevision < 0 {
 				r.add("error", "invocation_request_binding", file, "Retained outcome request does not match its invocation, task, actor or CAS revision.")
 				break
 			}
@@ -164,7 +164,7 @@ func inspectNativeSession(r *Result, st inspected, s runner.Session, dir string)
 			receipt := inv.Receipt
 			matched := false
 			for _, event := range st.snap.Tasks[s.TaskID].History {
-				if event.OperationID == receipt.OperationID && event.Revision == receipt.Revision && event.Action == receipt.Action && event.ActorID == s.ActorID {
+				if event.OperationID == receipt.OperationID && event.Revision == receipt.Revision && event.Action == receipt.Action && event.ExecutionKey == s.ExecutionKey {
 					matched = true
 					break
 				}

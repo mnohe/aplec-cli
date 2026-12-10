@@ -1,0 +1,14 @@
+= Configured provider execution
+
+See link:../../aplec-db/specs/provider_execution.adoc[the provider execution contract] and link:../../aplec-db/specs/cli/cli.adoc[the CLI contract] for normative behavior. Aplec launches configured implementer or verifier commands through the store-scoped work operation. Provider commands and credentials come from trusted YAML configuration; task content and provider output cannot select a datastore, claim, executable or permission.
+
+Run work using the exact daemon configuration and claimed context supplied by the coordinator:
+
+[source,shell]
+----
+aplec work --config daemon.yaml --context context.yaml
+----
+
+The provider returns a structured outcome. The coordinator validates its claim, task baseline, evidence and allowed transition before committing the result. A process exit is not a task submission or conformance pass. Preserve the configured runtime directory and unresolved custody when an invocation is interrupted; do not retry an uncertain attempt until its original execution is settled.
+
+The separate standalone `aplec-worker` service owns bounded host jobs and deliverables. Its frontend is `aplec worker COMMAND`; it is not a provider-session adapter. See link:../../aplec-db/specs/worker/architecture.adoc[the standalone worker architecture] for its trust boundary and lifecycle.

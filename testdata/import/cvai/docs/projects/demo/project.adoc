@@ -1,3 +1,0 @@
-= Example verification
-:project-id: demo
-:status: ongoing

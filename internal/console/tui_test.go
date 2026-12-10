@@ -1,10 +1,10 @@
 package console
 
 import (
-	"aplec/internal/core"
 	"context"
 	"errors"
 	"fmt"
+	"github.com/mnohe/aplec/internal/core"
 	"os"
 	"path/filepath"
 	"strings"
@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/gdamore/tcell/v2"
+	"github.com/mnohe/tuingo"
 	"github.com/rivo/tview"
 )
 
@@ -21,6 +22,19 @@ type boardObservation struct {
 	counts                               [3]int
 	focus, scroll, width, height         int
 	err                                  bool
+}
+
+func renderTestBlocks(blocks []tuingo.Block, width int) string {
+	var lines []string
+	for _, block := range blocks {
+		lines = append(lines, block.Render(width)...)
+	}
+	return strings.Join(lines, "\n")
+}
+
+func (f boardFrame) detail(key string) (string, bool) {
+	blocks, ok := f.detailBlocks(key)
+	return renderTestBlocks(blocks, 100), ok
 }
 
 type boardHarness struct {
@@ -50,6 +64,10 @@ func startBoard(t *testing.T, f boardFrame, load func() (boardFrame, error), int
 		}
 		if v, ok := b.overlay.(*tview.TextView); ok {
 			o.detail = v.GetText(false)
+			o.scroll, _ = v.GetScrollOffset()
+		}
+		if v, ok := b.overlay.(*tuingo.TextBox); ok {
+			o.detail = v.GetText(true)
 			o.scroll, _ = v.GetScrollOffset()
 		}
 		o.width, o.height = s.Size()
@@ -85,7 +103,12 @@ func startBoard(t *testing.T, f boardFrame, load func() (boardFrame, error), int
 
 func (h *boardHarness) next(t *testing.T, match func(boardObservation) bool) boardObservation {
 	t.Helper()
-	deadline := time.NewTimer(5 * time.Second)
+	return h.nextWithin(t, 5*time.Second, match)
+}
+
+func (h *boardHarness) nextWithin(t *testing.T, limit time.Duration, match func(boardObservation) bool) boardObservation {
+	t.Helper()
+	deadline := time.NewTimer(limit)
 	defer deadline.Stop()
 	for {
 		select {
@@ -103,7 +126,18 @@ func (h *boardHarness) next(t *testing.T, match func(boardObservation) bool) boa
 }
 func (h *boardHarness) key(t *testing.T, key tcell.Key, r rune) boardObservation {
 	t.Helper()
-	h.b.app.QueueEvent(tcell.NewEventKey(key, r, 0))
+	// Drop earlier draw notifications on the application loop before enqueueing
+	// this event. Otherwise a stale frame can acknowledge an unprocessed key.
+	h.b.app.QueueUpdate(func() {
+		for {
+			select {
+			case <-h.draws:
+			default:
+				h.b.app.QueueEvent(tcell.NewEventKey(key, r, 0))
+				return
+			}
+		}
+	})
 	return h.next(t, func(boardObservation) bool { return true })
 }
 func (h *boardHarness) rune(t *testing.T, r rune) boardObservation { return h.key(t, tcell.KeyRune, r) }
@@ -123,7 +157,7 @@ func (h *boardHarness) finish(t *testing.T) {
 func syntheticBoard(n int) boardFrame {
 	f := boardFrame{view: View{Stores: []StoreView{{Path: "/first", StoreID: "same", Revision: 7}, {Path: "/copy", StoreID: "same", Revision: 7}}}, snapshots: map[string]core.Snapshot{}}
 	for _, path := range []string{"/first", "/copy"} {
-		snap := core.Snapshot{StoreID: "same", Revision: 7, Projects: map[string]core.Project{"DEMO": {ID: "DEMO"}}, Tasks: map[string]core.Task{}}
+		snap := core.Snapshot{StoreID: "same", Revision: 7, Tasks: map[string]core.Task{}}
 		f.projects = append(f.projects, boardProject{tuple(path, "same", "DEMO"), path + " | same | DEMO"})
 		for i := 0; i < n; i++ {
 			state := "planning"
@@ -133,9 +167,13 @@ func syntheticBoard(n int) boardFrame {
 			if i == 2 {
 				state = "done"
 			}
-			r := Row{StorePath: path, StoreID: "same", ProjectID: "DEMO", TaskID: fmt.Sprintf("DEMO-%04d", i), Title: fmt.Sprintf("task %d", i), State: state, Status: state}
+			r := Row{StorePath: path, StoreID: "same", Project: "DEMO", TaskID: fmt.Sprintf("DEMO-%06d", i), Title: fmt.Sprintf("task %d", i), State: state, Status: state}
 			f.view.Tasks = append(f.view.Tasks, r)
-			task := core.Task{ID: r.TaskID, ProjectID: r.ProjectID, Title: r.Title, State: state}
+			task := core.Task{ID: r.TaskID, Project: r.Project, Title: r.Title, State: state}
+			task.Scope, task.AcceptanceCriteria, task.SpecificationState = "Bounded fixture", []string{"Checked result"}, "planned"
+			if state == "done" {
+				task.Outcome = "done"
+			}
 			for j := 0; j < 100; j++ {
 				task.Steps = append(task.Steps, "Scope line")
 			}
@@ -212,11 +250,11 @@ func TestBoardSimulationNavigationSearchProjectsDetailsAndResize(t *testing.T) {
 	}
 	h.rune(t, '/')
 	h.rune(t, '\u009b') // A terminal control delivered as text must not enter the field.
-	for _, r := range "DEMO-0079" {
+	for _, r := range "DEMO-000079" {
 		h.rune(t, r)
 	}
 	o = h.key(t, tcell.KeyEnter, 0)
-	if o.query != "DEMO-0079" || o.counts[0] != 1 {
+	if o.query != "DEMO-000079" || o.counts[0] != 1 {
 		t.Fatal("ID search failed")
 	}
 	h.rune(t, '/')
@@ -400,7 +438,7 @@ func TestBoardTupleKeysAndCardUnicodeColumnSafety(t *testing.T) {
 	if tuple("a|b", "c") == tuple("a", "b|c") {
 		t.Fatal("tuple delimiter collision")
 	}
-	a := Row{StorePath: "a", StoreID: "same", ProjectID: "P", TaskID: "T"}
+	a := Row{StorePath: "a", StoreID: "same", Project: "P", TaskID: "T"}
 	b := a
 	b.StorePath = "b"
 	if rowKey(a) == rowKey(b) || projectKey(a) == projectKey(b) {
@@ -483,9 +521,9 @@ func TestBoardGitFrameRestoredCopiesCommittedDetailsAndReplacement(t *testing.T)
 	if err != nil {
 		t.Fatal(err)
 	}
-	task := snap.Tasks["DEMO-0001"]
+	task := snap.Tasks["DEMO-000001"]
 	task.Title = "new committed title"
-	_, err = w.Apply(core.Request{Action: "task.update", ActorID: "operator", TaskID: task.ID, Task: &task, ExpectedRevision: &snap.Revision, ExpectedCommit: snap.AuthorityCommit, OperationID: "git-update"})
+	_, err = w.Apply(core.Request{Action: "task.update", ExecutionKey: "operator", TaskID: task.ID, Task: &task, ExpectedRevision: &snap.Revision, ExpectedCommit: snap.AuthorityCommit, OperationID: "git-update"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -510,7 +548,16 @@ func TestBoardGitFrameRestoredCopiesCommittedDetailsAndReplacement(t *testing.T)
 	// Opening details on the old frame still uses its original snapshot.
 	board := newCardBoard(f, nil)
 	board.showDetails()
-	if board.overlay.(*tview.TextView).GetText(false) != detail {
+	board.SetRect(0, 0, 110, 38)
+	screen := tcell.NewSimulationScreen("UTF-8")
+	if err := screen.Init(); err != nil {
+		t.Fatal(err)
+	}
+	screen.SetSize(110, 38)
+	board.host.SetRect(0, 0, 110, 38)
+	board.host.Draw(screen)
+	screen.Fini()
+	if !strings.Contains(board.overlay.(*tuingo.TextBox).GetText(false), "Store revision:") || strings.Contains(board.overlay.(*tuingo.TextBox).GetText(false), "replacement task") {
 		t.Fatal("detail silently read replacement database")
 	}
 	replaced, err := readBoardFrame([]string{a, b}, Filters{})

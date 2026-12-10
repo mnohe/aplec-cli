@@ -1,9 +1,9 @@
 package main
 
 import (
-	"aplec/internal/logs"
 	"context"
 	"fmt"
+	"github.com/mnohe/aplec/internal/logs"
 	"io"
 	"os"
 	"os/signal"
@@ -21,5 +21,5 @@ func logCommand(opts options, out io.Writer) error {
 	}
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer cancel()
-	return logs.Run(ctx, logs.Options{Stores: opts["store"], Projects: opts["project"], Tasks: opts["task"], Roles: opts["role"], Sessions: opts["session"], Tail: tail, Follow: opts.get("follow") == "true", Verbose: opts.get("verbose") == "true", Format: opts.get("format")}, out)
+	return logs.Run(ctx, logs.Options{Compose: opts.get("compose") == "true", Stores: opts["store"], Projects: opts["project"], Tasks: opts["task"], Roles: opts["role"], Sessions: opts["session"], Tail: tail, Follow: opts.get("follow") == "true", Verbose: opts.get("verbose") == "true", Format: opts.get("format")}, out)
 }

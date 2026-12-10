@@ -1,0 +1,5 @@
+= Board tools operating guide
+
+The authoritative link:../../aplec-db/specs/cli/board_tools.adoc[board, Answer, worktree and chat contract] belongs to the product database. It defines configuration, literal argument expansion, observation guards and continuation.
+
+Keep machine-specific executable paths and workspace bindings in the external board-tools configuration. Run plec board --tui --store STORE --config FILE to select it; use --settings FILE for separate presentation settings.

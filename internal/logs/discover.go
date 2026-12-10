@@ -1,11 +1,11 @@
 package logs
 
 import (
-	"aplec/internal/core"
-	"aplec/internal/runner"
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/mnohe/aplec/internal/core"
+	"github.com/mnohe/aplec/internal/runner"
 	"io"
 	"os"
 	"path/filepath"
@@ -14,14 +14,14 @@ import (
 )
 
 type nativeRecord struct {
-	Version    int    `json:"version"`
-	Provider   string `json:"provider"`
-	StoreID    string `json:"store_id"`
-	TaskID     string `json:"task_id"`
-	ActorID    string `json:"actor_id"`
-	Role       string `json:"role"`
-	SessionID  string `json:"session_id"`
-	Invocation string `json:"invocation"`
+	Version      int    `json:"version"`
+	Provider     string `json:"provider"`
+	StoreID      string `json:"store_id"`
+	TaskID       string `json:"task_id"`
+	ExecutionKey string `json:"execution_key"`
+	Role         string `json:"role"`
+	SessionID    string `json:"session_id"`
+	Invocation   string `json:"invocation"`
 }
 type invocationRecord struct {
 	ID        string                             `json:"id"`
@@ -64,6 +64,7 @@ func safePart(s string) bool {
 func discover(ctx context.Context, o Options, observed string) ([]source, []Event) {
 	var sources []source
 	var events []Event
+	knownTasks, knownSessions := map[string]bool{}, map[string]bool{}
 	for _, path := range o.Stores {
 		if ctx.Err() != nil {
 			return sources, events
@@ -75,6 +76,11 @@ func discover(ctx context.Context, o Options, observed string) ([]source, []Even
 			continue
 		}
 		snapshot := authority.Snapshot
+		for _, selected := range o.Tasks {
+			if _, ok := snapshot.Tasks[snapshot.ResolveTaskID(selected)]; ok {
+				knownTasks[selected] = true
+			}
+		}
 		base.StoreID = snapshot.StoreID
 		base.AuthorityRef = authority.Ref
 		base.AuthorityCommit = authority.Commit
@@ -91,6 +97,9 @@ func discover(ctx context.Context, o Options, observed string) ([]source, []Even
 		}
 		matched := map[string]bool{}
 		appendSource := func(e Event, isJSON bool, terminal ...bool) {
+			if e.SessionID != "" {
+				knownSessions[e.SessionID] = true
+			}
 			if len(sources) >= maxSources {
 				return
 			}
@@ -100,6 +109,9 @@ func discover(ctx context.Context, o Options, observed string) ([]source, []Even
 			}
 		}
 		appendMeta := func(e Event) {
+			if e.SessionID != "" {
+				knownSessions[e.SessionID] = true
+			}
 			if selected(o, e) {
 				events = append(events, e)
 				matched[e.TaskID] = true
@@ -129,13 +141,18 @@ func discover(ctx context.Context, o Options, observed string) ([]source, []Even
 				full := filepath.Join(root, name)
 				e := base
 				e.SourcePath = full
+				if name == "daemon.log" && o.Compose {
+					e.Kind, e.Level = "daemon", "info"
+					appendSource(e, false)
+					continue
+				}
 				if strings.HasSuffix(name, ".session.json") {
 					var s runner.Session
 					if err := readMetadata(full, &s); err != nil {
 						events = append(events, diagnostic(e, "error", "read runner session: "+err.Error()))
 						continue
 					}
-					if !safePart(s.SessionID) || name != s.SessionID+".session.json" || s.StoreID != snapshot.StoreID || s.TaskID == "" || s.ProjectID == "" || s.Attempt < 1 || (s.Role != "implementer" && s.Role != "verifier") {
+					if !safePart(s.SessionID) || name != s.SessionID+".session.json" || s.StoreID != snapshot.StoreID || s.TaskID == "" || s.Project == "" || s.Attempt < 1 || (s.Role != "implementer" && s.Role != "verifier") {
 						events = append(events, diagnostic(e, "error", "foreign or malformed runner session identity"))
 						continue
 					}
@@ -145,16 +162,16 @@ func discover(ctx context.Context, o Options, observed string) ([]source, []Even
 						continue
 					}
 					e.TaskID = resolved.ID
-					e.ProjectID = resolved.ProjectID
+					e.Project = resolved.Project
 					if e.TaskID != s.TaskID {
 						e.RecordedTaskID = s.TaskID
 					}
-					if resolveProject(snapshot, s.ProjectID) != resolved.ProjectID {
+					if resolveProject(snapshot, s.Project) != resolved.Project {
 						events = append(events, diagnostic(e, "error", "runner project identity disagrees with task snapshot"))
 						continue
 					}
 					e.Role = s.Role
-					e.ActorID = s.ActorID
+					e.ExecutionKey = s.ExecutionKey
 					e.SessionID = s.SessionID
 					e.Attempt = s.Attempt
 					e.Timestamp = s.StartedAt
@@ -198,18 +215,18 @@ func discover(ctx context.Context, o Options, observed string) ([]source, []Even
 					runnerPath := filepath.Join(root, n.SessionID+".session.json")
 					if _, err := os.Lstat(runnerPath); err == nil {
 						var retained runner.Session
-						if err := readMetadata(runnerPath, &retained); err != nil || retained.StoreID != n.StoreID || retained.TaskID != n.TaskID || retained.Role != n.Role || retained.ActorID != n.ActorID {
+						if err := readMetadata(runnerPath, &retained); err != nil || retained.StoreID != n.StoreID || retained.TaskID != n.TaskID || retained.Role != n.Role || retained.ExecutionKey != n.ExecutionKey {
 							events = append(events, diagnostic(e, "error", "native binding disagrees with retained runner identity"))
 							continue
 						}
 					}
 					e.TaskID = n.TaskID
-					e.ActorID = n.ActorID
+					e.ExecutionKey = n.ExecutionKey
 					e.Role = n.Role
 					e.SessionID = n.SessionID
 					e.Provider = n.Provider
 					if task, ok := snapshot.Tasks[n.TaskID]; ok {
-						e.ProjectID = task.ProjectID
+						e.Project = task.Project
 					} else { // Retired native identities are historical evidence, never rewritten.
 						for _, migration := range snapshot.IDMigrations {
 							if target, ok := migration.Tasks[e.TaskID]; ok {
@@ -218,7 +235,7 @@ func discover(ctx context.Context, o Options, observed string) ([]source, []Even
 							}
 						}
 						if task, ok := snapshot.Tasks[e.TaskID]; ok {
-							e.ProjectID = task.ProjectID
+							e.Project = task.Project
 						} else {
 							events = append(events, diagnostic(e, "warning", "native binding names a task absent from current snapshot"))
 							continue
@@ -309,7 +326,7 @@ func discover(ctx context.Context, o Options, observed string) ([]source, []Even
 				return sources, events
 			}
 			task := snapshot.Tasks[id]
-			if !match(o.Projects, task.ProjectID) || !match(o.Tasks, id) || (len(o.Roles) > 0 || len(o.Sessions) > 0) && !matched[id] {
+			if !match(o.Projects, task.Project) || !match(o.Tasks, id) || (len(o.Roles) > 0 || len(o.Sessions) > 0) && !matched[id] {
 				continue
 			}
 			history := task.History
@@ -330,8 +347,8 @@ func discover(ctx context.Context, o Options, observed string) ([]source, []Even
 				event := base
 				event.SourcePath = path + "#task-history/" + id
 				event.TaskID = id
-				event.ProjectID = task.ProjectID
-				event.ActorID = record.ActorID
+				event.Project = task.Project
+				event.ExecutionKey = record.ExecutionKey
 				event.RecordedTaskID = record.TaskID
 				event.Canonical = true
 				event.Kind = "canonical." + record.Action
@@ -369,6 +386,20 @@ func discover(ctx context.Context, o Options, observed string) ([]source, []Even
 			events = append(events, diagnostic(base, "warning", "authority advanced during runtime inspection; canonical events belong to the recorded immutable commit"))
 		}
 	}
+	// An explicitly selected identity must be observable in at least one source.
+	// Check the complete portfolio rather than each store separately: a task or
+	// session in one store need not exist in every other selected store.
+	selection := Event{SourcePath: "log selection", ObservedAt: observed}
+	for _, task := range o.Tasks {
+		if !knownTasks[task] {
+			events = append(events, diagnostic(selection, "error", "selected task is absent from the observed stores: "+task))
+		}
+	}
+	for _, session := range o.Sessions {
+		if !knownSessions[session] {
+			events = append(events, diagnostic(selection, "error", "selected session is absent from retained execution evidence: "+session))
+		}
+	}
 	if len(sources) >= maxSources {
 		events = append(events, diagnostic(Event{SourcePath: "runtime discovery", ObservedAt: observed}, "error", "source limit reached; narrow the store/task selection"))
 	}
@@ -386,10 +417,5 @@ func resolveTask(s core.Snapshot, id string) (core.Task, bool) {
 	return task, ok
 }
 func resolveProject(s core.Snapshot, id string) string {
-	for _, m := range s.IDMigrations {
-		if next, ok := m.Projects[id]; ok {
-			id = next
-		}
-	}
 	return id
 }

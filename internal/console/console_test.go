@@ -1,9 +1,9 @@
 package console
 
 import (
-	"aplec/internal/core"
 	"bytes"
 	"context"
+	"github.com/mnohe/aplec/internal/core"
 	"os"
 	"path/filepath"
 	"strings"
@@ -12,17 +12,30 @@ import (
 	"unicode"
 )
 
+func TestQueueFocusReasonKeepsExistingQuestionVisible(t *testing.T) {
+	root := core.Task{ID: "ROOT", State: "planning"}
+	question := &core.WaitGate{ID: "human-question", Kind: "question", Value: "Which acceptance criterion applies?"}
+	task := core.Task{ID: "OUTSIDE", SpecificationState: "planned", Scope: "Retain the unanswered question", AcceptanceCriteria: []string{"Preserve its identity and reason"}, Submitted: true, WaitGate: question}
+	snapshot := core.Snapshot{
+		Tasks:      map[string]core.Task{root.ID: root, task.ID: task},
+		QueueFocus: &core.QueueFocus{ActivationOperationID: "focus-one", Milestone: root.ID},
+	}
+	row := taskRow("private-store", snapshot, task)
+	if row.State != "planned" || row.WaitGate != question || row.WaitReason != question.Value || !strings.Contains(strings.Join(row.DispatchReasons, "; "), "exclusive queue focus") {
+		t.Fatalf("focus hid or replaced the outstanding question: %+v", row)
+	}
+}
+
 func store(t *testing.T, p, title string) {
 	t.Helper()
-	s, e := core.Open(p)
+	s, e := core.OpenProduct(p, "DEMO")
 	if e != nil {
 		t.Fatal(e)
 	}
 	defer s.Close()
 	requests := []core.Request{
-		{Action: "actor.register", ActorID: "operator", Actor: &core.Actor{ID: "operator", Kind: "human"}},
-		{Action: "project.create", ActorID: "operator", Project: &core.Project{ID: "DEMO", Title: "Repeated project"}},
-		{Action: "task.create", ActorID: "operator", Task: &core.Task{ID: "DEMO-0001", ProjectID: "DEMO", Title: title}},
+
+		{Action: "task.create", ExecutionKey: "operator", Task: &core.Task{ID: "DEMO-000001", Project: "DEMO", Title: title}},
 	}
 	for i, r := range requests {
 		r.OperationID = string(rune('a' + i))
@@ -76,7 +89,7 @@ func TestMissingDatastoreIsNotCreated(t *testing.T) {
 }
 func TestPlainTextSanitizesTerminalControls(t *testing.T) {
 	var out bytes.Buffer
-	if e := Render(&out, View{Tasks: []Row{{StorePath: "source", ProjectID: "DEMO", TaskID: "1", Title: "bad\x1b[2J\nnew row"}}}, false); e != nil {
+	if e := Render(&out, View{Tasks: []Row{{StorePath: "source", Project: "DEMO", TaskID: "1", Title: "bad\x1b[2J\nnew row"}}}, false); e != nil {
 		t.Fatal(e)
 	}
 	if strings.ContainsRune(out.String(), '\x1b') || strings.Contains(out.String(), "\nnew row") {
@@ -92,7 +105,7 @@ func applyConsoleRequests(t *testing.T, path string, requests ...core.Request) {
 	}
 	defer s.Close()
 	for _, r := range requests {
-		r.ActorID = "operator"
+		r.ExecutionKey = "operator"
 		r.OperationID = "test-" + r.Action + "-" + r.TaskID
 		if _, err := s.Apply(r); err != nil {
 			t.Fatal(err)
@@ -110,13 +123,13 @@ func filterStores(t *testing.T) (string, string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	task := s.Tasks["DEMO-0001"]
+	task := s.Tasks["DEMO-000001"]
 	task.Scope, task.Steps, task.AcceptanceCriteria = "Bounded scope", []string{"Implement"}, []string{"Works"}
 	applyConsoleRequests(t, a,
 		core.Request{Action: "task.update", TaskID: task.ID, Task: &task, ExpectedRevision: &s.Revision, ExpectedCommit: s.AuthorityCommit},
-		core.Request{Action: "task.ready", TaskID: task.ID},
-		core.Request{Action: "project.create", Project: &core.Project{ID: "NEXT", Title: "Other project"}},
-		core.Request{Action: "task.create", Task: &core.Task{ID: "NEXT-0001", ProjectID: "NEXT", Title: "Other work"}},
+		core.Request{Action: "task.planned", TaskID: task.ID},
+		core.Request{Action: "queue.add", TaskID: task.ID},
+		core.Request{Action: "task.create", Task: &core.Task{ID: "DEMO-000002", Project: "NEXT", Title: "Other work"}},
 	)
 	return a, b
 }
@@ -132,11 +145,11 @@ func TestFilteredSnapshotsKeepQualifiedRowsAndMetadata(t *testing.T) {
 		filters Filters
 		want    []string
 	}{
-		{"repeated project IDs across stores", Filters{Projects: []string{"DEMO"}}, []string{a + "/DEMO-0001", b + "/DEMO-0001"}},
-		{"raw ready", Filters{States: []string{"ready"}}, []string{a + "/DEMO-0001"}},
-		{"derived eligible", Filters{States: []string{"eligible"}}, []string{a + "/DEMO-0001"}},
-		{"OR within filters AND across", Filters{Projects: []string{"NEXT", "DEMO", "DEMO"}, States: []string{"eligible", "planning", "planning"}}, []string{a + "/DEMO-0001", a + "/NEXT-0001", b + "/DEMO-0001"}},
-		{"AND excludes other project", Filters{Projects: []string{"NEXT"}, States: []string{"ready", "eligible"}}, nil},
+		{"repeated project IDs across stores", Filters{Projects: []string{"DEMO"}}, []string{a + "/DEMO-000001", b + "/DEMO-000001"}},
+		{"raw ready", Filters{States: []string{"ready"}}, []string{a + "/DEMO-000001"}},
+		{"state ready", Filters{States: []string{"ready"}}, []string{a + "/DEMO-000001"}},
+		{"OR within filters AND across", Filters{Projects: []string{"NEXT", "DEMO", "DEMO"}, States: []string{"ready", "planning", "planning"}}, []string{a + "/DEMO-000001", a + "/DEMO-000002", b + "/DEMO-000001"}},
+		{"AND excludes other project", Filters{Projects: []string{"NEXT"}, States: []string{"ready", "ready"}}, nil},
 		{"unknown project", Filters{Projects: []string{"UNKNOWN"}}, nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -169,36 +182,32 @@ func TestFilteredSnapshotsKeepQualifiedRowsAndMetadata(t *testing.T) {
 	}
 }
 
-func TestRawAndDerivedStateSelections(t *testing.T) {
-	on := true
-	s := core.Snapshot{AgentCLIs: []string{"one", "two"}, Policy: core.Policy{Verification: &on, Review: &on, Environment: &on, PR: &on, Merge: &on}}
-	for _, tc := range []struct {
-		task   core.Task
-		status string
-	}{
-		{core.Task{State: "ready", Dependencies: []string{"missing"}}, "blocked"},
-		{core.Task{State: "paused", WaitReason: "Question: clarify"}, "question"},
-		{core.Task{State: "ongoing", Claim: &core.Claim{Role: "verifier"}}, "verifying"},
-		{core.Task{State: "waiting", Submitted: true}, "verification"},
-		{core.Task{State: "waiting", Submitted: true, Verification: "passed"}, "review"},
-		{core.Task{State: "waiting", Submitted: true, Verification: "passed", Review: "passed"}, "environment"},
-		{core.Task{State: "waiting", Submitted: true, Verification: "passed", Review: "passed", Environment: "passed"}, "pr"},
-		{core.Task{State: "waiting", Submitted: true, Verification: "passed", Review: "passed", Environment: "passed", PR: "passed"}, "merge"},
-		{core.Task{State: "waiting", Submitted: true, Verification: "passed", Review: "passed", Environment: "passed", PR: "passed", Merge: "passed"}, "closure"},
-	} {
-		r := taskRow("store", s, tc.task)
-		if r.Status != tc.status {
-			t.Fatalf("derived status: got %s want %s", r.Status, tc.status)
-		}
-		for _, state := range []string{tc.task.State, tc.status} {
-			f := Filters{States: []string{state}}
-			if err := f.Validate(); err != nil || !f.matches(r) {
-				t.Fatalf("state %s did not match %+v: %v", state, r, err)
-			}
+func TestTaskStateIsNotReplacedBySchedulingVocabulary(t *testing.T) {
+	task := core.Task{ID: "DEMO-000001", SpecificationState: "planned", Scope: "Projection fixture", AcceptanceCriteria: []string{"Preserve authored intent"}, Dependencies: []string{"missing"}}
+	snapshot := core.Snapshot{Queue: &core.TaskQueue{Tasks: []string{task.ID}}}
+	row := taskRow("store", snapshot, task)
+	if row.State != "blocked" || row.SpecificationState != "planned" || row.Outcome != "" || task.SpecificationState != "planned" {
+		t.Fatalf("projection conflated authoring and execution: %+v", row)
+	}
+	filter := Filters{States: []string{"blocked"}}
+	if err := filter.Validate(); err != nil || !filter.matches(row) {
+		t.Fatalf("execution state filter mismatch: %v", err)
+	}
+	task.Outcome = "cancelled"
+	row = taskRow("store", snapshot, task)
+	if row.State != "cancelled" || row.SpecificationState != "planned" || row.ExecutionState != "" {
+		t.Fatalf("terminal projection replaced authored specification: %+v", row)
+	}
+	legacy := taskRow("store", snapshot, core.Task{State: "paused", WaitReason: "historical pause"})
+	if legacy.State != "planning" || legacy.SpecificationState != "planning" || legacy.ExecutionState != "" || legacy.WaitGate != nil || !strings.Contains(legacy.WaitReason, "Legacy") {
+		t.Fatal("unqueued legacy pause changed default authoring, invented execution, or lost its retained reason")
+	}
+	for _, removed := range []string{"eligible", "question", "import-hold", "closure", "verification", "execution-failed"} {
+		if err := (Filters{States: []string{removed}}).Validate(); err == nil {
+			t.Fatalf("accepted removed status %s", removed)
 		}
 	}
 }
-
 func TestInvalidFiltersFailBeforeStoreReads(t *testing.T) {
 	missing := filepath.Join(t.TempDir(), "absent.db")
 	for _, f := range []Filters{{States: []string{""}}, {States: []string{" "}}, {States: []string{"ready", "bogus"}}, {States: []string{"ready eligible"}}, {Projects: []string{""}}, {Projects: []string{"\t"}}} {
@@ -232,22 +241,34 @@ func (w *frameWriter) Write(p []byte) (int, error) {
 
 func TestWatchFiltersEveryFrame(t *testing.T) {
 	a, b := filterStores(t)
-	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	// Frame completion, not the wall clock, ends the watch. The timeout is a
+	// watchdog for a stuck refresh while these Git-backed reads can be slow.
+	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
 	out := &frameWriter{cancel: cancel}
-	if err := WatchFiltered(ctx, []string{a, b}, time.Millisecond, out, Filters{Projects: []string{"DEMO"}, States: []string{"eligible"}}); err != nil {
+	if err := WatchFiltered(ctx, []string{a, b}, time.Millisecond, out, Filters{Projects: []string{"DEMO"}, States: []string{"ready"}}); err != nil {
 		t.Fatal(err)
 	}
-	// A tick already ready when cancellation arrives may produce one more frame.
-	if out.frames < 2 || strings.Count(out.String(), "ready in first") != out.frames || strings.Contains(out.String(), "planning in second") || strings.Contains(out.String(), "Other work") || strings.Count(out.String(), b) != out.frames {
-		t.Fatalf("watch did not retain filters and metadata: %s", out.String())
+	if ctx.Err() == context.DeadlineExceeded {
+		t.Fatalf("watch stalled after %d rendered frames", out.frames)
+	}
+	// A tick already ready when cancellation arrives may produce one more
+	// frame. Check each separately so duplicates cannot hide a missing row.
+	frames := strings.Split(out.String(), "\x1b[H\x1b[2J")[1:]
+	if len(frames) < 2 || len(frames) != out.frames {
+		t.Fatalf("watch emitted %d framed refreshes and %d headers", len(frames), out.frames)
+	}
+	for i, frame := range frames {
+		if strings.Count(frame, "ready in first") != 1 || strings.Contains(frame, "planning in second") || strings.Contains(frame, "Other work") || !strings.Contains(frame, "Store: "+a) || strings.Count(frame, "Store: "+b) != 1 {
+			t.Fatalf("frame %d did not retain filters and metadata: %s", i+1, frame)
+		}
 	}
 }
 
 func TestTaskTextSanitizesEveryAuthoredField(t *testing.T) {
 	bad := "value\x1b[2J\x00\t\n\r\x7f\u009b31m\u202e\u2028\u2029"
-	task := core.Task{ID: bad, ProjectID: bad, StageID: bad, Title: bad, State: bad, Scope: bad, Steps: []string{bad}, AcceptanceCriteria: []string{bad}, Dependencies: []string{bad}, Claim: &core.Claim{ActorID: bad, Role: bad, SessionID: bad}, Verification: bad, Review: bad, Environment: bad, PR: bad, Merge: bad, WaitReason: bad, RetryAt: bad, Unresolved: []string{bad}, Evidence: []core.Evidence{{Summary: bad, Reference: bad, Kind: bad, ActorID: bad, At: bad}}, History: []core.Event{{Action: bad, Evidence: []core.Evidence{{Reference: bad}}}}}
-	s := core.Snapshot{StoreID: bad, Projects: map[string]core.Project{bad: {Title: bad}}, Stages: map[string]core.Stage{bad: {Evidence: []core.Evidence{{Reference: bad}}}}}
+	task := core.Task{ID: bad, Project: bad, StageID: bad, Title: bad, State: bad, Scope: bad, Steps: []string{bad}, AcceptanceCriteria: []string{bad}, Dependencies: []string{bad}, Claim: &core.Claim{ExecutionKey: bad, Role: bad, SessionID: bad}, Verification: bad, Review: bad, Environment: bad, PR: bad, Merge: bad, WaitReason: bad, RetryAt: bad, Unresolved: []string{bad}, Evidence: []core.Evidence{{Summary: bad, Reference: bad, Kind: bad, ExecutionKey: bad, At: bad}}, History: []core.Event{{Action: bad, Evidence: []core.Evidence{{Reference: bad}}}}}
+	s := core.Snapshot{StoreID: bad, Stages: map[string]core.Stage{bad: {Evidence: []core.Evidence{{Reference: bad}}}}}
 	var out bytes.Buffer
 	if err := RenderTask(&out, filepath.Join(t.TempDir(), "detail.db"), s, task); err != nil {
 		t.Fatal(err)
@@ -257,7 +278,7 @@ func TestTaskTextSanitizesEveryAuthoredField(t *testing.T) {
 			t.Fatalf("unsafe rune %U in text detail", r)
 		}
 	}
-	for _, label := range []string{"Store path", "Store ID", "Project title", "State", "Status", "Claim actor", "Claim role", "Session", "Submitted", "Verification", "Gates enabled", "Dependencies", "Scope", "Steps", "Acceptance criteria", "Evidence", "History evidence", "Stage evidence"} {
+	for _, label := range []string{"Store path", "Store ID", "Project", "State", "Status", "Execution channel", "Claim role", "Session", "Submitted", "Verification", "Gates enabled", "Dependencies", "Scope", "Steps", "Acceptance criteria", "Evidence", "History evidence", "Stage evidence"} {
 		if !strings.Contains(out.String(), label) {
 			t.Fatalf("detail omitted %s", label)
 		}

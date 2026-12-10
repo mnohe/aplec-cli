@@ -1,8 +1,0 @@
-binding: git-yaml-asciidoc
-binding_version: "0.1.0"
-project: demo
-events:
-  -
-    event: task-terminal
-    state: history.completed
-    task: tasks/DEMO-A001.adoc

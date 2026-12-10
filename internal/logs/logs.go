@@ -23,6 +23,7 @@ const maxInitialBytes = 2 * 1024 * 1024
 const pollBudget = 32 * 1024
 
 type Options struct {
+	Compose                                  bool
 	Stores, Projects, Tasks, Roles, Sessions []string
 	ExpectedStoreIDs                         map[string]string
 	Tail                                     int
@@ -40,10 +41,10 @@ type Event struct {
 	AuthorityRef     string `json:"authority_ref,omitempty"`
 	AuthorityCommit  string `json:"authority_commit,omitempty"`
 	SnapshotRevision int64  `json:"snapshot_revision,omitempty"`
-	ProjectID        string `json:"project_id,omitempty"`
+	Project          string `json:"project,omitempty"`
 	TaskID           string `json:"task_id,omitempty"`
 	RecordedTaskID   string `json:"recorded_task_id,omitempty"`
-	ActorID          string `json:"actor_id,omitempty"`
+	ExecutionKey     string `json:"execution_key,omitempty"`
 	Role             string `json:"role,omitempty"`
 	SessionID        string `json:"session_id,omitempty"`
 	InvocationID     string `json:"invocation_id,omitempty"`
@@ -156,7 +157,7 @@ func match(values []string, value string) bool {
 	return false
 }
 func selected(o Options, e Event) bool {
-	return match(o.Projects, e.ProjectID) && match(o.Tasks, e.TaskID) && match(o.Roles, e.Role) && match(o.Sessions, e.SessionID)
+	return match(o.Projects, e.Project) && match(o.Tasks, e.TaskID) && match(o.Roles, e.Role) && match(o.Sessions, e.SessionID)
 }
 func Clean(s string) string {
 	return strings.Map(func(r rune) rune {
@@ -187,6 +188,18 @@ func render(out io.Writer, o Options, e Event) error {
 			e.Raw = ""
 		}
 		return json.NewEncoder(out).Encode(e)
+	}
+	if o.Compose {
+		if e.Kind == "daemon" {
+			_, err := fmt.Fprintln(out, e.Message)
+			return err
+		}
+		id := e.TaskID
+		if id == "" {
+			id = "daemon"
+		}
+		_, err := fmt.Fprintf(out, "%s | %s\n", Clean(id), e.Message)
+		return err
 	}
 	suffix := ""
 	if e.InvocationID != "" {

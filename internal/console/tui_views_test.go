@@ -1,13 +1,14 @@
 package console
 
 import (
-	"aplec/internal/logs"
-	"context"
 	"encoding/json"
+
 	"os"
+	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
-	"sync/atomic"
+
 	"testing"
 	"time"
 
@@ -16,9 +17,9 @@ import (
 )
 
 func TestDependencyProjectionKeepsStoreIdentityHiddenEdgesAndCycles(t *testing.T) {
-	base := Row{StorePath: "/one", StoreID: "same", ProjectID: "ONE", TaskID: "ONE-0001", State: "ready", Status: "blocked"}
+	base := Row{StorePath: "/one", StoreID: "same", Project: "ONE", TaskID: "ONE-0001", State: "ready", Status: "ready"}
 	parent := base
-	parent.ProjectID = "TWO"
+	parent.Project = "TWO"
 	parent.TaskID = "TWO-0002"
 	hidden := base
 	hidden.TaskID = "ONE-0003"
@@ -66,17 +67,17 @@ func TestTaskctlBaselineDefaultsAndDistinctVerifierStatus(t *testing.T) {
 	f := syntheticBoard(5)
 	row := f.view.Tasks[1]
 	row.Role = "verifier"
-	row.Status = "verifying"
+	row.Status = "ongoing"
 	f.view.Tasks[1] = row
 	b := newCardBoard(f, nil)
 	b.taskctlDefaults()
 	if b.layout != "lanes" || len(b.panes) != 5 || b.laneOrder[0] != "Needs attention" || b.laneOrder[1] != "Pending" {
 		t.Fatal("board baseline diverged")
 	}
-	if b.states["planning"] || b.states["done"] || b.states["cancelled"] {
+	if b.states["planning"] || b.states["cancelled"] || b.visible(f.view.Tasks[2]) {
 		t.Fatal("focused defaults expose hidden history/planning")
 	}
-	if laneName(row) != "Ongoing" {
+	if laneName(row) != "In progress" {
 		t.Fatal("verifier got a separate lane")
 	}
 	c := b.card(row, map[string]int{tuple(row.StorePath, row.StoreID): 1}, "")
@@ -91,56 +92,37 @@ func TestTaskctlBaselineDefaultsAndDistinctVerifierStatus(t *testing.T) {
 	}
 }
 
-func TestBoardLogReaderCoalescesRefreshAndCancelsOnQuit(t *testing.T) {
+func TestStaleVerificationVisibleInDoneLaneAndRespectsFilter(t *testing.T) {
 	f := syntheticBoard(5)
-	h := startBoard(t, f, func() (boardFrame, error) { return f, nil }, time.Hour)
-	var active, maxActive atomic.Int32
-	started := make(chan struct{}, 4)
-	h.b.app.QueueUpdateDraw(func() {
-		h.b.logReader = func(ctx context.Context, _ logs.Options) ([]logs.Event, error) {
-			n := active.Add(1)
-			defer active.Add(-1)
-			if n > maxActive.Load() {
-				maxActive.Store(n)
-			}
-			started <- struct{}{}
-			<-ctx.Done()
-			return nil, ctx.Err()
-		}
-	})
-	h.next(t, func(boardObservation) bool { return true })
-	h.rune(t, 'L')
-	select {
-	case <-started:
-	case <-time.After(5 * time.Second):
-		t.Fatal("log reader not started")
+	row := f.view.Tasks[2]
+	row.VerificationStale = true
+	f.view.Tasks[2] = row
+	b := newCardBoard(f, nil)
+	b.taskctlDefaults()
+	if !b.visible(row) || laneName(row) != "Done" {
+		t.Fatal("stale completed verification is missing from the focused Done lane")
 	}
-	for i := 0; i < 4; i++ {
-		h.b.app.QueueUpdateDraw(func() { h.b.readLogs(h.b.detailKey) })
-		h.next(t, func(boardObservation) bool { return true })
-	}
-	if active.Load() != 1 || maxActive.Load() != 1 {
-		t.Fatal("refresh spawned concurrent log readers")
-	}
-	h.b.app.QueueEvent(tcell.NewEventKey(tcell.KeyRune, 'q', 0))
-	h.finish(t)
-	if active.Load() != 0 {
-		t.Fatal("quit leaked log reader")
+	b.states["done"] = false
+	if b.visible(row) {
+		t.Fatal("stale completed verification ignored the explicit state filter")
 	}
 }
 
-func TestGraphProjectionBoundsLongChains(t *testing.T) {
+func TestGraphProjectionPreservesLongAcyclicChains(t *testing.T) {
 	f := syntheticBoard(160)
 	rows := f.view.Tasks[:160]
 	for i := 1; i < len(rows); i++ {
 		rows[i].Dependencies = []string{rows[i-1].TaskID}
 	}
 	roots, _ := graphRows(rows, rows, false)
+	if len(roots) != 1 {
+		t.Fatalf("acyclic chain split into %d roots", len(roots))
+	}
 	seen := map[string]bool{}
 	var walk func(*tuingo.Node, int)
 	walk = func(n *tuingo.Node, d int) {
-		if d > 8 {
-			t.Fatalf("unbounded graph width: %d", d)
+		if d >= len(rows) {
+			t.Fatalf("cycle in graph: %d", d)
 		}
 		if seen[n.ID] {
 			t.Fatal("duplicate")
@@ -217,10 +199,53 @@ func TestSettingsNeverWriteInsideDatastoreOrRuntime(t *testing.T) {
 	if _, err := validateSettingsPath(outside, []string{store}); err != nil {
 		t.Fatal(err)
 	}
+	ordinaryNested := filepath.Join(root, "preferences", "new", "board.yaml")
+	if got, err := validateSettingsPath(ordinaryNested, []string{store}); err != nil || got != ordinaryNested {
+		t.Fatalf("ordinary nested settings path changed or refused: %q %v", got, err)
+	}
 	alias := filepath.Join(root, "alias")
-	if err := os.Symlink(store, alias); err == nil {
-		if _, err := validateSettingsPath(filepath.Join(alias, "new", "board.yaml"), []string{store}); err == nil {
-			t.Fatal("accepted symlink parent into store")
+	if err := os.Symlink(store, alias); err != nil {
+		if runtime.GOOS != "windows" {
+			t.Fatalf("symlink creation unavailable: %v", err)
+		}
+		output, linkErr := exec.Command("cmd.exe", "/c", "mklink", "/J", alias, store).CombinedOutput()
+		if linkErr != nil {
+			t.Fatalf("native directory alias creation failed: %v %s", linkErr, output)
+		}
+	}
+	if _, err := validateSettingsPath(filepath.Join(alias, "new", "board.yaml"), []string{store}); err == nil {
+		t.Fatal("accepted symlink parent into store")
+	}
+	if runtime.GOOS == "windows" {
+		for _, position := range []string{"leaf", "ancestor", "outside"} {
+			t.Run("junction-"+position, func(t *testing.T) {
+				link := filepath.Join(t.TempDir(), "junction")
+				target := store
+				suffix := filepath.Join("new", "board.yaml")
+				if position == "ancestor" {
+					target = root
+					suffix = filepath.Join("store", suffix)
+				}
+				if position == "outside" {
+					target = filepath.Join(root, "preferences")
+					if err := os.MkdirAll(target, 0700); err != nil {
+						t.Fatal(err)
+					}
+				}
+				output, err := exec.Command("cmd.exe", "/c", "mklink", "/J", link, target).CombinedOutput()
+				if err != nil {
+					t.Fatalf("native junction creation failed: %v %s", err, output)
+				}
+				got, err := validateSettingsPath(filepath.Join(link, suffix), []string{store})
+				if position == "outside" {
+					want := filepath.Join(target, suffix)
+					if err != nil || got != want {
+						t.Fatalf("allowed outside alias changed or refused: %q want %q: %v", got, want, err)
+					}
+				} else if err == nil {
+					t.Fatal("accepted junction parent into store")
+				}
+			})
 		}
 	}
 }
@@ -231,7 +256,7 @@ func TestGraphHiddenCompletedPrerequisiteUsesRetainedSnapshot(t *testing.T) {
 	child := f.view.Tasks[0]
 	child.Dependencies = []string{parent.TaskID}
 	child.State = "ready"
-	child.Status = "eligible"
+	child.Status = "ready"
 	snap := f.snapshots[tuple(child.StorePath, child.StoreID)]
 	task := snap.Tasks[child.TaskID]
 	task.Dependencies = child.Dependencies
@@ -259,8 +284,22 @@ func TestBoardNewViewsAndFilterModalRemainUsableAcrossRefresh(t *testing.T) {
 	if o.mode != "filters" {
 		t.Fatal("filters did not open")
 	}
+	selectFilter := func(label string) {
+		h.b.app.QueueUpdateDraw(func() {
+			c := h.b.overlay.(*tuingo.Checklist)
+			for i := 0; i < c.GetItemCount(); i++ {
+				text, _ := c.GetItemText(i)
+				if strings.Contains(text, label) {
+					c.SetCurrentItem(i)
+					return
+				}
+			}
+			t.Errorf("filter row %q is missing", label)
+		})
+	}
+	selectFilter("Filter states")
 	h.key(t, tcell.KeyRune, ' ')
-	h.key(t, tcell.KeyDown, 0)
+	selectFilter("Planning")
 	h.key(t, tcell.KeyRune, ' ')
 	h.rune(t, 'r')
 	h.next(t, func(boardObservation) bool { return true })

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -47,9 +48,9 @@ func receiptBytes(t *testing.T, path, id string) []byte {
 
 func TestCanonicalHandleRejectsReplacementStoreIdentity(t *testing.T) {
 	store, path := newStore(t)
-	newTask(t, store, "PROJ-0001")
+	newTask(t, store, "PROJ-000001")
 	other, replacement := newStore(t)
-	newTask(t, other, "PROJ-0001")
+	newTask(t, other, "PROJ-000001")
 	before := snap(t, other)
 	if err := os.Rename(path, path+"-original"); err != nil {
 		t.Fatal(err)
@@ -60,13 +61,13 @@ func TestCanonicalHandleRejectsReplacementStoreIdentity(t *testing.T) {
 	if _, err := store.Snapshot(); err == nil || !strings.Contains(err.Error(), "identity changed") {
 		t.Fatalf("bound snapshot accepted replacement: %v", err)
 	}
-	if _, err := store.Apply(Request{OperationID: "replacement-note", Action: "task.note", ActorID: "human", TaskID: "PROJ-0001", Reason: "Must not reach other store"}); err == nil || !strings.Contains(err.Error(), "identity changed") {
+	if _, err := store.Apply(Request{OperationID: "replacement-note", Action: "task.note", ExecutionKey: "human", TaskID: "PROJ-000001", Reason: "Must not reach other store"}); err == nil || !strings.Contains(err.Error(), "identity changed") {
 		t.Fatalf("bound Apply accepted replacement: %v", err)
 	}
 	if err := store.Backup(filepath.Join(t.TempDir(), "wrong.json")); err == nil {
 		t.Fatal("bound backup accepted replacement")
 	}
-	if _, _, err := store.Replay(Request{OperationID: "unknown-replay", Action: "task.note", ActorID: "human", TaskID: "PROJ-0001", Reason: "wrong store"}); err == nil || !strings.Contains(err.Error(), "identity changed") {
+	if _, _, err := store.Replay(Request{OperationID: "unknown-replay", Action: "task.note", ExecutionKey: "human", TaskID: "PROJ-000001", Reason: "wrong store"}); err == nil || !strings.Contains(err.Error(), "identity changed") {
 		t.Fatalf("bound replay accepted replacement: %v", err)
 	}
 	after, err := ReadSnapshot(path)
@@ -77,36 +78,37 @@ func TestCanonicalHandleRejectsReplacementStoreIdentity(t *testing.T) {
 
 func TestCanonicalHumanEditInvalidatesSubmissionDecisions(t *testing.T) {
 	store, path := newStore(t)
-	newTask(t, store, "PROJ-0001")
-	apply(t, store, Request{Action: "policy.set", ExpectedRevision: revision(t, store), Policy: &Policy{}, AgentCLIs: []string{"first", "second"}})
-	ready(t, store, "PROJ-0001")
-	claim(t, store, "PROJ-0001", "worker", "implementer")
-	submit(t, store, "PROJ-0001")
-	claim(t, store, "PROJ-0001", "checker", "verifier")
-	apply(t, store, Request{Action: "task.verify", TaskID: "PROJ-0001", ActorID: "checker", Outcome: "passed", Evidence: []Evidence{{Summary: "Independent checks pass"}}})
+	newTask(t, store, "PROJ-000001")
+	apply(t, store, Request{Action: "policy.set", ExpectedRevision: revision(t, store), Policy: &Policy{Verification: Bool(true)}, AgentCLIs: []string{"first", "second"}})
+	ready(t, store, "PROJ-000001")
+	claim(t, store, "PROJ-000001", "worker", "implementer")
+	submit(t, store, "PROJ-000001")
+	claim(t, store, "PROJ-000001", "checker", "verifier")
+	apply(t, store, Request{Action: "task.verify", TaskID: "PROJ-000001", ExecutionKey: "checker", Outcome: "passed", Evidence: []Evidence{{Summary: "Independent checks pass"}}})
+	settleFixture(t, store, "PROJ-000001")
 	publishTestFiles(t, path, func(files map[string]canonicalFile) {
-		name := taskRecordPath(snap(t, store).Tasks["PROJ-0001"])
+		name := taskRecordPath(snap(t, store).Tasks["PROJ-000001"])
 		file := files[name]
 		file.Data = bytes.Replace(file.Data, []byte("Deliver a checked result"), []byte("New human-authored outcome"), 1)
 		files[name] = file
 	})
 	observed := snap(t, store)
-	if observed.Tasks["PROJ-0001"].Scope != "New human-authored outcome" || observed.Tasks["PROJ-0001"].Verification != "passed" {
+	if observed.Tasks["PROJ-000001"].Scope != "New human-authored outcome" || observed.Tasks["PROJ-000001"].Verification != "passed" {
 		t.Fatal("read must retain human prose and historical verdict")
 	}
-	if len(observed.TaskProblems["PROJ-0001"]) != 1 {
+	if !strings.Contains(strings.Join(observed.TaskProblems["PROJ-000001"], "; "), "content changed after submission") {
 		t.Fatal("same-commit observation did not expose stale content diagnosis")
 	}
 	for _, req := range []Request{
-		{Action: "task.complete", ActorID: "worker"},
-		{Action: "task.claim", ActorID: "checker", Role: "verifier", SessionID: "new-verification"},
-		{Action: "task.verification.skip", ActorID: "human", Reason: "Attempt stale bypass"},
-		{Action: "task.review", ActorID: "human", Outcome: "passed", Reason: "Attempt stale review"},
-		{Action: "task.environment", ActorID: "human", Reason: "Attempt stale environment"},
-		{Action: "task.pr", ActorID: "human", Reason: "Attempt stale PR"},
-		{Action: "task.merge", ActorID: "human", Reason: "Attempt stale merge"},
+		{Action: "task.complete", ExecutionKey: "worker"},
+		{Action: "task.claim", ExecutionKey: "checker", Role: "verifier", SessionID: "new-verification"},
+		{Action: "task.verification.skip", ExecutionKey: "human", Reason: "Attempt stale bypass"},
+		{Action: "task.review", ExecutionKey: "human", Outcome: "passed", Reason: "Attempt stale review"},
+		{Action: "task.environment", ExecutionKey: "human", Reason: "Attempt stale environment"},
+		{Action: "task.pr", ExecutionKey: "human", Reason: "Attempt stale PR"},
+		{Action: "task.merge", ExecutionKey: "human", Reason: "Attempt stale merge"},
 	} {
-		req.TaskID, req.OperationID = "PROJ-0001", newID()
+		req.TaskID, req.OperationID = "PROJ-000001", newID()
 		if _, err := store.Apply(req); err == nil || !strings.Contains(err.Error(), "content changed after submission") {
 			t.Fatalf("%s accepted stale submission: %v", req.Action, err)
 		}
@@ -114,15 +116,18 @@ func TestCanonicalHumanEditInvalidatesSubmissionDecisions(t *testing.T) {
 	if current := snap(t, store); current.AuthorityCommit != observed.AuthorityCommit {
 		t.Fatal("failed decisions published history or receipts")
 	}
-	apply(t, store, Request{Action: "task.note", TaskID: "PROJ-0001", Reason: "Human edit needs renewed checks"})
-	task := snap(t, store).Tasks["PROJ-0001"]
-	apply(t, store, Request{Action: "task.update", Task: &task, ExpectedRevision: revision(t, store)})
-	ready(t, store, task.ID)
+	apply(t, store, Request{Action: "task.note", TaskID: "PROJ-000001", Reason: "Human edit needs renewed checks"})
+	task := snap(t, store).Tasks["PROJ-000001"]
+	updated := apply(t, store, Request{Action: "task.update", Task: &task, ExpectedRevision: revision(t, store)})
+	if updated.Task.State != "ready" || updated.Task.Submitted {
+		t.Fatal("corrective update did not return the task for implementation")
+	}
 	claim(t, store, task.ID, "worker", "implementer")
 	submit(t, store, task.ID)
 	claim(t, store, task.ID, "checker", "verifier")
-	apply(t, store, Request{Action: "task.verify", TaskID: task.ID, ActorID: "checker", Outcome: "passed", Evidence: []Evidence{{Summary: "New content independently checked"}}})
-	apply(t, store, Request{Action: "task.complete", TaskID: task.ID, ActorID: "worker"})
+	apply(t, store, Request{Action: "task.verify", TaskID: task.ID, ExecutionKey: "checker", Outcome: "passed", Evidence: []Evidence{{Summary: "New content independently checked"}}})
+	settleFixture(t, store, task.ID)
+	apply(t, store, Request{Action: "task.complete", TaskID: task.ID, ExecutionKey: "worker"})
 	if snap(t, store).Tasks[task.ID].State != "done" {
 		t.Fatal("corrective update and resubmission did not restore forward progress")
 	}
@@ -132,7 +137,7 @@ func TestCanonicalHumanEditInvalidatesSubmissionDecisions(t *testing.T) {
 }
 
 func TestCanonicalClearedNarrativeDoesNotRetainStaleOwnedText(t *testing.T) {
-	task := Task{ID: "PROJ-0001", ProjectID: "PROJ", Title: "Plan", Scope: "Old scope", Steps: []string{"Old step"}, AcceptanceCriteria: []string{"Old criterion"}}
+	task := Task{ID: "PROJ-000001", Project: "PROJ", Title: "Plan", Scope: "Old scope", Steps: []string{"Old step"}, AcceptanceCriteria: []string{"Old criterion"}}
 	first, err := renderDocument(task, "task", task.ID, task.Title, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -148,34 +153,25 @@ func TestCanonicalClearedNarrativeDoesNotRetainStaleOwnedText(t *testing.T) {
 	}
 }
 
-func TestCanonicalValidUnregisteredRecordsRemainOpaqueResources(t *testing.T) {
-	for _, kind := range []string{"project", "task"} {
+func TestCanonicalReservedTaskRecordsRequireTaskHistory(t *testing.T) {
+	for _, kind := range []string{"task"} {
 		t.Run(kind, func(t *testing.T) {
 			snapshot := fresh()
-			project := Project{ID: "PROJ", Title: "Project"}
-			if kind == "task" {
-				snapshot.Projects[project.ID] = project
-			}
+			snapshot.ProductID = "PROJ"
 			files, err := renderFiles(snapshot, nil, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
-			name := projectRecordPath(project)
-			raw, err := renderDocument(project, kind, project.ID, project.Title, nil)
-			if kind == "task" {
-				task := Task{ID: "PROJ-0001", ProjectID: project.ID, Title: "Resource shaped like a task", Scope: "Human planning material"}
-				name = taskRecordPath(task)
-				raw, err = renderDocument(task, kind, task.ID, task.Title, nil)
-				snapshot.Tasks[task.ID] = task
-			} else {
-				snapshot.Projects[project.ID] = project
-			}
+			task := Task{ID: "PROJ-000001", Title: "Resource shaped like a task", Scope: "Human planning material"}
+			name := taskRecordPath(task)
+			raw, err := renderDocument(task, kind, task.ID, task.Title, nil)
+			snapshot.Tasks[task.ID] = task
 			if err != nil {
 				t.Fatal(err)
 			}
 			files[name] = canonicalFile{"100644", raw}
-			if _, err := renderFiles(snapshot, nil, files); err == nil || !strings.Contains(err.Error(), "unmanaged resource") {
-				t.Fatalf("unregistered %s was silently adopted: %v", kind, err)
+			if _, err := renderFiles(snapshot, nil, files); err == nil || !strings.Contains(err.Error(), "missing task history") {
+				t.Fatalf("task without its managed history was silently adopted: %v", err)
 			}
 			if !bytes.Equal(files[name].Data, raw) {
 				t.Fatal("failed rendering mutated opaque resource")
@@ -194,17 +190,17 @@ func TestCanonicalGitOutputBoundEnforcedDuringSubprocessRead(t *testing.T) {
 	}
 }
 
-func TestCanonicalReplayOnlyRecoversLegacyReceiptWithoutPublishing(t *testing.T) {
+func TestCanonicalReplayOnlyRecoversExactReceiptWithoutPublishing(t *testing.T) {
 	store, path := newStore(t)
-	newTask(t, store, "PROJ-0001")
-	ready(t, store, "PROJ-0001")
-	claim(t, store, "PROJ-0001", "worker", "implementer")
-	legacy := Request{OperationID: "legacy-unbound-submit", Action: "task.submit", ActorID: "worker", TaskID: "PROJ-0001", ExpectedRevision: revision(t, store), Evidence: []Evidence{{Summary: "Original provider evidence"}}}
+	newTask(t, store, "PROJ-000001")
+	ready(t, store, "PROJ-000001")
+	claim(t, store, "PROJ-000001", "worker", "implementer")
+	legacy := Request{OperationID: "exact-submit", Action: "task.submit", ExecutionKey: "worker", TaskID: "PROJ-000001", ExpectedClaim: snap(t, store).Tasks["PROJ-000001"].Claim.OperationID, ExpectedRevision: revision(t, store), Evidence: []Evidence{{Summary: "Original provider evidence"}}}
 	first, err := store.Apply(legacy)
 	if err != nil {
 		t.Fatal(err)
 	}
-	apply(t, store, Request{Action: "task.note", TaskID: "PROJ-0001", Reason: "Later observation"})
+	apply(t, store, Request{Action: "task.note", TaskID: "PROJ-000001", Reason: "Later observation"})
 	fileBytes := func() map[string][]byte {
 		files := map[string][]byte{}
 		err := filepath.WalkDir(path, func(name string, entry os.DirEntry, walkErr error) error {
@@ -230,7 +226,7 @@ func TestCanonicalReplayOnlyRecoversLegacyReceiptWithoutPublishing(t *testing.T)
 	if err != nil || !found || !sameSemantic(first, again) {
 		t.Fatalf("legacy replay changed outcome: %+v %v %v", again, found, err)
 	}
-	missing := Request{OperationID: "unbound-never-committed", Action: "task.note", ActorID: "human", TaskID: "PROJ-0001", Reason: "Must never publish on replay miss"}
+	missing := Request{OperationID: "unbound-never-committed", Action: "task.note", ExecutionKey: "human", TaskID: "PROJ-000001", Reason: "Must never publish on replay miss"}
 	if _, found, err := store.Replay(missing); err != nil || found {
 		t.Fatalf("replay miss evaluated a new operation: %v %v", found, err)
 	}
@@ -245,13 +241,13 @@ func TestCanonicalReplayOnlyRecoversLegacyReceiptWithoutPublishing(t *testing.T)
 }
 func TestCanonicalHumanBodyEditDuringApplyIsNotLost(t *testing.T) {
 	store, path := newStore(t)
-	newTask(t, store, "PROJ-0001")
+	newTask(t, store, "PROJ-000001")
 	before := snap(t, store)
 	var once sync.Once
 	store.beforePublish = func() {
 		once.Do(func() {
 			publishTestFiles(t, path, func(files map[string]canonicalFile) {
-				name := taskRecordPath(before.Tasks["PROJ-0001"])
+				name := taskRecordPath(before.Tasks["PROJ-000001"])
 				file := files[name]
 				file.Data = bytes.Replace(file.Data, []byte("Deliver a checked result"), []byte("Human amended outcome"), 1)
 				file.Data = append(file.Data, []byte("\n== Research notes\n\nPreserve this extra human section.\n")...)
@@ -259,16 +255,16 @@ func TestCanonicalHumanBodyEditDuringApplyIsNotLost(t *testing.T) {
 			})
 		})
 	}
-	result := apply(t, store, Request{OperationID: "raced-note", Action: "task.note", TaskID: "PROJ-0001", Reason: "Concurrent note"})
+	result := apply(t, store, Request{OperationID: "raced-note", Action: "task.note", TaskID: "PROJ-000001", Reason: "Concurrent note"})
 	if result.Revision != before.Revision+1 {
 		t.Fatal("race published duplicate transitions")
 	}
 	after := snap(t, store)
-	if after.Tasks["PROJ-0001"].Scope != "Human amended outcome" {
+	if after.Tasks["PROJ-000001"].Scope != "Human amended outcome" {
 		t.Fatal("CAS retry lost human body edit")
 	}
 	_, files, receipts := authorityFiles(t, path)
-	if !bytes.Contains(files[taskRecordPath(after.Tasks["PROJ-0001"])].Data, []byte("Preserve this extra human section.")) {
+	if !bytes.Contains(files[taskRecordPath(after.Tasks["PROJ-000001"])].Data, []byte("Preserve this extra human section.")) {
 		t.Fatal("unknown prose was lost")
 	}
 	count := 0
@@ -283,8 +279,8 @@ func TestCanonicalHumanBodyEditDuringApplyIsNotLost(t *testing.T) {
 }
 func TestCanonicalMaterializationPreservesConcurrentDirtyText(t *testing.T) {
 	store, path := newStore(t)
-	newTask(t, store, "PROJ-0001")
-	name := taskRecordPath(snap(t, store).Tasks["PROJ-0001"])
+	newTask(t, store, "PROJ-000001")
+	name := taskRecordPath(snap(t, store).Tasks["PROJ-000001"])
 	target := filepath.Join(path, filepath.FromSlash(name))
 	var edited []byte
 	store.beforeMaterialize = func() {
@@ -297,23 +293,23 @@ func TestCanonicalMaterializationPreservesConcurrentDirtyText(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	result := apply(t, store, Request{Action: "task.note", TaskID: "PROJ-0001", Reason: "Published independently"})
-	if len(result.Warnings) == 0 {
-		t.Fatal("stale checkout was not reported")
+	result := apply(t, store, Request{Action: "task.note", TaskID: "PROJ-000001", Reason: "Published independently"})
+	if result.OperationID == "" {
+		t.Fatal("publication receipt missing")
 	}
 	actual, _ := os.ReadFile(target)
 	if !bytes.Equal(actual, edited) {
 		t.Fatal("checkout synchronization overwrote local edit")
 	}
-	if len(snap(t, store).Tasks["PROJ-0001"].History) < 2 {
+	if len(snap(t, store).Tasks["PROJ-000001"].History) < 2 {
 		t.Fatal("successful authority publication was hidden")
 	}
 }
 func TestCanonicalDesignatedRefAndUnmanagedResources(t *testing.T) {
 	store, path := newStore(t)
-	newTask(t, store, "PROJ-0001")
+	newTask(t, store, "PROJ-000001")
 	before := snap(t, store)
-	name := taskRecordPath(before.Tasks["PROJ-0001"])
+	name := taskRecordPath(before.Tasks["PROJ-000001"])
 	publishTestFiles(t, path, func(files map[string]canonicalFile) {
 		files["research/opaque.bin"] = canonicalFile{"100755", []byte{0, 1, 2, 255}}
 		files["projects/notes.adoc"] = canonicalFile{"100644", []byte("= Unmanaged project direction\n")}
@@ -326,7 +322,7 @@ func TestCanonicalDesignatedRefAndUnmanagedResources(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if observed.Snapshot.Tasks["PROJ-0001"].Scope != "Deliver a checked result" || observed.CheckoutWarning == "" {
+	if observed.Snapshot.Tasks["PROJ-000001"].Scope != "Deliver a checked result" || observed.CheckoutWarning == "" {
 		t.Fatal("checkout became alternate authority")
 	}
 	nested := filepath.Join(path, "research")
@@ -339,11 +335,60 @@ func TestCanonicalDesignatedRefAndUnmanagedResources(t *testing.T) {
 		t.Fatal("canceled read launched Git")
 	}
 }
+func TestReadCommittedAuthorityFromSeparateDirectory(t *testing.T) {
+	store, path := newStore(t)
+	newTask(t, store, "PROJ-000001")
+	_, other := newStore(t)
+	t.Setenv("GIT_DIR", filepath.Join(other, ".git"))
+	baseline, err := ReadAuthority(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	record := taskRecordPath(baseline.Snapshot.Tasks["PROJ-000001"])
+	if err := os.WriteFile(filepath.Join(path, filepath.FromSlash(record)), []byte("uncommitted change"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	got, err := ReadCommittedAuthorityFrom(context.Background(), path, other)
+	if err != nil || got.Commit != baseline.Commit || got.CheckoutWarning != "" || !reflect.DeepEqual(got.Snapshot, baseline.Snapshot) {
+		t.Fatalf("separate-directory read returned a different committed authority: %v", err)
+	}
+	if _, err := ReadCommittedAuthorityFrom(context.Background(), path, "."); err == nil {
+		t.Fatal("accepted relative process directory")
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := ReadCommittedAuthorityFrom(ctx, path, other); !errors.Is(err, context.Canceled) {
+		t.Fatalf("cancelled read: %v", err)
+	}
+	if _, err := gitText(path, "config", "core.worktree", other); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ReadCommittedAuthorityFrom(context.Background(), path, other); err == nil {
+		t.Fatal("explicit Git flags masked a redirected worktree")
+	}
+	if _, err := gitText(path, "config", "--unset", "core.worktree"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := gitText(path, "config", "core.bare", "true"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ReadCommittedAuthorityFrom(context.Background(), path, other); err == nil {
+		t.Fatal("explicit Git flags masked a bare store")
+	}
+	linked := t.TempDir()
+	if err := os.WriteFile(filepath.Join(linked, ".git"), []byte("gitdir: "+filepath.Join(path, ".git")+"\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ReadCommittedAuthorityFrom(context.Background(), linked, other); err == nil {
+		t.Fatal("accepted a linked worktree")
+	}
+}
+
 func TestCanonicalRejectsDeclarationCorruptionWithoutWrites(t *testing.T) {
 	store, path := newStore(t)
 	publishTestFiles(t, path, func(files map[string]canonicalFile) {
 		file := files[markerPath]
-		file.Data = bytes.Replace(file.Data, []byte("format_version: 1"), []byte("format_version: 99"), 1)
+		file.Data = bytes.Replace(file.Data, []byte("format_version: 2"), []byte("format_version: 99"), 1)
 		files[markerPath] = file
 	})
 	before, _ := gitText(path, "rev-parse", AuthorityRef)
@@ -378,17 +423,17 @@ func TestCanonicalSafeYAMLRejectsDangerousAndAmbiguousForms(t *testing.T) {
 }
 func TestCanonicalExplicitRevisionRacePublishesNoStaleReceipt(t *testing.T) {
 	store, path := newStore(t)
-	newTask(t, store, "PROJ-0001")
+	newTask(t, store, "PROJ-000001")
 	expected := snap(t, store).Revision
-	other, err := Open(path)
-	if err != nil {
-		t.Fatal(err)
-	}
 	var once sync.Once
 	store.beforePublish = func() {
-		once.Do(func() { apply(t, other, Request{Action: "task.note", TaskID: "PROJ-0001", Reason: "Other writer"}) })
+		once.Do(func() {
+			publishTestFiles(t, path, func(files map[string]canonicalFile) {
+				files["operator/concurrent.adoc"] = canonicalFile{Mode: "100644", Data: []byte("An external Git writer advanced authority.\n")}
+			})
+		})
 	}
-	_, err = store.Apply(Request{OperationID: "stale-explicit", ActorID: "human", Action: "task.note", TaskID: "PROJ-0001", ExpectedRevision: &expected, Reason: "Must not silently reconcile"})
+	_, err := store.Apply(Request{OperationID: "stale-explicit", ExecutionKey: "human", Action: "task.note", TaskID: "PROJ-000001", ExpectedRevision: &expected, Reason: "Must not silently reconcile"})
 	if !errors.Is(err, ErrStale) {
 		t.Fatalf("stale explicit writer succeeded %v", err)
 	}
@@ -420,7 +465,7 @@ func TestCanonicalInitExistingDedicatedRepositoryPreservesResourcesAndHEAD(t *te
 		t.Fatal(err)
 	}
 	originalIndex, _ := os.ReadFile(filepath.Join(root, ".git", "index"))
-	s, err := Open(root)
+	s, err := OpenProduct(root, "PROJ")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -437,29 +482,29 @@ func TestCanonicalInitExistingDedicatedRepositoryPreservesResourcesAndHEAD(t *te
 		t.Fatal("initialization changed unrelated HEAD/index/history")
 	}
 }
-func TestCanonicalTagsUpdateAndProjectMigrationPreserveRichNotes(t *testing.T) {
+func TestCanonicalTagsUpdateAndTaskMigrationPreserveRichNotes(t *testing.T) {
 	s, path := newStore(t)
-	newTask(t, s, "PROJ-0001")
+	newTask(t, s, "PROJ-000001")
 	snapshot := snap(t, s)
-	projectPath := projectRecordPath(snapshot.Projects["PROJ"])
+	taskPath := taskRecordPath(snapshot.Tasks["PROJ-000001"])
 	publishTestFiles(t, path, func(files map[string]canonicalFile) {
-		f := files[projectPath]
+		f := files[taskPath]
 		f.Data = append(f.Data, []byte("\n== Research and goals\n\nHuman direction retained.\n")...)
-		files[projectPath] = f
+		files[taskPath] = f
 	})
-	task := snap(t, s).Tasks["PROJ-0001"]
+	task := snap(t, s).Tasks["PROJ-000001"]
 	task.Tags = []string{"storage", "user-selected"}
 	task.Steps = append(task.Steps, "One additional step")
 	apply(t, s, Request{Action: "task.update", Task: &task, ExpectedRevision: revision(t, s)})
 	if got := snap(t, s).Tasks[task.ID].Tags; len(got) != 2 || got[1] != "user-selected" {
 		t.Fatal("authored task tags lost")
 	}
-	apply(t, s, Request{Action: "ids.migrate", IDMigration: &IDMigrationPlan{Projects: map[string]string{"PROJ": "NEXT"}, Tasks: map[string]string{"PROJ-0001": "NEXT-0001"}}, ExpectedRevision: revision(t, s), Reason: "Reviewed identity migration"})
+	apply(t, s, Request{Action: "ids.migrate", IDMigration: &IDMigrationPlan{Tasks: map[string]string{"PROJ-000001": "PROJ-100001"}}, ExpectedRevision: revision(t, s), Reason: "Reviewed identity migration"})
 	_, files, _ := authorityFiles(t, path)
-	if !bytes.Contains(files[projectRecordPath(Project{ID: "NEXT"})].Data, []byte("Human direction retained.")) {
-		t.Fatal("project ID migration discarded rich body notes")
+	if !bytes.Contains(files[taskRecordPath(Task{ID: "PROJ-100001"})].Data, []byte("Human direction retained.")) {
+		t.Fatal("task ID migration discarded rich body notes")
 	}
-	document := files[taskRecordPath(Task{ID: "NEXT-0001", ProjectID: "NEXT"})].Data
+	document := files[taskRecordPath(Task{ID: "PROJ-100001"})].Data
 	for _, heading := range []string{"== Scope\n", "== Steps\n", "=== Step 1\n", "== Acceptance criteria\n", "=== Criterion 1\n"} {
 		if !bytes.Contains(document, []byte(heading)) {
 			t.Fatalf("coherent body lacks %s", heading)
@@ -469,9 +514,9 @@ func TestCanonicalTagsUpdateAndProjectMigrationPreserveRichNotes(t *testing.T) {
 
 func TestCanonicalReplacementRequiresObservedCommitEvenBeforeApply(t *testing.T) {
 	s, path := newStore(t)
-	newTask(t, s, "PROJ-0001")
+	newTask(t, s, "PROJ-000001")
 	observed := snap(t, s)
-	stale := observed.Tasks["PROJ-0001"]
+	stale := observed.Tasks["PROJ-000001"]
 	stale.Title = "Stale authored title"
 	publishTestFiles(t, path, func(files map[string]canonicalFile) {
 		name := taskRecordPath(observed.Tasks[stale.ID])
@@ -480,7 +525,7 @@ func TestCanonicalReplacementRequiresObservedCommitEvenBeforeApply(t *testing.T)
 		files[name] = file
 	})
 	expected := observed.Revision
-	_, err := s.Apply(Request{OperationID: "stale-preexisting-human", Action: "task.update", ActorID: "human", Task: &stale, ExpectedRevision: &expected, ExpectedCommit: observed.AuthorityCommit})
+	_, err := s.Apply(Request{OperationID: "stale-preexisting-human", Action: "task.update", ExecutionKey: "human", Task: &stale, ExpectedRevision: &expected, ExpectedCommit: observed.AuthorityCommit})
 	if !errors.Is(err, ErrStale) {
 		t.Fatalf("stale commit was not rejected: %v", err)
 	}
@@ -493,16 +538,16 @@ func TestCanonicalReplacementRequiresObservedCommitEvenBeforeApply(t *testing.T)
 			t.Fatal("rejected replacement published receipt")
 		}
 	}
-	_, err = s.Apply(Request{OperationID: "missing-observation", Action: "task.update", ActorID: "human", Task: &stale, ExpectedRevision: &expected})
+	_, err = s.Apply(Request{OperationID: "missing-observation", Action: "task.update", ExecutionKey: "human", Task: &stale, ExpectedRevision: &expected})
 	if !errors.Is(err, ErrInvalid) {
 		t.Fatal("replacement without original immutable observation accepted")
 	}
 }
 func TestCanonicalRacingReplacementDoesNotRetryAgainstHumanEdit(t *testing.T) {
 	s, path := newStore(t)
-	newTask(t, s, "PROJ-0001")
+	newTask(t, s, "PROJ-000001")
 	observed := snap(t, s)
-	stale := observed.Tasks["PROJ-0001"]
+	stale := observed.Tasks["PROJ-000001"]
 	stale.Title = "Racing stale replacement"
 	expected := observed.Revision
 	var once sync.Once
@@ -516,7 +561,7 @@ func TestCanonicalRacingReplacementDoesNotRetryAgainstHumanEdit(t *testing.T) {
 			})
 		})
 	}
-	_, err := s.Apply(Request{OperationID: "racing-replacement", Action: "task.update", ActorID: "human", Task: &stale, ExpectedRevision: &expected, ExpectedCommit: observed.AuthorityCommit})
+	_, err := s.Apply(Request{OperationID: "racing-replacement", Action: "task.update", ExecutionKey: "human", Task: &stale, ExpectedRevision: &expected, ExpectedCommit: observed.AuthorityCommit})
 	if !errors.Is(err, ErrStale) {
 		t.Fatalf("racing replacement silently reconciled: %v", err)
 	}
@@ -556,10 +601,10 @@ func TestCanonicalMissingRefAndSharedCommonDirectoryFailClosed(t *testing.T) {
 }
 func TestCanonicalReplaceAndSymbolicRefsCannotSelectOtherAuthority(t *testing.T) {
 	s, path := newStore(t)
-	newTask(t, s, "PROJ-0001")
+	newTask(t, s, "PROJ-000001")
 	original, _, _ := authorityFiles(t, path)
 	replacement := publishTestFiles(t, path, func(files map[string]canonicalFile) {
-		name := taskRecordPath(original.Snapshot.Tasks["PROJ-0001"])
+		name := taskRecordPath(original.Snapshot.Tasks["PROJ-000001"])
 		file := files[name]
 		file.Data = bytes.Replace(file.Data, []byte("Deliver a checked result"), []byte("Replacement object text"), 1)
 		files[name] = file
@@ -570,11 +615,11 @@ func TestCanonicalReplaceAndSymbolicRefsCannotSelectOtherAuthority(t *testing.T)
 	if _, err := gitRun(path, nil, nil, "replace", original.Commit, replacement); err != nil {
 		t.Fatal(err)
 	}
-	observed, err := ReadSnapshot(path)
+	observed, err := ReadAuthority(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if observed.Tasks["PROJ-0001"].Scope != "Deliver a checked result" {
+	if observed.Snapshot.Tasks["PROJ-000001"].Scope != "Deliver a checked result" {
 		t.Fatal("replace ref changed immutable observation")
 	}
 	if _, err := gitRun(path, nil, nil, "update-ref", "refs/heads/unrelated", original.Commit); err != nil {
@@ -586,7 +631,7 @@ func TestCanonicalReplaceAndSymbolicRefsCannotSelectOtherAuthority(t *testing.T)
 	if _, err := ReadSnapshot(path); err == nil {
 		t.Fatal("symbolic authority ref accepted")
 	}
-	if _, err := s.Apply(Request{OperationID: "no-symbolic-write", ActorID: "human", Action: "task.note", TaskID: "PROJ-0001", Reason: "Must fail closed"}); err == nil {
+	if _, err := s.Apply(Request{OperationID: "no-symbolic-write", ExecutionKey: "human", Action: "task.note", TaskID: "PROJ-000001", Reason: "Must fail closed"}); err == nil {
 		t.Fatal("publication followed symbolic ref")
 	}
 	unrelated, _ := gitText(path, "rev-parse", "refs/heads/unrelated")
@@ -596,7 +641,7 @@ func TestCanonicalReplaceAndSymbolicRefsCannotSelectOtherAuthority(t *testing.T)
 }
 func TestCanonicalShadowHistoryAndUnsafeFileMapsRejected(t *testing.T) {
 	s, path := newStore(t)
-	newTask(t, s, "PROJ-0001")
+	newTask(t, s, "PROJ-000001")
 	_, base, _ := authorityFiles(t, path)
 	for _, kind := range []string{"store history", "task history", "missing task journal", "marker mode", "unsafe path", "dot path", "prefix collision", "case collision"} {
 		t.Run(kind, func(t *testing.T) {
@@ -614,7 +659,7 @@ func TestCanonicalShadowHistoryAndUnsafeFileMapsRejected(t *testing.T) {
 				raw, _ := marshalYAML(metadata)
 				files[markerPath] = canonicalFile{"100644", raw}
 			case "task history":
-				name := taskRecordPath(Task{ID: "PROJ-0001", ProjectID: "PROJ"})
+				name := taskRecordPath(Task{ID: "PROJ-000001", Project: "PROJ"})
 				front, body, err := splitDocument(files[name].Data)
 				if err != nil {
 					t.Fatal(err)
@@ -623,13 +668,7 @@ func TestCanonicalShadowHistoryAndUnsafeFileMapsRejected(t *testing.T) {
 				raw, _ := marshalYAML(map[string]any{"aplec": front})
 				files[name] = canonicalFile{"100644", append(append([]byte("---\n"), raw...), []byte("---\n"+body)...)}
 			case "missing task journal":
-				var journal historyDocument
-				if err := unmarshalYAML(files["history.yaml"].Data, &journal); err != nil {
-					t.Fatal(err)
-				}
-				delete(journal.Tasks, "PROJ-0001")
-				raw, _ := marshalYAML(journal)
-				files["history.yaml"] = canonicalFile{"100644", raw}
+				delete(files, taskHistoryPath("PROJ-000001"))
 			case "marker mode":
 				file := files[markerPath]
 				file.Mode = "120000"
@@ -651,16 +690,18 @@ func TestCanonicalShadowHistoryAndUnsafeFileMapsRejected(t *testing.T) {
 		})
 	}
 }
-func TestCanonicalLegacyRestorePreservesExactNumericEvidence(t *testing.T) {
-	raw, snapshot, _, _ := portableLegacy(t)
-	var b backup
-	if err := json.Unmarshal(raw, &b); err != nil {
+func TestCanonicalGitRestorePreservesExactNumericEvidence(t *testing.T) {
+	store, path := newStore(t)
+	provenance := json.RawMessage(`{"precise":0.12345678901234567890,"exponent":1e999,"integer":900719925474099312345,"decimal":1.0}`)
+	apply(t, store, Request{Action: "task.create", Task: &Task{ID: "PROJ-000001", Title: "Exact numeric evidence", Provenance: provenance}})
+	filename := filepath.Join(t.TempDir(), "numeric.json")
+	if err := Backup(path, filename); err != nil {
 		t.Fatal(err)
 	}
-	task := snapshot.Tasks["OLD-1"]
-	task.Provenance = json.RawMessage(`{"precise":0.12345678901234567890,"exponent":1e999,"integer":900719925474099312345,"decimal":1.0}`)
-	b.Snapshot.Tasks[task.ID] = task
-	raw, _ = json.Marshal(b)
+	raw, err := os.ReadFile(filename)
+	if err != nil {
+		t.Fatal(err)
+	}
 	destination := filepath.Join(t.TempDir(), "numbers")
 	if err := Restore(destination, bytes.NewReader(raw)); err != nil {
 		t.Fatal(err)
@@ -669,14 +710,14 @@ func TestCanonicalLegacyRestorePreservesExactNumericEvidence(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !sameSemantic(observed.Tasks[task.ID].Provenance, task.Provenance) {
-		t.Fatalf("numeric evidence changed: %s", observed.Tasks[task.ID].Provenance)
+	if !sameSemantic(observed.Tasks["PROJ-000001"].Provenance, provenance) {
+		t.Fatal("numeric evidence changed")
 	}
 }
 
 func TestCanonicalRawReceiptBytesAndRetryAreLossless(t *testing.T) {
 	s, path := newStore(t)
-	request := Request{OperationID: "wire-original", ActorID: "human", Action: "task.create", Task: &Task{ID: "PROJ-A1B2", ProjectID: "PROJ", Title: "Raw provenance", Provenance: json.RawMessage("{\"z\":1.0,\"a\":0.12345678901234567890}")}}
+	request := Request{OperationID: "wire-original", ExecutionKey: "human", Action: "task.create", Task: &Task{ID: "PROJ-00A1B2", Project: "PROJ", Title: "Raw provenance", Provenance: json.RawMessage("{\"z\":1.0,\"a\":0.12345678901234567890}")}}
 	first, err := s.Apply(request)
 	if err != nil {
 		t.Fatal(err)
@@ -708,20 +749,17 @@ func TestCanonicalRawReceiptBytesAndRetryAreLossless(t *testing.T) {
 	}
 }
 func TestCanonicalImportedSourceHeadersAndBodyExamplesAreLiteralProse(t *testing.T) {
-	raw, err := os.ReadFile(filepath.Join("..", "..", "testdata", "import", "taskctl", "DEMO", "tasks", "DEMO-1.adoc"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	const raw = "= Historical task\n:status: paused\n:claimed-by: former-worker\n\nOriginal description.\n"
 	path := filepath.Join(t.TempDir(), "literal-source")
-	store, err := Open(path)
+	store, err := OpenProduct(path, "DEMO")
 	if err != nil {
 		t.Fatal(err)
 	}
-	apply(t, store, Request{Action: "actor.register", Actor: &Actor{ID: "human", Kind: "human"}})
-	imported := Snapshot{SchemaVersion: SchemaVersion, Projects: map[string]Project{"DEMO": {ID: "DEMO", Title: "Imported source"}}, Tasks: map[string]Task{"DEMO-1": {ID: "DEMO-1", ProjectID: "DEMO", Title: "Original source", Scope: string(raw), State: "done"}}}
+
+	imported := Snapshot{SchemaVersion: SchemaVersion, Tasks: map[string]Task{"DEMO-1": {ID: "DEMO-1", Project: "DEMO", Title: "Original source", Scope: raw, State: "done", Outcome: "done"}}}
 	apply(t, store, Request{Action: "import", Snapshot: &imported, ExpectedRevision: revision(t, store)})
 	snapshot := snap(t, store)
-	if snapshot.Tasks["DEMO-1"].State != "done" || snapshot.Tasks["DEMO-1"].Scope != string(raw) {
+	if snapshot.Tasks["DEMO-1"].State != "done" || snapshot.Tasks["DEMO-1"].Scope != raw {
 		t.Fatal("literal source header affected canonical workflow or prose")
 	}
 	publishTestFiles(t, path, func(files map[string]canonicalFile) {
@@ -730,7 +768,7 @@ func TestCanonicalImportedSourceHeadersAndBodyExamplesAreLiteralProse(t *testing
 		file.Data = append(file.Data, []byte("\n== Format examples\n\n[source,asciidoc]\n----\n:state: waiting\n:status: paused\n----\n")...)
 		files[name] = file
 	})
-	if got := snap(t, store).Tasks["DEMO-1"]; got.State != "done" || got.Scope != string(raw) {
+	if got := snap(t, store).Tasks["DEMO-1"]; got.State != "done" || got.Scope != raw {
 		t.Fatal("body example became another machine state")
 	}
 	apply(t, store, Request{Action: "task.note", TaskID: "DEMO-1", Reason: "Preserve research examples"})

@@ -1,14 +1,14 @@
 package logs
 
 import (
-	"aplec/internal/core"
-	"aplec/internal/runner"
 	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/mnohe/aplec/internal/core"
+	"github.com/mnohe/aplec/internal/runner"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -70,12 +70,12 @@ func sourceTree(t *testing.T, root string) map[string][32]byte {
 func fixture(t *testing.T) (string, string) {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "store")
-	s, err := core.Open(path)
+	s, err := core.OpenProduct(path, "DEMO")
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer s.Close()
-	for _, req := range []core.Request{{OperationID: "owner", Action: "actor.register", Actor: &core.Actor{ID: "owner", Kind: "human"}}, {OperationID: "project", ActorID: "owner", Action: "project.create", Project: &core.Project{ID: "DEMO", Title: "Fixture"}}, {OperationID: "task", ActorID: "owner", Action: "task.create", Task: &core.Task{ID: "DEMO-0001", ProjectID: "DEMO", Title: "Fixture task"}}} {
+	for _, req := range []core.Request{{OperationID: "task", ExecutionKey: "owner", Action: "task.create", Task: &core.Task{ID: "DEMO-000001", Project: "DEMO", Title: "Fixture task"}}} {
 		if _, err = s.Apply(req); err != nil {
 			t.Fatal(err)
 		}
@@ -89,10 +89,10 @@ func fixture(t *testing.T) (string, string) {
 func provider(t *testing.T, path, storeID, session, role, name, inv string) {
 	t.Helper()
 	root := path + ".runtime"
-	put(t, filepath.Join(root, session+".session.json"), runner.Session{StoreID: storeID, TaskID: "DEMO-0001", ProjectID: "DEMO", SessionID: session, Role: role, ActorID: "owner", Attempt: 1, Status: "exited", LogPath: filepath.Join(root, session+".1.log")})
+	put(t, filepath.Join(root, session+".session.json"), runner.Session{StoreID: storeID, TaskID: "DEMO-000001", Project: "DEMO", SessionID: session, Role: role, ExecutionKey: "owner", Attempt: 1, Status: "exited", LogPath: filepath.Join(root, session+".1.log")})
 	textFile(t, filepath.Join(root, session+".1.log"), "runner retained output\n")
 	dir := filepath.Join(root, session+".agent")
-	put(t, filepath.Join(dir, "native.json"), nativeRecord{Version: 1, StoreID: storeID, TaskID: "DEMO-0001", SessionID: session, Role: role, ActorID: "owner", Provider: name, Invocation: inv})
+	put(t, filepath.Join(dir, "native.json"), nativeRecord{Version: 1, StoreID: storeID, TaskID: "DEMO-000001", SessionID: session, Role: role, ExecutionKey: "owner", Provider: name, Invocation: inv})
 	put(t, filepath.Join(dir, inv+".json"), invocationRecord{ID: inv, Status: "complete"})
 	textFile(t, filepath.Join(dir, inv+".stdout.jsonl"), "")
 	textFile(t, filepath.Join(dir, inv+".stderr.log"), "")
@@ -164,7 +164,7 @@ func TestQualifiedCopiesForeignMetadataAndExpectedIdentity(t *testing.T) {
 	if !errors.Is(err, ErrInspection) || contains(wrong, "restored only") {
 		t.Fatal("expected identity ignored")
 	}
-	put(t, filepath.Join(copyPath+".runtime", "foreign.session.json"), runner.Session{StoreID: "foreign", TaskID: "DEMO-0001", ProjectID: "DEMO", SessionID: "foreign", Role: "implementer", Attempt: 1})
+	put(t, filepath.Join(copyPath+".runtime", "foreign.session.json"), runner.Session{StoreID: "foreign", TaskID: "DEMO-000001", Project: "DEMO", SessionID: "foreign", Role: "implementer", Attempt: 1})
 	partial, err := Read(Options{Stores: []string{copyPath, path}, Tail: 1000})
 	if !errors.Is(err, ErrInspection) || !contains(partial, "foreign") || !contains(partial, "original only") {
 		t.Fatalf("bad metadata hid healthy sources: %v", err)
@@ -184,12 +184,14 @@ func TestFollowPartialNewInvocationReplacementAndCancellation(t *testing.T) {
 	go func() {
 		done <- observe(ctx, Options{Stores: []string{path}, Follow: true, Tail: 0, PollInterval: 10 * time.Millisecond, onReady: func() { close(ready) }}, func(e Event) error { events <- e; return nil })
 	}()
-	// Git authority reads have variable latency; subscribe before appending data.
+	// Each scan reads the Git authority before tailing files. Allow for Git
+	// contention during subscription and delivery in the full integration suite.
+	const scanTimeout = 30 * time.Second
 	select {
 	case <-ready:
 	case err := <-done:
 		t.Fatalf("follow ended before subscription: %v", err)
-	case <-time.After(10 * time.Second):
+	case <-time.After(scanTimeout):
 		t.Fatal("follow subscription did not initialize")
 	}
 	appendOutput := func(text string) {
@@ -214,7 +216,7 @@ func TestFollowPartialNewInvocationReplacementAndCancellation(t *testing.T) {
 	appendOutput("}}\n")
 	await := func(want string) {
 		t.Helper()
-		timeout := time.NewTimer(5 * time.Second)
+		timeout := time.NewTimer(scanTimeout)
 		defer timeout.Stop()
 		for {
 			select {
@@ -222,6 +224,8 @@ func TestFollowPartialNewInvocationReplacementAndCancellation(t *testing.T) {
 				if strings.Contains(e.Message, want) {
 					return
 				}
+			case err := <-done:
+				t.Fatalf("follow ended before emitting %q: %v", want, err)
 			case <-timeout.C:
 				t.Fatalf("follow did not emit %s", want)
 			}

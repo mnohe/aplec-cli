@@ -1,23 +1,23 @@
 package runner
 
 import (
-	"aplec/internal/core"
 	"context"
 	"fmt"
+	"github.com/mnohe/aplec/internal/core"
 	"sort"
 	"strings"
 	"time"
 )
 
-// Recover resolves one retained session only after checking scoped Supervisor
-// authority and process absence. It records an audit note, releases a matching
-// claim, and leaves work paused for an explicit resume. It never launches work.
-func Recover(ctx context.Context, c Config, sessionID, actorID, reason string) error {
+// Recover resolves one retained session only after checking process absence.
+// It records an audit note and releases a matching
+// claim. Existing question gates still need an explicit answer. It never launches work.
+func Recover(ctx context.Context, c Config, sessionID, reason string) error {
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}
-	if strings.TrimSpace(sessionID) == "" || strings.TrimSpace(actorID) == "" || strings.TrimSpace(reason) == "" {
-		return fmt.Errorf("recovery requires session, actor and reason")
+	if strings.TrimSpace(sessionID) == "" || strings.TrimSpace(reason) == "" {
+		return fmt.Errorf("recovery requires session and reason")
 	}
 	if len(c.Stores) == 0 {
 		return fmt.Errorf("at least one explicitly configured datastore is required")
@@ -70,9 +70,7 @@ func Recover(ctx context.Context, c Config, sessionID, actorID, reason string) e
 	if !ok {
 		return fmt.Errorf("retained session task no longer exists")
 	}
-	if !core.IsSupervisor(snap, actorID, task.ProjectID, task.ID) {
-		return fmt.Errorf("recovery requires Supervisor authority for the task")
-	}
+
 	if sessionAlive(session) {
 		return fmt.Errorf("worker PID %d is still alive; refusing recovery", session.PID)
 	}
@@ -83,20 +81,24 @@ func Recover(ctx context.Context, c Config, sessionID, actorID, reason string) e
 	} else if err = cleanupRecovered(session); err != nil {
 		return err
 	}
-	if matching(task, session) {
-		if _, err = chosen.store.Apply(core.Request{OperationID: id(), ExpectedRevision: &snap.Revision, Action: "task.pause", ActorID: actorID, TaskID: task.ID, Reason: "Supervisor recovery: " + reason}); err != nil {
+	if matching(task, session) && !runningAttemptReplaced(task, session) {
+		action, claim := "task.release", ""
+		{
+			action, claim = "task.settle", task.Claim.OperationID
+		}
+		if _, err = chosen.store.Apply(core.Request{OperationID: id(), ExpectedRevision: &snap.Revision, ExpectedCommit: snap.AuthorityCommit, ExpectedClaim: claim, Action: action, TaskID: task.ID, Reason: "Retained session recovery: " + reason}); err != nil {
 			return err
 		}
 	}
-	if _, err = chosen.store.Apply(core.Request{OperationID: id(), Action: "task.note", ActorID: actorID, TaskID: task.ID, Reason: "Supervisor resolved retained session " + sessionID + ": " + reason, Evidence: []core.Evidence{{Kind: "recovery", Summary: "process absence checked; session released for explicit resume", Reference: session.ContextPath}}}); err != nil {
+	if _, err = chosen.store.Apply(core.Request{OperationID: id(), Action: "task.note", TaskID: task.ID, Reason: "Resolved retained session " + sessionID + ": " + reason, Evidence: []core.Evidence{{Kind: "recovery", Summary: "process absence checked; session released for explicit resume", Reference: session.ContextPath}}}); err != nil {
 		return err
 	}
 	session.Status = "recovered"
-	session.Detail = "Supervisor " + actorID + ": " + reason
+	session.Detail = "Retained session recovery: " + reason
 	session.EndedAt = time.Now().UTC().Format(time.RFC3339Nano)
 	if err = save(chosen, session); err != nil {
 		return err
 	}
-	c.say("%s / %s / %s: session %s recovered; explicit resume required", chosen.path, task.ProjectID, task.ID, sessionID)
+	c.say("%s / %s / %s: session %s recovered; explicit resume required", chosen.path, task.Project, task.ID, sessionID)
 	return nil
 }

@@ -1,3 +1,0 @@
-= Example backlog
-
-* xref:tasks/DEMO-2.adoc[Resume]

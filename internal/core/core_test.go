@@ -22,8 +22,16 @@ func apply(t *testing.T, s *Store, r Request) Result {
 	if r.OperationID == "" {
 		r.OperationID = fmt.Sprintf("op-%d", serial.Add(1))
 	}
-	if r.ActorID == "" {
-		r.ActorID = "human"
+	if r.ExecutionKey == "" {
+		r.ExecutionKey = "human"
+	}
+	if r.ExpectedClaim == "" {
+		switch r.Action {
+		case "task.submit", "task.verify", "task.wait", "task.pause", "task.park", "task.release", "task.step", "task.steps":
+			if v := snap(t, s); v.Tasks[r.TaskID].Claim != nil {
+				r.ExpectedClaim = v.Tasks[r.TaskID].Claim.OperationID
+			}
+		}
 	}
 	if r.ExpectedCommit == "" {
 		switch r.Action {
@@ -49,28 +57,57 @@ func revision(t *testing.T, s *Store) *int64 { v := snap(t, s).Revision; return 
 func newStore(t *testing.T) (*Store, string) {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "state.db")
-	s, err := Open(path)
+	s, err := OpenProduct(path, "PROJ")
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { s.Close() })
-	apply(t, s, Request{Action: "actor.register", Actor: &Actor{ID: "human", Kind: "human"}})
-	for _, id := range []string{"worker", "checker", "other"} {
-		apply(t, s, Request{Action: "actor.register", Actor: &Actor{ID: id, Kind: "agent"}})
-	}
-	apply(t, s, Request{Action: "project.create", Project: &Project{ID: "PROJ", Title: "Project"}})
+	apply(t, s, Request{Action: "policy.set", ExpectedRevision: revision(t, s), Policy: &Policy{Verification: Bool(false)}})
 	return s, path
 }
 func newTask(t *testing.T, s *Store, id string, deps ...string) {
 	t.Helper()
-	apply(t, s, Request{Action: "task.create", Task: &Task{ID: id, ProjectID: "PROJ", Title: id, Scope: "Deliver a checked result", Steps: []string{"Implement", "Check"}, AcceptanceCriteria: []string{"Checks pass"}, Dependencies: deps}})
+	apply(t, s, Request{Action: "task.create", Task: &Task{ID: id, Project: "PROJ", Title: id, Scope: "Deliver a checked result", Steps: []string{"Implement", "Check"}, AcceptanceCriteria: []string{"Checks pass"}, Dependencies: deps}})
 }
-func ready(t *testing.T, s *Store, id string) { apply(t, s, Request{Action: "task.ready", TaskID: id}) }
+func ready(t *testing.T, s *Store, id string) {
+	t.Helper()
+	if current := snap(t, s); SpecificationStatus(current, current.Tasks[id]) != "planned" {
+		apply(t, s, Request{Action: "task.planned", TaskID: id})
+	}
+	if QueuePosition(snap(t, s), id) == 0 {
+		apply(t, s, Request{Action: "queue.add", TaskID: id})
+	}
+}
 func claim(t *testing.T, s *Store, id, actor, role string) {
-	apply(t, s, Request{Action: "task.claim", TaskID: id, ActorID: actor, Role: role, SessionID: actor + "-session"})
+	t.Helper()
+	current := snap(t, s)
+	if SpecificationStatus(current, current.Tasks[id]) != "planned" {
+		apply(t, s, Request{Action: "task.planned", TaskID: id})
+		current = snap(t, s)
+	}
+	if role == "verifier" && !VerificationEnabled(current, current.Tasks[id]) {
+		apply(t, s, Request{Action: "policy.set", Policy: &Policy{Verification: Bool(true)}, ExpectedRevision: &current.Revision, ExpectedCommit: current.AuthorityCommit})
+		current = snap(t, s)
+	}
+	// These domain fixtures launch no processes. Finish their previous simulated
+	// outcome explicitly before acquiring another fixture attempt.
+	if old := current.Tasks[id].Claim; old != nil && (old.Retired || old.Yielded) {
+		apply(t, s, Request{Action: "task.settle", TaskID: id, ExpectedClaim: old.OperationID, Reason: "Previous simulated fixture execution has stopped"})
+	}
+	if QueuePosition(snap(t, s), id) == 0 {
+		apply(t, s, Request{Action: "queue.add", TaskID: id})
+	}
+	apply(t, s, Request{Action: "task.claim", TaskID: id, ExecutionKey: actor, Role: role, SessionID: actor + "-session"})
 }
 func submit(t *testing.T, s *Store, id string) {
-	apply(t, s, Request{Action: "task.submit", TaskID: id, ActorID: "worker", Evidence: []Evidence{{Summary: "Checked the result", Reference: "disposable/worktree"}}})
+	apply(t, s, Request{Action: "task.submit", TaskID: id, ExecutionKey: "worker", Evidence: []Evidence{{Summary: "Checked the result", Reference: "disposable/worktree"}}})
+	settleFixture(t, s, id)
+}
+func settleFixture(t *testing.T, s *Store, id string) {
+	t.Helper()
+	if attempt := snap(t, s).Tasks[id].Claim; attempt != nil {
+		apply(t, s, Request{Action: "task.settle", TaskID: id, ExpectedClaim: attempt.OperationID, Reason: "Simulated domain fixture execution and cleanup have stopped"})
+	}
 }
 func rejects(t *testing.T, s *Store, r Request) {
 	t.Helper()
@@ -94,22 +131,23 @@ func rejects(t *testing.T, s *Store, r Request) {
 
 func TestDefaultLifecycleAndRestart(t *testing.T) {
 	s, path := newStore(t)
-	newTask(t, s, "PROJ-0001")
-	ready(t, s, "PROJ-0001")
-	claim(t, s, "PROJ-0001", "worker", "implementer")
-	apply(t, s, Request{Action: "task.pause", ActorID: "worker", TaskID: "PROJ-0001", Reason: "Question: which output format?"})
-	paused := snap(t, s).Tasks["PROJ-0001"]
-	if paused.Claim != nil || paused.SessionID != "worker-session" {
-		t.Fatal("pause lost context or retained active claim")
+	newTask(t, s, "PROJ-000001")
+	ready(t, s, "PROJ-000001")
+	claim(t, s, "PROJ-000001", "worker", "implementer")
+	apply(t, s, Request{Action: "task.pause", ExecutionKey: "worker", TaskID: "PROJ-000001", Reason: "Question: which output format?"})
+	paused := snap(t, s).Tasks["PROJ-000001"]
+	if paused.Claim == nil || !paused.Claim.Yielded || paused.SessionID != "worker-session" {
+		t.Fatal("pause lost retained custody or conversation context")
 	}
-	apply(t, s, Request{Action: "task.note", TaskID: "PROJ-0001", Reason: "Use JSON"})
-	apply(t, s, Request{Action: "task.resume", TaskID: "PROJ-0001", ActorID: "worker"})
-	submit(t, s, "PROJ-0001")
+	settleFixture(t, s, "PROJ-000001")
+	apply(t, s, Request{Action: "task.answer", TaskID: "PROJ-000001", GateID: paused.WaitGate.ID, Reason: "Use JSON"})
+	apply(t, s, Request{Action: "task.resume", TaskID: "PROJ-000001", ExecutionKey: "worker"})
+	submit(t, s, "PROJ-000001")
 	state := snap(t, s)
-	if state.Tasks["PROJ-0001"].Verification != "unavailable" {
-		t.Fatal("default must record unavailable verification")
+	if state.Tasks["PROJ-000001"].Verification != "skipped" {
+		t.Fatal("default introduced an additional check phase")
 	}
-	apply(t, s, Request{Action: "task.complete", TaskID: "PROJ-0001", ActorID: "worker"})
+	apply(t, s, Request{Action: "task.complete", TaskID: "PROJ-000001", ExecutionKey: "worker"})
 	storeID := state.StoreID
 	s.Close()
 	reopened, err := Open(path)
@@ -118,15 +156,15 @@ func TestDefaultLifecycleAndRestart(t *testing.T) {
 	}
 	defer reopened.Close()
 	state = snap(t, reopened)
-	if state.StoreID != storeID || state.Tasks["PROJ-0001"].State != "done" || len(state.Tasks["PROJ-0001"].History) < 7 {
+	if state.StoreID != storeID || state.Tasks["PROJ-000001"].State != "done" || len(state.Tasks["PROJ-000001"].History) < 7 {
 		t.Fatal("state or history failed to persist")
 	}
 }
 
 func TestAtomicCompetingClaims(t *testing.T) {
 	s, path := newStore(t)
-	newTask(t, s, "PROJ-0001")
-	ready(t, s, "PROJ-0001")
+	newTask(t, s, "PROJ-000001")
+	ready(t, s, "PROJ-000001")
 	const count = 12
 	stores := make([]*Store, count)
 	for i := range stores {
@@ -145,7 +183,7 @@ func TestAtomicCompetingClaims(t *testing.T) {
 		go func(i int, store *Store) {
 			defer wg.Done()
 			<-start
-			_, err := store.Apply(Request{OperationID: fmt.Sprintf("claim-%d", i), Action: "task.claim", ActorID: "worker", TaskID: "PROJ-0001", Role: "implementer", SessionID: fmt.Sprintf("session-%d", i)})
+			_, err := store.Apply(Request{OperationID: fmt.Sprintf("claim-%d", i), Action: "task.claim", ExecutionKey: "worker", TaskID: "PROJ-000001", Role: "implementer", SessionID: fmt.Sprintf("session-%d", i)})
 			if err == nil {
 				wins.Add(1)
 			} else if !errors.Is(err, ErrInvalid) {
@@ -159,20 +197,20 @@ func TestAtomicCompetingClaims(t *testing.T) {
 		t.Fatalf("got %d claim winners", wins.Load())
 	}
 	state := snap(t, s)
-	if state.Tasks["PROJ-0001"].Claim == nil {
+	if state.Tasks["PROJ-000001"].Claim == nil {
 		t.Fatal("winning claim missing")
 	}
 }
 
 func TestReceiptRetryAndStaleReplacement(t *testing.T) {
 	s, _ := newStore(t)
-	newTask(t, s, "PROJ-0001")
-	r := Request{OperationID: "retry-stable", Action: "task.ready", TaskID: "PROJ-0001", ActorID: "worker", ExpectedRevision: revision(t, s)}
+	newTask(t, s, "PROJ-000001")
+	r := Request{OperationID: "retry-stable", Action: "task.planned", TaskID: "PROJ-000001", ExecutionKey: "worker", ExpectedRevision: revision(t, s)}
 	first, err := s.Apply(r)
 	if err != nil {
 		t.Fatal(err)
 	}
-	apply(t, s, Request{Action: "task.note", TaskID: "PROJ-0001", Reason: "later event"})
+	apply(t, s, Request{Action: "task.note", TaskID: "PROJ-000001", Reason: "later event"})
 	again, err := s.Apply(r)
 	if err != nil || again.Revision != first.Revision {
 		t.Fatalf("retry outcome changed: %+v %v", again, err)
@@ -182,70 +220,34 @@ func TestReceiptRetryAndStaleReplacement(t *testing.T) {
 		t.Fatalf("expected id conflict, got %v", err)
 	}
 	observed := snap(t, s)
-	task := observed.Tasks["PROJ-0001"]
+	task := observed.Tasks["PROJ-000001"]
 	stale := int64(1)
-	if _, err = s.Apply(Request{OperationID: "stale", Action: "task.update", ActorID: "human", Task: &task, ExpectedRevision: &stale, ExpectedCommit: observed.AuthorityCommit}); !errors.Is(err, ErrStale) {
+	if _, err = s.Apply(Request{OperationID: "stale", Action: "task.update", ExecutionKey: "human", Task: &task, ExpectedRevision: &stale, ExpectedCommit: observed.AuthorityCommit}); !errors.Is(err, ErrStale) {
 		t.Fatalf("expected stale rejection, got %v", err)
 	}
 }
 
 func TestDependenciesRejectUnknownCyclesAndBlockUntilDone(t *testing.T) {
 	s, _ := newStore(t)
-	rejects(t, s, Request{Action: "task.create", ActorID: "worker", Task: &Task{ID: "bad", ProjectID: "PROJ", Title: "Bad", Dependencies: []string{"missing"}}})
-	newTask(t, s, "PROJ-0001")
-	newTask(t, s, "PROJ-0002", "PROJ-0001")
-	task := snap(t, s).Tasks["PROJ-0001"]
-	task.Dependencies = []string{"PROJ-0002"}
-	rejects(t, s, Request{Action: "task.update", ActorID: "worker", Task: &task, ExpectedRevision: revision(t, s)})
-	ready(t, s, "PROJ-0002")
-	rejects(t, s, Request{Action: "task.claim", ActorID: "worker", TaskID: "PROJ-0002", SessionID: "blocked"})
-	ready(t, s, "PROJ-0001")
-	claim(t, s, "PROJ-0001", "worker", "implementer")
-	submit(t, s, "PROJ-0001")
-	apply(t, s, Request{Action: "task.complete", TaskID: "PROJ-0001", ActorID: "worker"})
-	claim(t, s, "PROJ-0002", "other", "implementer")
-}
-
-func TestAuthorityAndIndependentVerification(t *testing.T) {
-	s, _ := newStore(t)
-	newTask(t, s, "PROJ-0001")
-	rejects(t, s, Request{Action: "grant.create", ActorID: "unknown", Grant: &Grant{ID: "fake", Recipient: "unknown", Role: "supervisor", Reason: "self grant"}})
-	rejects(t, s, Request{Action: "grant.create", ActorID: "worker", Grant: &Grant{ID: "self", Recipient: "worker", Role: "supervisor", Reason: "self grant"}})
-	apply(t, s, Request{Action: "policy.set", Policy: &Policy{}, AgentCLIs: []string{"codex", "claude"}, ExpectedRevision: revision(t, s)})
-	ready(t, s, "PROJ-0001")
-	claim(t, s, "PROJ-0001", "worker", "implementer")
-	submit(t, s, "PROJ-0001")
-	rejects(t, s, Request{Action: "task.complete", ActorID: "worker", TaskID: "PROJ-0001"})
-	rejects(t, s, Request{Action: "task.claim", ActorID: "worker", TaskID: "PROJ-0001", Role: "verifier", SessionID: "self-review"})
-	claim(t, s, "PROJ-0001", "checker", "verifier")
-	apply(t, s, Request{Action: "task.verify", ActorID: "checker", TaskID: "PROJ-0001", Outcome: "failed", Evidence: []Evidence{{Summary: "Correction needed"}}})
-	apply(t, s, Request{Action: "task.resume", ActorID: "worker", TaskID: "PROJ-0001"})
-	if got := snap(t, s).Tasks["PROJ-0001"].Claim.SessionID; got != "worker-session" {
-		t.Fatalf("resumed wrong provider session: %s", got)
-	}
-	submit(t, s, "PROJ-0001")
-	apply(t, s, Request{Action: "grant.create", Grant: &Grant{ID: "waiver", Recipient: "worker", TaskID: "PROJ-0001", Role: "same-task-verification", Reason: "Supervisor-approved exception"}})
-	claim(t, s, "PROJ-0001", "worker", "verifier")
-	apply(t, s, Request{Action: "task.verify", ActorID: "worker", TaskID: "PROJ-0001", Outcome: "passed", Evidence: []Evidence{{Summary: "Checks pass after correction"}}})
-	apply(t, s, Request{Action: "task.complete", ActorID: "worker", TaskID: "PROJ-0001"})
-	if len(snap(t, s).Tasks["PROJ-0001"].Evidence) != 4 {
-		t.Fatal("earlier attempts/evidence were lost")
-	}
-}
-
-func TestScopedGrantCannotExpandItself(t *testing.T) {
-	s, _ := newStore(t)
-	newTask(t, s, "PROJ-0001")
-	apply(t, s, Request{Action: "grant.create", Grant: &Grant{ID: "scoped", Recipient: "worker", TaskID: "PROJ-0001", Role: "supervisor", Reason: "Manage this task"}})
-	rejects(t, s, Request{Action: "grant.create", ActorID: "worker", Grant: &Grant{ID: "expanded", Recipient: "worker", Role: "supervisor", Reason: "become global"}})
-	rejects(t, s, Request{Action: "actor.register", ActorID: "worker", Actor: &Actor{ID: "new-human", Kind: "human"}})
-	rejects(t, s, Request{Action: "policy.set", ActorID: "worker", Policy: &Policy{Verification: Bool(false)}, ExpectedRevision: revision(t, s)})
+	rejects(t, s, Request{Action: "task.create", ExecutionKey: "worker", Task: &Task{ID: "bad", Project: "PROJ", Title: "Bad", Dependencies: []string{"missing"}}})
+	newTask(t, s, "PROJ-000001")
+	newTask(t, s, "PROJ-000002", "PROJ-000001")
+	task := snap(t, s).Tasks["PROJ-000001"]
+	task.Dependencies = []string{"PROJ-000002"}
+	rejects(t, s, Request{Action: "task.update", ExecutionKey: "worker", Task: &task, ExpectedRevision: revision(t, s)})
+	ready(t, s, "PROJ-000002")
+	rejects(t, s, Request{Action: "task.claim", ExecutionKey: "worker", TaskID: "PROJ-000002", SessionID: "blocked"})
+	ready(t, s, "PROJ-000001")
+	claim(t, s, "PROJ-000001", "worker", "implementer")
+	submit(t, s, "PROJ-000001")
+	apply(t, s, Request{Action: "task.complete", TaskID: "PROJ-000001", ExecutionKey: "worker"})
+	claim(t, s, "PROJ-000002", "other", "implementer")
 }
 
 func TestSharedStageReviewAndEditsInvalidateChecks(t *testing.T) {
 	s, _ := newStore(t)
-	apply(t, s, Request{Action: "stage.create", Stage: &Stage{ID: "S", ProjectID: "PROJ", Title: "Shared review", Policy: &Policy{Review: Bool(true), Environment: Bool(true)}}})
-	for _, id := range []string{"PROJ-0001", "PROJ-0002"} {
+	apply(t, s, Request{Action: "stage.create", Stage: &Stage{ID: "S", Title: "Shared review", Policy: &Policy{Review: Bool(true), Environment: Bool(true)}}})
+	for _, id := range []string{"PROJ-000001", "PROJ-000002"} {
 		newTask(t, s, id)
 		task := snap(t, s).Tasks[id]
 		task.StageID = "S"
@@ -254,23 +256,24 @@ func TestSharedStageReviewAndEditsInvalidateChecks(t *testing.T) {
 		claim(t, s, id, "worker", "implementer")
 		submit(t, s, id)
 	}
-	rejects(t, s, Request{Action: "task.complete", ActorID: "worker", TaskID: "PROJ-0001"})
+	rejects(t, s, Request{Action: "task.complete", ExecutionKey: "worker", TaskID: "PROJ-000001"})
 	apply(t, s, Request{Action: "stage.environment", StageID: "S", Reason: "Shared disposable environment ready"})
 	apply(t, s, Request{Action: "stage.review", StageID: "S", Outcome: "passed", Reason: "Reviewed both results"})
-	task := snap(t, s).Tasks["PROJ-0001"]
+	task := snap(t, s).Tasks["PROJ-000001"]
 	task.Scope = "Changed acceptance target"
 	apply(t, s, Request{Action: "task.update", Task: &task, ExpectedRevision: revision(t, s)})
 	state := snap(t, s)
-	if state.Tasks["PROJ-0001"].Submitted || state.Tasks["PROJ-0001"].Review != "" || state.Tasks["PROJ-0002"].Review != "passed" {
+	if state.Tasks["PROJ-000001"].Submitted || state.Tasks["PROJ-000001"].Review != "" || state.Tasks["PROJ-000002"].Review != "passed" {
 		t.Fatal("editing did not invalidate only the changed result")
 	}
-	apply(t, s, Request{Action: "task.complete", ActorID: "worker", TaskID: "PROJ-0002"})
+	apply(t, s, Request{Action: "task.complete", ExecutionKey: "worker", TaskID: "PROJ-000002"})
 }
 
 func TestBackupRestorePreservesReceiptsAndRefusesOverwrite(t *testing.T) {
 	s, _ := newStore(t)
-	newTask(t, s, "PROJ-0001")
-	req := Request{OperationID: "backed-op", Action: "task.ready", ActorID: "worker", TaskID: "PROJ-0001"}
+	newTask(t, s, "PROJ-000001")
+	apply(t, s, Request{Action: "task.planned", TaskID: "PROJ-000001"})
+	req := Request{OperationID: "backed-op", Action: "queue.add", ExecutionKey: "worker", TaskID: "PROJ-000001"}
 	result, err := s.Apply(req)
 	if err != nil {
 		t.Fatal(err)
@@ -299,7 +302,7 @@ func TestBackupRestorePreservesReceiptsAndRefusesOverwrite(t *testing.T) {
 	}
 	defer other.Close()
 	got, err := other.Apply(req)
-	if err != nil || !sameSemantic(got, Result{OperationID: result.OperationID, StoreID: result.StoreID, Revision: result.Revision, Action: result.Action, Task: got.Task}) {
+	if err != nil || !sameSemantic(got, result) || result.Queue == nil || len(result.Queue.Tasks) != 1 || result.Queue.Tasks[0] != "PROJ-000001" {
 		t.Fatalf("restored receipt mismatch: %+v %v", got, err)
 	}
 	if snap(t, other).Revision != result.Revision {
@@ -319,7 +322,7 @@ func TestUnsupportedSchemaIsRejected(t *testing.T) {
 	s, path := newStore(t)
 	publishTestFiles(t, path, func(files map[string]canonicalFile) {
 		f := files[markerPath]
-		f.Data = bytes.Replace(f.Data, []byte("schema_version: 2"), []byte("schema_version: 99"), 1)
+		f.Data = bytes.Replace(f.Data, []byte(fmt.Sprintf("schema_version: %d", SchemaVersion)), []byte("schema_version: 99"), 1)
 		files[markerPath] = f
 	})
 	s.Close()
@@ -340,7 +343,7 @@ func TestCrashHelper(t *testing.T) {
 	if mode == "before" {
 		s.beforePublish = func() { os.Exit(73) }
 	}
-	_, err = s.Apply(Request{OperationID: "crash-committed", Action: "task.note", ActorID: "worker", TaskID: "PROJ-0001", Reason: "committed before client disappeared"})
+	_, err = s.Apply(Request{OperationID: "crash-committed", Action: "task.note", ExecutionKey: "worker", TaskID: "PROJ-000001", Reason: "committed before client disappeared"})
 	if err != nil {
 		os.Exit(84)
 	}
@@ -348,7 +351,7 @@ func TestCrashHelper(t *testing.T) {
 }
 func TestProcessInterruptionBeforeAndAfterCommit(t *testing.T) {
 	s, path := newStore(t)
-	newTask(t, s, "PROJ-0001")
+	newTask(t, s, "PROJ-000001")
 	before := snap(t, s).Revision
 	for _, mode := range []string{"before", "after"} {
 		cmd := exec.Command(os.Args[0], "-test.run=^TestCrashHelper$")
@@ -368,7 +371,7 @@ func TestProcessInterruptionBeforeAndAfterCommit(t *testing.T) {
 	if snap(t, s).Revision != before+1 {
 		t.Fatal("committed interrupted mutation missing")
 	}
-	result, err := s.Apply(Request{OperationID: "crash-committed", Action: "task.note", ActorID: "worker", TaskID: "PROJ-0001", Reason: "committed before client disappeared"})
+	result, err := s.Apply(Request{OperationID: "crash-committed", Action: "task.note", ExecutionKey: "worker", TaskID: "PROJ-000001", Reason: "committed before client disappeared"})
 	if err != nil || result.Revision != before+1 || snap(t, s).Revision != before+1 {
 		t.Fatalf("unknown-outcome retry duplicated or lost mutation: %v", err)
 	}
@@ -376,71 +379,53 @@ func TestProcessInterruptionBeforeAndAfterCommit(t *testing.T) {
 
 func TestImportPreservesQuarantineAndProvenance(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "import.db")
-	s, err := Open(path)
+	s, err := OpenProduct(path, "PROJ")
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer s.Close()
-	apply(t, s, Request{Action: "actor.register", Actor: &Actor{ID: "human", Kind: "human"}})
-	imported := Snapshot{SchemaVersion: SchemaVersion, Projects: map[string]Project{"PROJ": {ID: "PROJ", Title: "Imported"}}, Tasks: map[string]Task{"PROJ-0001": {ID: "PROJ-0001", ProjectID: "PROJ", Title: "Unresolved", State: "paused", Dependencies: []string{"missing"}, Unresolved: []string{"unknown dependency"}, History: []Event{{Action: "source.claim", Reason: "historical evidence"}}, Provenance: json.RawMessage("{\"source\":\"fixture\"}")}}}
+
+	imported := Snapshot{SchemaVersion: SchemaVersion, Tasks: map[string]Task{"PROJ-000001": {ID: "PROJ-000001", Project: "PROJ", Title: "Unresolved", State: "paused", Dependencies: []string{"missing"}, Unresolved: []string{"unknown dependency"}, History: []Event{{Action: "source.claim", Reason: "historical evidence"}}, Provenance: json.RawMessage("{\"source\":\"fixture\"}")}}}
 	apply(t, s, Request{Action: "import", Snapshot: &imported, ExpectedRevision: revision(t, s)})
 	state := snap(t, s)
-	task := state.Tasks["PROJ-0001"]
+	task := state.Tasks["PROJ-000001"]
 	if len(task.History) != 1 || len(task.Provenance) == 0 || len(Eligibility(state, task)) == 0 {
 		t.Fatal("import lost evidence or allowed unsafe dispatch")
 	}
-	rejects(t, s, Request{Action: "task.ready", ActorID: "human", TaskID: "PROJ-0001"})
+	rejects(t, s, Request{Action: "task.planned", ExecutionKey: "human", TaskID: "PROJ-000001"})
 }
 
 func TestVerificationPolicyChangeAndExplicitSkip(t *testing.T) {
 	s, _ := newStore(t)
-	newTask(t, s, "PROJ-0001")
-	ready(t, s, "PROJ-0001")
-	claim(t, s, "PROJ-0001", "worker", "implementer")
-	submit(t, s, "PROJ-0001")
-	apply(t, s, Request{Action: "policy.set", Policy: &Policy{}, AgentCLIs: []string{"codex", "claude"}, ExpectedRevision: revision(t, s)})
-	if got := snap(t, s).Tasks["PROJ-0001"].Verification; got != "pending" {
+	newTask(t, s, "PROJ-000001")
+	ready(t, s, "PROJ-000001")
+	claim(t, s, "PROJ-000001", "worker", "implementer")
+	submit(t, s, "PROJ-000001")
+	apply(t, s, Request{Action: "policy.set", Policy: &Policy{Verification: Bool(true)}, AgentCLIs: []string{"codex"}, ExpectedRevision: revision(t, s)})
+	if got := snap(t, s).Tasks["PROJ-000001"].Verification; got != "pending" {
 		t.Fatalf("newly available verification is %s", got)
 	}
-	rejects(t, s, Request{Action: "task.verification.skip", ActorID: "worker", TaskID: "PROJ-0001", Reason: "skip my checks"})
-	apply(t, s, Request{Action: "task.verification.skip", TaskID: "PROJ-0001", Reason: "Supervisor accepts documented exception"})
+	rejects(t, s, Request{Action: "task.verification.skip", TaskID: "PROJ-000001"})
+	apply(t, s, Request{Action: "task.verification.skip", TaskID: "PROJ-000001", Reason: "Supervisor accepts documented exception"})
 	apply(t, s, Request{Action: "policy.set", Policy: &Policy{Verification: Bool(false)}, ExpectedRevision: revision(t, s)})
 	apply(t, s, Request{Action: "policy.set", Policy: &Policy{Verification: Bool(true)}, ExpectedRevision: revision(t, s)})
-	task := snap(t, s).Tasks["PROJ-0001"]
+	task := snap(t, s).Tasks["PROJ-000001"]
 	if !task.VerificationWaived || task.Verification != "skipped" {
 		t.Fatal("configuration change erased authorized skip")
 	}
-	apply(t, s, Request{Action: "task.complete", ActorID: "worker", TaskID: "PROJ-0001"})
+	apply(t, s, Request{Action: "task.complete", ExecutionKey: "worker", TaskID: "PROJ-000001"})
 }
 
 func TestIncompleteTaskCannotBecomeReady(t *testing.T) {
 	s, _ := newStore(t)
-	apply(t, s, Request{Action: "task.create", Task: &Task{ID: "PROJ-0001", ProjectID: "PROJ", Title: "Incomplete"}})
-	rejects(t, s, Request{Action: "task.ready", TaskID: "PROJ-0001", ActorID: "worker"})
-	task := snap(t, s).Tasks["PROJ-0001"]
+	apply(t, s, Request{Action: "task.create", Task: &Task{ID: "PROJ-000001", Project: "PROJ", Title: "Incomplete"}})
+	rejects(t, s, Request{Action: "task.planned", TaskID: "PROJ-000001", ExecutionKey: "worker"})
+	task := snap(t, s).Tasks["PROJ-000001"]
 	task.Scope = "Scope"
 	task.Steps = []string{"Do work"}
 	task.AcceptanceCriteria = []string{" "}
-	apply(t, s, Request{Action: "task.update", ActorID: "worker", Task: &task, ExpectedRevision: revision(t, s)})
-	rejects(t, s, Request{Action: "task.ready", TaskID: "PROJ-0001", ActorID: "worker"})
-}
-
-func TestIsSupervisorRespectsTaskAndProjectScopes(t *testing.T) {
-	s, _ := newStore(t)
-	newTask(t, s, "PROJ-0001")
-	newTask(t, s, "PROJ-0002")
-	apply(t, s, Request{Action: "grant.create", Grant: &Grant{ID: "task-scope", Recipient: "worker", Role: "supervisor", TaskID: "PROJ-0001", Reason: "one task"}})
-	apply(t, s, Request{Action: "grant.create", Grant: &Grant{ID: "project-scope", Recipient: "checker", Role: "supervisor", ProjectID: "PROJ", Reason: "one project"}})
-	state := snap(t, s)
-	if !IsSupervisor(state, "human", "", "") || IsSupervisor(state, "unknown", "PROJ", "PROJ-0001") {
-		t.Fatal("identity boundary failed")
-	}
-	if !IsSupervisor(state, "worker", "PROJ", "PROJ-0001") || IsSupervisor(state, "worker", "PROJ", "PROJ-0002") || IsSupervisor(state, "worker", "PROJ", "") {
-		t.Fatal("task grant expanded")
-	}
-	if !IsSupervisor(state, "checker", "PROJ", "PROJ-0002") || IsSupervisor(state, "checker", "Q", "") || IsSupervisor(state, "checker", "", "") {
-		t.Fatal("project grant expanded")
-	}
+	apply(t, s, Request{Action: "task.update", ExecutionKey: "worker", Task: &task, ExpectedRevision: revision(t, s)})
+	rejects(t, s, Request{Action: "task.planned", TaskID: "PROJ-000001", ExecutionKey: "worker"})
 }
 
 func TestReadSnapshotDoesNotInitializeOrChangeFiles(t *testing.T) {
@@ -493,36 +478,37 @@ func TestOpenRefusesUnknownExistingDatabase(t *testing.T) {
 
 func TestTerminalTaskCannotBypassExplicitReopen(t *testing.T) {
 	s, _ := newStore(t)
-	newTask(t, s, "PROJ-0001")
-	ready(t, s, "PROJ-0001")
-	claim(t, s, "PROJ-0001", "worker", "implementer")
-	submit(t, s, "PROJ-0001")
-	apply(t, s, Request{Action: "task.complete", ActorID: "worker", TaskID: "PROJ-0001"})
-	for _, action := range []string{"task.review", "task.verification.skip", "task.environment", "task.pr", "task.merge", "task.pause", "task.resume", "task.ready", "task.claim", "task.submit", "task.verify", "task.complete", "task.cancel"} {
-		rejects(t, s, Request{Action: action, ActorID: "human", TaskID: "PROJ-0001", Outcome: "changes-requested", Reason: "must reopen explicitly", Evidence: []Evidence{{Summary: "evidence"}}, SessionID: "session"})
+	newTask(t, s, "PROJ-000001")
+	ready(t, s, "PROJ-000001")
+	claim(t, s, "PROJ-000001", "worker", "implementer")
+	submit(t, s, "PROJ-000001")
+	apply(t, s, Request{Action: "task.complete", ExecutionKey: "worker", TaskID: "PROJ-000001"})
+	for _, action := range []string{"task.review", "task.verification.skip", "task.environment", "task.pr", "task.merge", "task.pause", "task.resume", "task.planned", "task.claim", "task.submit", "task.verify", "task.complete", "task.cancel"} {
+		rejects(t, s, Request{Action: action, ExecutionKey: "human", TaskID: "PROJ-000001", Outcome: "changes-requested", Reason: "must reopen explicitly", Evidence: []Evidence{{Summary: "evidence"}}, SessionID: "session"})
 	}
-	apply(t, s, Request{Action: "task.note", TaskID: "PROJ-0001", Reason: "Annotation after completion"})
-	if snap(t, s).Tasks["PROJ-0001"].State != "done" {
+	apply(t, s, Request{Action: "task.note", TaskID: "PROJ-000001", Reason: "Annotation after completion"})
+	if snap(t, s).Tasks["PROJ-000001"].State != "done" {
 		t.Fatal("annotation reopened completed task")
 	}
-	apply(t, s, Request{Action: "task.reopen", TaskID: "PROJ-0001", Reason: "Explicit new work"})
-	apply(t, s, Request{Action: "task.cancel", TaskID: "PROJ-0001", Reason: "No longer needed"})
-	rejects(t, s, Request{Action: "task.verification.skip", ActorID: "human", TaskID: "PROJ-0001", Reason: "not a reopen"})
+	apply(t, s, Request{Action: "task.reopen", TaskID: "PROJ-000001", Reason: "Explicit new work"})
+	apply(t, s, Request{Action: "task.cancel", TaskID: "PROJ-000001", Reason: "No longer needed"})
+	rejects(t, s, Request{Action: "task.verification.skip", ExecutionKey: "human", TaskID: "PROJ-000001", Reason: "not a reopen"})
 }
 
 func TestEmptyEvidenceCannotSatisfySubmissionVerificationOrClosure(t *testing.T) {
 	s, _ := newStore(t)
-	newTask(t, s, "PROJ-0001")
-	apply(t, s, Request{Action: "policy.set", Policy: &Policy{}, AgentCLIs: []string{"codex", "claude"}, ExpectedRevision: revision(t, s)})
-	ready(t, s, "PROJ-0001")
-	claim(t, s, "PROJ-0001", "worker", "implementer")
-	rejects(t, s, Request{Action: "task.submit", ActorID: "worker", TaskID: "PROJ-0001", Evidence: []Evidence{{Summary: " \t\n", Reference: "a pointer alone is not a result"}}})
-	submit(t, s, "PROJ-0001")
-	claim(t, s, "PROJ-0001", "checker", "verifier")
-	rejects(t, s, Request{Action: "task.verify", ActorID: "checker", TaskID: "PROJ-0001", Outcome: "passed", Evidence: []Evidence{{Summary: ""}}})
-	apply(t, s, Request{Action: "task.verify", ActorID: "checker", TaskID: "PROJ-0001", Outcome: "passed", Evidence: []Evidence{{Summary: "Independent checks pass"}}})
+	newTask(t, s, "PROJ-000001")
+	apply(t, s, Request{Action: "policy.set", Policy: &Policy{Verification: Bool(true)}, AgentCLIs: []string{"codex", "claude"}, ExpectedRevision: revision(t, s)})
+	ready(t, s, "PROJ-000001")
+	claim(t, s, "PROJ-000001", "worker", "implementer")
+	rejects(t, s, Request{Action: "task.submit", ExecutionKey: "worker", TaskID: "PROJ-000001", Evidence: []Evidence{{Summary: " \t\n", Reference: "a pointer alone is not a result"}}})
+	submit(t, s, "PROJ-000001")
+	claim(t, s, "PROJ-000001", "checker", "verifier")
+	rejects(t, s, Request{Action: "task.verify", ExecutionKey: "checker", TaskID: "PROJ-000001", Outcome: "passed", Evidence: []Evidence{{Summary: ""}}})
+	apply(t, s, Request{Action: "task.verify", ExecutionKey: "checker", TaskID: "PROJ-000001", Outcome: "passed", Evidence: []Evidence{{Summary: "Independent checks pass"}}})
+	settleFixture(t, s, "PROJ-000001")
 	for _, action := range []string{"task.review", "task.environment", "task.pr", "task.merge"} {
-		rejects(t, s, Request{Action: action, ActorID: "human", TaskID: "PROJ-0001", Outcome: "passed", Reason: "nonblank reason does not make empty evidence valid", Evidence: []Evidence{{Summary: "  "}}})
+		rejects(t, s, Request{Action: action, ExecutionKey: "human", TaskID: "PROJ-000001", Outcome: "passed", Reason: "nonblank reason does not make empty evidence valid", Evidence: []Evidence{{Summary: "  "}}})
 	}
 }
 
@@ -549,8 +535,8 @@ func TestRestoreCrashHelper(t *testing.T) {
 
 func TestRestoreInterruptionNeverExposesPartialDestination(t *testing.T) {
 	s, _ := newStore(t)
-	newTask(t, s, "PROJ-0001")
-	ready(t, s, "PROJ-0001")
+	newTask(t, s, "PROJ-000001")
+	ready(t, s, "PROJ-000001")
 	expected := snap(t, s)
 	backupPath := filepath.Join(t.TempDir(), "backup.json")
 	if err := s.Backup(backupPath); err != nil {
@@ -579,7 +565,7 @@ func TestRestoreInterruptionNeverExposesPartialDestination(t *testing.T) {
 				}
 			}
 			got, err := ReadSnapshot(target)
-			if err != nil || got.StoreID != expected.StoreID || got.Revision != expected.Revision || got.Tasks["PROJ-0001"].State != "ready" {
+			if err != nil || got.StoreID != expected.StoreID || got.Revision != expected.Revision || got.Tasks["PROJ-000001"].State != "ready" {
 				t.Fatalf("incomplete restored destination: %+v %v", got, err)
 			}
 		})
@@ -600,7 +586,7 @@ func TestRestoreRejectsReceiptsBeforeCreatingFilesAndNeverOverwritesRace(t *test
 	if err = json.Unmarshal(data, &b); err != nil {
 		t.Fatal(err)
 	}
-	b.Receipts[0].Digest = "not a SHA-256 digest"
+	b.BundleSHA256 = "not a SHA-256 digest"
 	bad, _ := json.Marshal(b)
 	dir := t.TempDir()
 	target := filepath.Join(dir, "destination.db")
@@ -633,27 +619,31 @@ func TestVerifierQuestionOrBlockResumesExplicitRoleAndSession(t *testing.T) {
 		for _, verdict := range []string{"passed", "failed"} {
 			t.Run(reason+"/"+verdict, func(t *testing.T) {
 				s, _ := newStore(t)
-				apply(t, s, Request{Action: "policy.set", Policy: &Policy{}, AgentCLIs: []string{"cli-a", "cli-b"}, ExpectedRevision: revision(t, s)})
-				newTask(t, s, "PROJ-0001")
-				ready(t, s, "PROJ-0001")
-				claim(t, s, "PROJ-0001", "worker", "implementer")
-				submit(t, s, "PROJ-0001")
-				claim(t, s, "PROJ-0001", "checker", "verifier")
-				apply(t, s, Request{Action: "task.pause", ActorID: "checker", TaskID: "PROJ-0001", Reason: reason})
-				rejects(t, s, Request{Action: "task.resume", ActorID: "checker", TaskID: "PROJ-0001"})
-				rejects(t, s, Request{Action: "task.resume", ActorID: "worker", TaskID: "PROJ-0001", Role: "verifier"})
-				apply(t, s, Request{Action: "task.note", TaskID: "PROJ-0001", Reason: "human supplied the missing answer or cleared the dependency"})
-				resumed := apply(t, s, Request{Action: "task.resume", ActorID: "checker", TaskID: "PROJ-0001", Role: "verifier"}).Task
+				apply(t, s, Request{Action: "policy.set", Policy: &Policy{Verification: Bool(true)}, AgentCLIs: []string{"cli-a", "cli-b"}, ExpectedRevision: revision(t, s)})
+				newTask(t, s, "PROJ-000001")
+				ready(t, s, "PROJ-000001")
+				claim(t, s, "PROJ-000001", "worker", "implementer")
+				submit(t, s, "PROJ-000001")
+				claim(t, s, "PROJ-000001", "checker", "verifier")
+				apply(t, s, Request{Action: "task.pause", ExecutionKey: "checker", TaskID: "PROJ-000001", Reason: reason})
+				rejects(t, s, Request{Action: "task.resume", ExecutionKey: "checker", TaskID: "PROJ-000001"})
+				rejects(t, s, Request{Action: "task.resume", ExecutionKey: "worker", TaskID: "PROJ-000001", Role: "verifier"})
+				settleFixture(t, s, "PROJ-000001")
+				apply(t, s, Request{Action: "task.answer", TaskID: "PROJ-000001", GateID: snap(t, s).Tasks["PROJ-000001"].WaitGate.ID, Reason: "human supplied the missing answer or cleared the dependency"})
+				resumed := apply(t, s, Request{Action: "task.resume", ExecutionKey: "checker", TaskID: "PROJ-000001", Role: "verifier"}).Task
 				if !resumed.Submitted || resumed.Verification != "pending" || resumed.Claim == nil || resumed.Claim.Role != "verifier" || resumed.Claim.SessionID != "checker-session" || len(resumed.Implementers) != 1 || resumed.Implementers[0] != "worker" {
 					t.Fatalf("verification context lost: %+v", resumed)
 				}
-				reviewed := apply(t, s, Request{Action: "task.verify", ActorID: "checker", TaskID: "PROJ-0001", Outcome: verdict, Evidence: []Evidence{{Summary: "independent result checked"}}}).Task
-				if reviewed.Claim != nil || reviewed.Verification != verdict {
+				reviewed := apply(t, s, Request{Action: "task.verify", ExecutionKey: "checker", TaskID: "PROJ-000001", Outcome: verdict, Evidence: []Evidence{{Summary: "independent result checked"}}}).Task
+				if reviewed.Claim == nil || !reviewed.Claim.Yielded || reviewed.Verification != verdict {
 					t.Fatalf("verdict not retained: %+v", reviewed)
 				}
+				settleFixture(t, s, "PROJ-000001")
+				settled := snap(t, s).Tasks["PROJ-000001"]
+				reviewed = &settled
 				if verdict == "passed" {
-					apply(t, s, Request{Action: "task.complete", ActorID: "worker", TaskID: "PROJ-0001"})
-				} else if reviewed.Submitted || reviewed.State != "paused" {
+					apply(t, s, Request{Action: "task.complete", ExecutionKey: "worker", TaskID: "PROJ-000001"})
+				} else if reviewed.Submitted || reviewed.State != "ready" {
 					t.Fatal("rejected verification did not request correction")
 				}
 			})
@@ -665,28 +655,29 @@ func TestVerifierTimedWaitBlocksEarlyClaimAndResume(t *testing.T) {
 		for _, future := range []bool{true, false} {
 			t.Run(fmt.Sprintf("%s/future=%v", action, future), func(t *testing.T) {
 				s, _ := newStore(t)
-				apply(t, s, Request{Action: "policy.set", Policy: &Policy{}, AgentCLIs: []string{"cli-a", "cli-b"}, ExpectedRevision: revision(t, s)})
-				newTask(t, s, "PROJ-0001")
-				ready(t, s, "PROJ-0001")
-				claim(t, s, "PROJ-0001", "worker", "implementer")
-				submit(t, s, "PROJ-0001")
-				claim(t, s, "PROJ-0001", "checker", "verifier")
+				apply(t, s, Request{Action: "policy.set", Policy: &Policy{Verification: Bool(true)}, AgentCLIs: []string{"cli-a", "cli-b"}, ExpectedRevision: revision(t, s)})
+				newTask(t, s, "PROJ-000001")
+				ready(t, s, "PROJ-000001")
+				claim(t, s, "PROJ-000001", "worker", "implementer")
+				submit(t, s, "PROJ-000001")
+				claim(t, s, "PROJ-000001", "checker", "verifier")
 				delta := -time.Minute
 				if future {
 					delta = time.Hour
 				}
 				when := time.Now().Add(delta).UTC().Format(time.RFC3339Nano)
-				apply(t, s, Request{Action: "task.pause", ActorID: "checker", TaskID: "PROJ-0001", Reason: "waiting for review dependency", RetryAt: when})
-				request := Request{Action: action, ActorID: "checker", TaskID: "PROJ-0001", Role: "verifier", SessionID: "checker-session"}
+				apply(t, s, Request{Action: "task.pause", ExecutionKey: "checker", TaskID: "PROJ-000001", Reason: "waiting for review dependency", RetryAt: when})
+				settleFixture(t, s, "PROJ-000001")
+				request := Request{Action: action, ExecutionKey: "checker", TaskID: "PROJ-000001", GateID: snap(t, s).Tasks["PROJ-000001"].WaitGate.ID, Role: "verifier", SessionID: "checker-session"}
 				if future {
 					rejects(t, s, request)
-					task := snap(t, s).Tasks["PROJ-0001"]
+					task := snap(t, s).Tasks["PROJ-000001"]
 					if task.Claim != nil || task.RetryAt != when || !task.Submitted || task.Verification != "pending" {
 						t.Fatal("early verifier dispatch changed wait")
 					}
 				} else {
 					apply(t, s, request)
-					task := snap(t, s).Tasks["PROJ-0001"]
+					task := snap(t, s).Tasks["PROJ-000001"]
 					if task.Claim == nil || task.Claim.Role != "verifier" || task.RetryAt != "" {
 						t.Fatal("due verifier did not resume")
 					}

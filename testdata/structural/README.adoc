@@ -2,13 +2,4 @@
 
 These four structural projections preserve all 598 converted tasks across 75 projects, dependency topology, state and evidence cardinalities from the local source copies. Original identifiers, names, prose, paths, claims, session identities, actor identities, and record bodies are excluded by a field allowlist. They are inert test workloads, not complete source snapshots or independent conversion oracles. The hand-curated import fixtures supply independently specified incident outcomes; full-copy tests remain opt-in through `APLEC_FIXTURE_SNAPSHOTS`.
 
-Regenerate reports with the read-only `aplec convert --kind KIND --source SNAPSHOT --id SOURCE_ID --output REPORT` command against ignored snapshot copies. Keep reports and full snapshots under ignored `.local` storage. Then run:
-
-[source,shell]
-----
-node project.mjs OUTPUT_DIR TASKCTL_REPORT ITUR_REPORT CVAI_REPORT BRAID_REPORT
-----
-
-The projector copies only enumerated states, numeric cardinalities and dependency references mapped to stable synthetic IDs. Every task, project, stage and actor name is replaced; steps, criteria, waits, timestamps, history and evidence become generated placeholders while retaining cardinalities. Unknown states or diagnostic codes stop generation until an explicit safe mapping is added. Original source strings are never sanitized by search-and-replace or copied into the output.
-
-Run `go test ./internal/importer` after regeneration. The complete local source-copy check additionally requires `APLEC_FIXTURE_SNAPSHOTS` and verifies exact inventory plus core snapshot validation. The structural workload tests exercise identity separation and eligibility quarantine across every converted task; they complement the independently specified smaller incident fixtures.
+The runner tests load the native Aplec snapshots directly. To regenerate the projections during migration, use the report helper in the temporary migration skill and run its scripts/project.mjs with the output directory followed by the taskctl, Itur, CVAI and Braid report paths. The projector preserves only enumerated states, cardinalities and synthetic references.

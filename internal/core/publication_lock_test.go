@@ -61,9 +61,10 @@ func TestPublicationLockSerializesProcessesAndReleasesOnDeath(t *testing.T) {
 	if _, err := lockPublicationWithin(path, 30*time.Millisecond); err == nil || errors.Is(err, ErrStale) || !strings.Contains(err.Error(), "lock timeout") {
 		t.Fatalf("held-lock deadline must terminate without CAS retry: %v", err)
 	}
-	file := files[projectRecordPath(before.Snapshot.Projects["PROJ"])]
+	resourcePath := "research/lock_notes.adoc"
+	file := canonicalFile{Mode: "100644"}
 	file.Data = append(file.Data, []byte("\n== Process-safe notes\n\nPreserve these bytes.\n")...)
-	files[projectRecordPath(before.Snapshot.Projects["PROJ"])] = file
+	files[resourcePath] = file
 	type publication struct {
 		commit string
 		err    error
@@ -91,7 +92,7 @@ func TestPublicationLockSerializesProcessesAndReleasesOnDeath(t *testing.T) {
 		t.Fatal("dead process retained publication lock")
 	}
 	after, afterFiles, _ := authorityFiles(t, path)
-	if after.Snapshot.StoreID != before.Snapshot.StoreID || !bytes.Contains(afterFiles[projectRecordPath(before.Snapshot.Projects["PROJ"])].Data, []byte("Preserve these bytes.")) {
+	if after.Snapshot.StoreID != before.Snapshot.StoreID || !bytes.Contains(afterFiles[resourcePath].Data, []byte("Preserve these bytes.")) {
 		t.Fatal("serialized publication lost store identity or content")
 	}
 }
@@ -118,7 +119,7 @@ func TestPublicationFailureRequiresProvenAuthorityChange(t *testing.T) {
 	if current, err := authorityRefValue(path); err != nil || current != before.Commit {
 		t.Fatalf("failed publication changed authority: %s %v", current, err)
 	}
-	apply(t, store, Request{Action: "task.create", Task: &Task{ID: "PROJ-0001", ProjectID: "PROJ", Title: "New committed task"}})
+	apply(t, store, Request{Action: "task.create", Task: &Task{ID: "PROJ-000001", Project: "PROJ", Title: "New committed task"}})
 	if err := publicationFailure(path, before.Commit, cause); !errors.Is(err, ErrStale) {
 		t.Fatalf("changed authority was not recognized: %v", err)
 	}

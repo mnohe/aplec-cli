@@ -2,43 +2,63 @@
 package console
 
 import (
-	"aplec/internal/core"
 	"context"
 	"encoding/json"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"text/tabwriter"
 	"time"
 	"unicode"
+
+	"github.com/mnohe/aplec/internal/core"
+	"github.com/mnohe/aplec/internal/runner"
 )
 
 type StoreView struct {
-	Path     string `json:"path"`
-	StoreID  string `json:"store_id"`
-	Revision int64  `json:"revision"`
-	Commit   string `json:"commit,omitempty"`
+	Daemon     *runner.DaemonStatus `json:"daemon,omitempty"`
+	QueueFocus bool                 `json:"queue_focus,omitempty"`
+	ProductID  string               `json:"product_id,omitempty"`
+	Path       string               `json:"path"`
+	StoreID    string               `json:"store_id"`
+	Revision   int64                `json:"revision"`
+	Commit     string               `json:"commit,omitempty"`
 }
 type Row struct {
-	StorePath       string   `json:"store_path"`
-	StoreID         string   `json:"store_id"`
-	ProjectID       string   `json:"project_id"`
-	TaskID          string   `json:"task_id"`
-	Title           string   `json:"title"`
-	State           string   `json:"state"`
-	Status          string   `json:"status"`
-	Verification    string   `json:"verification,omitempty"`
-	Review          string   `json:"review,omitempty"`
-	DispatchReasons []string `json:"dispatch_reasons,omitempty"`
-	ActorID         string   `json:"actor_id,omitempty"`
-	Role            string   `json:"role,omitempty"`
-	SessionID       string   `json:"session_id,omitempty"`
-	WaitReason      string   `json:"wait_reason,omitempty"`
-	RetryAt         string   `json:"retry_at,omitempty"`
-	Dependencies    []string `json:"dependencies,omitempty"`
+	SpecificationState    string          `json:"specification_state,omitempty"`
+	ExecutionState        string          `json:"execution_state,omitempty"`
+	Outcome               string          `json:"outcome,omitempty"`
+	Blockers              []core.Blocker  `json:"blockers,omitempty"`
+	QueuePosition         int             `json:"queue_position,omitempty"`
+	TaskReference         string          `json:"task_reference,omitempty"`
+	StorePath             string          `json:"store_path"`
+	StoreID               string          `json:"store_id"`
+	Project               string          `json:"project,omitempty"`
+	TaskID                string          `json:"task_id"`
+	Title                 string          `json:"title"`
+	Decision              bool            `json:"decision,omitempty"`
+	ManualAction          bool            `json:"manual_action,omitempty"`
+	FinishedAt            string          `json:"finished_at,omitempty"`
+	Worktree              string          `json:"worktree,omitempty"`
+	Location              string          `json:"location,omitempty"`
+	State                 string          `json:"state"`
+	Status                string          `json:"status"`
+	Verification          string          `json:"verification,omitempty"`
+	VerificationStale     bool            `json:"verification_stale,omitempty"`
+	Review                string          `json:"review,omitempty"`
+	DispatchReasons       []string        `json:"dispatch_reasons,omitempty"`
+	ExecutionKey          string          `json:"execution_key,omitempty"`
+	Role                  string          `json:"role,omitempty"`
+	SessionID             string          `json:"session_id,omitempty"`
+	WaitReason            string          `json:"wait_reason,omitempty"`
+	WaitGate              *core.WaitGate  `json:"wait_gate,omitempty"`
+	RetryAt               string          `json:"retry_at,omitempty"`
+	Dependencies          []string        `json:"dependencies,omitempty"`
+	SatisfiedDependencies map[string]bool `json:"satisfied_dependencies,omitempty"`
 }
 type View struct {
 	Stores []StoreView `json:"stores"`
@@ -57,28 +77,31 @@ func (f Filters) Validate() error {
 			return fmt.Errorf("--project requires a nonempty value")
 		}
 	}
-	const states = " planning ready ongoing waiting paused done cancelled eligible blocked question verifying verification review environment pr merge closure "
+	const states = " planning planned ready blocked ongoing stalled waiting paused done cancelled "
 	for _, s := range f.States {
 		if s == "" || !strings.Contains(states, " "+s+" ") || strings.ContainsAny(s, " \t\r\n") {
-			return fmt.Errorf("unsupported --state %q; use a persisted state or displayed status", s)
+			return fmt.Errorf("unsupported --state %q; use planning, ready, ongoing, waiting, done or cancelled", s)
 		}
 	}
 	return nil
 }
 
 func (f Filters) matches(r Row) bool {
-	contains := func(values []string, a, b string) bool {
+	contains := func(values []string, a, b string, stateFilter bool) bool {
 		if len(values) == 0 {
 			return true
 		}
 		for _, v := range values {
+			if stateFilter && v == "paused" {
+				v = "waiting"
+			} // Compatibility with old board filters.
 			if v == a || v == b {
 				return true
 			}
 		}
 		return false
 	}
-	return contains(f.Projects, r.ProjectID, r.ProjectID) && contains(f.States, r.State, r.Status)
+	return contains(f.Projects, r.Project, r.Project, false) && contains(f.States, r.State, r.Status, true)
 }
 
 // Snapshot never creates a missing datastore. Source paths remain part of each row,
@@ -126,7 +149,11 @@ func snapshotFiltered(paths []string, filters Filters, retain func(string, core.
 		if err != nil {
 			return v, fmt.Errorf("%s: %w", p, err)
 		}
-		v.Stores = append(v.Stores, StoreView{Path: p, StoreID: snap.StoreID, Revision: snap.Revision, Commit: snap.AuthorityCommit})
+		focus := snap.QueueFocus != nil
+		if snap.Queue != nil {
+			focus = snap.Queue.Focus
+		}
+		v.Stores = append(v.Stores, StoreView{Daemon: runner.ObserveDaemon(p, snap.StoreID), QueueFocus: focus, ProductID: snap.ProductID, Path: p, StoreID: snap.StoreID, Revision: snap.Revision, Commit: snap.AuthorityCommit})
 		if retain != nil {
 			retain(p, snap)
 		}
@@ -142,62 +169,92 @@ func snapshotFiltered(paths []string, filters Filters, retain func(string, core.
 		if a.StorePath != b.StorePath {
 			return a.StorePath < b.StorePath
 		}
-		if a.ProjectID != b.ProjectID {
-			return a.ProjectID < b.ProjectID
+		if a.Project != b.Project {
+			return a.Project < b.Project
 		}
 		return a.TaskID < b.TaskID
 	})
 	return v, nil
 }
 
-func taskRow(p string, snap core.Snapshot, t core.Task) Row {
-	r := Row{StorePath: p, StoreID: snap.StoreID, ProjectID: t.ProjectID, TaskID: t.ID, Title: t.Title, State: t.State, SessionID: t.SessionID, WaitReason: t.WaitReason, RetryAt: t.RetryAt, Dependencies: append([]string(nil), t.Dependencies...)}
-	if t.Claim != nil {
-		r.ActorID = t.Claim.ActorID
-		r.Role = t.Claim.Role
-		r.SessionID = t.Claim.SessionID
+func (r Row) displayID() string {
+	if r.TaskReference != "" {
+		return r.TaskReference
 	}
-	r.Verification = t.Verification
-	r.Review = t.Review
-	r.Status = t.State
+	return r.TaskID
+}
+func taskRow(p string, snap core.Snapshot, t core.Task) Row {
+	state := t.State
+	reason := t.WaitReason
+	if state == "paused" {
+		state = "waiting"
+		reason = "Legacy paused record; no typed wait gate. " + reason
+	}
+	r := Row{StorePath: p, StoreID: snap.StoreID, Project: t.Project, TaskID: t.ID, Title: t.Title, State: state, Status: state, SessionID: t.SessionID, WaitReason: reason, RetryAt: t.RetryAt, WaitGate: t.WaitGate, Dependencies: append([]string(nil), t.Dependencies...), Verification: t.Verification, Review: t.Review}
+	r.Worktree, r.Location = t.Worktree, t.Location
+	r.Decision = t.Decision != nil
+	r.ManualAction = t.Action != nil
+	for _, event := range t.History {
+		if event.Action == "task.complete" || event.Action == "task.cancel" || event.Action == "task.decide.close" || event.Action == "task.perform" && t.State == "done" {
+			r.FinishedAt = event.At
+		}
+	}
+	if r.FinishedAt == "" && t.Planning != nil {
+		r.FinishedAt = t.Planning.CompletedAt
+	}
+	if len(t.Dependencies) > 0 {
+		r.SatisfiedDependencies = map[string]bool{}
+		for _, id := range t.Dependencies {
+			r.SatisfiedDependencies[id] = core.DependencyReasonForRole(snap, t, id, "verifier") == ""
+		}
+	}
+	r.QueuePosition = core.QueuePosition(snap, t.ID)
+	if snap.ProductID != "" {
+		r.TaskReference = snap.TaskReference(t)
+	}
+	if t.Claim != nil {
+		r.ExecutionKey, r.Role, r.SessionID = t.Claim.ExecutionKey, t.Claim.Role, t.Claim.SessionID
+	}
+	if t.WaitGate != nil {
+		r.WaitReason = t.WaitGate.Value
+	}
 	if t.State == "ready" {
 		r.DispatchReasons = core.Eligibility(snap, t)
-		if len(r.DispatchReasons) == 0 {
-			r.Status = "eligible"
-		} else {
-			r.Status = "blocked"
+	}
+	r.DispatchReasons = append(r.DispatchReasons, snap.TaskProblems[t.ID]...)
+	if reason := core.StaleDependencyVerification(snap, t); reason != "" {
+		r.VerificationStale = true
+		if !slices.Contains(r.DispatchReasons, reason) {
+			r.DispatchReasons = append(r.DispatchReasons, reason)
 		}
 	}
-	if t.State == "paused" && strings.HasPrefix(strings.ToLower(t.WaitReason), "question:") {
-		r.Status = "question"
-	}
-	if t.State == "ongoing" && r.Role == "verifier" {
-		r.Status = "verifying"
-	}
-	if t.State == "waiting" && t.Submitted {
-		policy := core.EffectivePolicy(snap, t)
-		on := func(v *bool) bool { return v != nil && *v }
-		switch {
-		case core.VerificationEnabled(snap, t) && t.Verification != "passed" && t.Verification != "skipped":
-			r.Status = "verification"
-		case on(policy.Review) && t.Review != "passed":
-			r.Status = "review"
-		case on(policy.Environment) && t.Environment != "passed":
-			r.Status = "environment"
-		case on(policy.PR) && t.PR != "passed":
-			r.Status = "pr"
-		case on(policy.Merge) && t.Merge != "passed":
-			r.Status = "merge"
-		default:
-			r.Status = "closure"
+	{
+		r.SpecificationState = core.SpecificationStatus(snap, t)
+		r.ExecutionState = core.CalculateExecutionStatus(snap, t, t.ExecutionState != "stalled")
+		r.Outcome = core.TaskOutcome(snap, t)
+		r.Blockers = core.TaskBlockers(snap, t)
+		r.State = r.ExecutionState
+		if r.State == "" {
+			r.State = r.SpecificationState
+		}
+		if t.Claim != nil && r.ExecutionState == "" {
+			r.State = "ongoing" // Unqueued execution can still own unsettled custody.
+		} else if r.Outcome != "" {
+			r.State = r.Outcome
+		}
+		r.Status = r.State
+		if t.Claim != nil && (t.Claim.Retired || r.Outcome == "cancelled") {
+			r.Status = "stopping"
+		}
+		r.DispatchReasons = nil
+		for _, b := range r.Blockers {
+			r.DispatchReasons = append(r.DispatchReasons, b.Reason)
 		}
 	}
-	if problems := snap.TaskProblems[t.ID]; len(problems) > 0 {
-		r.Status = "blocked"
-		r.WaitReason = strings.Join(problems, "; ")
-		r.DispatchReasons = append(r.DispatchReasons, problems...)
+	if reason := core.QueueFocusReason(snap, t); reason != "" && !slices.Contains(r.DispatchReasons, reason) {
+		r.DispatchReasons = append(r.DispatchReasons, reason)
 	}
-	sort.Strings(r.Dependencies)
+	r.DispatchReasons = append(r.DispatchReasons, t.Unresolved...)
 	return r
 }
 
@@ -231,13 +288,45 @@ func RenderTask(out io.Writer, path string, snap core.Snapshot, t core.Task) err
 	if snap.AuthorityCommit != "" {
 		field("Authority commit", snap.AuthorityCommit)
 	}
-	field("Project", t.ProjectID)
-	field("Project title", snap.Projects[t.ProjectID].Title)
+	field("Project", t.Project)
 	field("Task", t.ID)
 	field("Title", t.Title)
-	field("State", t.State)
+	field("State", r.State)
+	if r.QueuePosition > 0 {
+		field("Queue position", fmt.Sprint(r.QueuePosition))
+	}
 	field("Status", r.Status)
-	field("Claim actor", r.ActorID)
+	if t.Decision != nil {
+		field("Decision", t.Decision.Question)
+		field("Selected outcome", t.Decision.Selected)
+		for _, outcome := range t.Decision.Outcomes {
+			list("Outcome "+outcome.Name, outcome.Tasks)
+		}
+	}
+	if t.Action != nil {
+		field("Manual action performed", fmt.Sprint(t.Action.Performed))
+		field("Named check", t.Action.Check)
+		field("Check outcome", t.Action.CheckStatus)
+	}
+	if t.Status != "" {
+		field("Progress", t.Status)
+	}
+	if t.Notes != "" {
+		field("Notes", t.Notes)
+	}
+	if t.Branch != "" {
+		field("Branch", t.Branch)
+	}
+	if t.Worktree != "" {
+		field("Worktree", t.Worktree)
+	}
+	if t.Location != "" {
+		field("Location", t.Location)
+	}
+	if r.FinishedAt != "" {
+		field("Finished", r.FinishedAt)
+	}
+	field("Execution channel", r.ExecutionKey)
 	field("Claim role", r.Role)
 	field("Session", r.SessionID)
 	field("Submitted", fmt.Sprint(t.Submitted))
@@ -252,13 +341,39 @@ func RenderTask(out io.Writer, path string, snap core.Snapshot, t core.Task) err
 	field("PR", t.PR)
 	field("Merge", t.Merge)
 	field("Stage", t.StageID)
-	field("Wait reason", t.WaitReason)
+	field("Wait reason", r.WaitReason)
+	if t.WaitGate != nil {
+		field("Wait gate ID", t.WaitGate.ID)
+		field("Wait gate kind", t.WaitGate.Kind)
+		field("Wait gate value", t.WaitGate.Value)
+	}
+	field("Current step", fmt.Sprint(t.CurrentStep))
+	list("Required resources", t.RequiredResources)
+	list("Implementation resources", t.RoleResources["implementer"])
+	list("Verification resources", t.RoleResources["verifier"])
+	list("Current-step resources", t.StepResources[fmt.Sprint(t.CurrentStep)])
 	field("Retry at", t.RetryAt)
 	list("Dispatch reasons", r.DispatchReasons)
 	list("Dependencies", r.Dependencies)
-	field("Scope", t.Scope)
+	if len(t.Specifications) > 0 {
+		field("Specifications", taskSpecificationText(snap, t))
+	}
+	if len(t.Specifications) == 0 || t.Scope != "" {
+		field("Scope", t.Scope)
+	}
 	list("Steps", t.Steps)
-	list("Acceptance criteria", t.AcceptanceCriteria)
+	if len(t.Specifications) == 0 || len(t.AcceptanceCriteria) > 0 {
+		list("Acceptance criteria", t.AcceptanceCriteria)
+	}
+	if len(t.CheckedCriteria) > 0 {
+		var checked []string
+		for i, criterion := range t.AcceptanceCriteria {
+			if t.CheckedCriteria[fmt.Sprint(i)] {
+				checked = append(checked, criterion)
+			}
+		}
+		list("Checked criteria", checked)
+	}
 	list("Unresolved issues", t.Unresolved)
 	evidence := func(label string, values []core.Evidence) {
 		fmt.Fprintf(&b, "%s:\n", label)
@@ -266,7 +381,7 @@ func RenderTask(out io.Writer, path string, snap core.Snapshot, t core.Task) err
 			b.WriteString("  (none)\n")
 		}
 		for _, e := range values {
-			fmt.Fprintf(&b, "  - %s | reference: %s | kind: %s | actor: %s | at: %s\n", clean(e.Summary), clean(e.Reference), clean(e.Kind), clean(e.ActorID), clean(e.At))
+			fmt.Fprintf(&b, "  - %s | reference: %s | kind: %s | execution: %s | at: %s\n", clean(e.Summary), clean(e.Reference), clean(e.Kind), clean(e.ExecutionKey), clean(e.At))
 		}
 	}
 	evidence("Evidence", t.Evidence)
@@ -308,6 +423,23 @@ func render(out io.Writer, v View, jsonOutput, showStores bool) error {
 		return e.Encode(v)
 	}
 	tw := tabwriter.NewWriter(out, 0, 4, 2, ' ', 0)
+	for _, store := range v.Stores {
+		if daemon := store.Daemon; daemon != nil {
+			state := "stopped"
+			if daemon.Running == nil {
+				state = "unknown"
+			}
+			if daemon.Running != nil && *daemon.Running {
+				state = "running"
+			}
+			if daemon.Running != nil && *daemon.Running && daemon.Draining {
+				state = "draining"
+			}
+			if _, err := fmt.Fprintf(tw, "Daemon %d: %s (%s) %s\n", daemon.PID, state, clean(store.Path), clean(daemon.Problem)); err != nil {
+				return err
+			}
+		}
+	}
 	if showStores {
 		for _, s := range v.Stores {
 			if _, err := fmt.Fprintf(tw, "Store: %s (ID: %s, revision: %d)\n", clean(s.Path), clean(s.StoreID), s.Revision); err != nil {
@@ -329,11 +461,11 @@ func render(out io.Writer, v View, jsonOutput, showStores bool) error {
 		if r.RetryAt != "" {
 			detail += " (retry " + clean(r.RetryAt) + ")"
 		}
-		owner := clean(r.ActorID)
+		owner := clean(r.ExecutionKey)
 		if r.Role != "" {
 			owner += " / " + clean(r.Role)
 		}
-		if _, err := fmt.Fprintf(tw, "%s / %s / %s\t%s\t%s\t%s\t%s\n", clean(r.StorePath), clean(r.ProjectID), clean(r.TaskID), clean(r.Status), owner, clean(r.SessionID), detail); err != nil {
+		if _, err := fmt.Fprintf(tw, "%s / %s / %s\t%s\t%s\t%s\t%s\n", clean(r.StorePath), clean(r.Project), clean(r.displayID()), clean(r.Status), owner, clean(r.SessionID), detail); err != nil {
 			return err
 		}
 	}
@@ -352,6 +484,9 @@ func Watch(ctx context.Context, paths []string, interval time.Duration, out io.W
 }
 
 func WatchFiltered(ctx context.Context, paths []string, interval time.Duration, out io.Writer, filters Filters) error {
+	return WatchSources(ctx, func() ([]string, error) { return paths, nil }, interval, out, filters)
+}
+func WatchSources(ctx context.Context, sources func() ([]string, error), interval time.Duration, out io.Writer, filters Filters) error {
 	if err := filters.Validate(); err != nil {
 		return err
 	}
@@ -361,6 +496,10 @@ func WatchFiltered(ctx context.Context, paths []string, interval time.Duration, 
 	timer := time.NewTicker(interval)
 	defer timer.Stop()
 	for {
+		paths, e := sources()
+		if e != nil {
+			return e
+		}
 		v, err := SnapshotFiltered(paths, filters)
 		if err != nil {
 			return err

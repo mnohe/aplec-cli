@@ -1,5 +1,0 @@
-= DEMO-A002: Historical active worker
-
-== Implementation attempt 1
-
-Retained synthetic worker evidence.

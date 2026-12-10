@@ -9,7 +9,7 @@ func TestCompletionReasonsSharesPolicyGatesWithoutActorAuthority(t *testing.T) {
 	snapshot := fresh()
 	snapshot.AgentCLIs = []string{"first", "second"}
 	snapshot.Policy = Policy{Verification: Bool(true), Review: Bool(true), Environment: Bool(true), PR: Bool(true), Merge: Bool(true)}
-	task := Task{ID: "PROJ-0001", State: "waiting", Submitted: true, Verification: "pending"}
+	task := Task{ID: "PROJ-000001", State: "waiting", Submitted: true, Verification: "pending"}
 	reasons := CompletionReasons(snapshot, task)
 	if len(reasons) != 5 || !strings.Contains(strings.Join(reasons, ";"), "verification") {
 		t.Fatalf("pending closure gates missing: %v", reasons)
@@ -23,7 +23,7 @@ func TestCompletionReasonsSharesPolicyGatesWithoutActorAuthority(t *testing.T) {
 		t.Fatalf("stale authored observation not blocked: %v", reasons)
 	}
 	snapshot.TaskProblems = nil
-	task.Claim = &Claim{ActorID: "checker", Role: "verifier", SessionID: "verification"}
+	task.Claim = &Claim{ExecutionKey: "checker", Role: "verifier", SessionID: "verification"}
 	if reasons := CompletionReasons(snapshot, task); len(reasons) == 0 {
 		t.Fatal("active verification claim did not block completion")
 	}

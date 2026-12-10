@@ -1,0 +1,114 @@
+name: Go acceptance
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  inputs:
+    runs-on: ubuntu-latest
+    outputs:
+      cli: ${{ steps.pins.outputs.cli }}
+      worker: ${{ steps.pins.outputs.worker }}
+      specs: ${{ steps.pins.outputs.specs }}
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+        with:
+          repository: mnohe/aplec-cli
+          path: workspace/cli
+          persist-credentials: false
+          token: ${{ secrets.APLEC_SOURCE_READ_TOKEN || github.token }}
+      - uses: actions/checkout@v4
+        with:
+          repository: mnohe/aplec-worker
+          path: workspace/worker
+          persist-credentials: false
+          token: ${{ secrets.APLEC_SOURCE_READ_TOKEN || github.token }}
+          ref: main
+      - name: Check out the authoritative specification database
+        env:
+          APLEC_SPEC_DATABASE_URL: ${{ vars.APLEC_SPEC_DATABASE_URL }}
+          APLEC_SPEC_DATABASE_READ_TOKEN: ${{ secrets.APLEC_SPEC_DATABASE_READ_TOKEN }}
+          APLEC_SPEC_DATABASE_USERNAME: ${{ vars.APLEC_SPEC_DATABASE_USERNAME }}
+        run: python workspace/cli/scripts/checkout_spec_database.py --destination workspace/aplec-db
+      - name: Pin the complete source observation
+        id: pins
+        shell: bash
+        run: |
+          for component in cli worker aplec-db; do
+            revision=$(git -C "workspace/$component" rev-parse HEAD)
+            if [ "$component" = "aplec-db" ]; then
+              component=specs
+            fi
+            echo "$component=$revision" >> "$GITHUB_OUTPUT"
+          done
+  acceptance:
+    needs: inputs
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 150
+    env:
+      GOTOOLCHAIN: local
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+        with:
+          repository: mnohe/aplec-cli
+          path: workspace/cli
+          persist-credentials: false
+          token: ${{ secrets.APLEC_SOURCE_READ_TOKEN || github.token }}
+          ref: ${{ needs.inputs.outputs.cli }}
+      - uses: actions/checkout@v4
+        with:
+          repository: mnohe/aplec-worker
+          path: workspace/worker
+          persist-credentials: false
+          token: ${{ secrets.APLEC_SOURCE_READ_TOKEN || github.token }}
+          ref: ${{ needs.inputs.outputs.worker }}
+      - name: Check out the authoritative specification database
+        env:
+          APLEC_SPEC_DATABASE_URL: ${{ vars.APLEC_SPEC_DATABASE_URL }}
+          APLEC_SPEC_DATABASE_READ_TOKEN: ${{ secrets.APLEC_SPEC_DATABASE_READ_TOKEN }}
+          APLEC_SPEC_DATABASE_USERNAME: ${{ vars.APLEC_SPEC_DATABASE_USERNAME }}
+        run: python workspace/cli/scripts/checkout_spec_database.py --destination workspace/aplec-db --revision "${{ needs.inputs.outputs.specs }}"
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: workspace/cli/go.mod
+          cache-dependency-path: |
+            workspace/cli/go.sum
+            workspace/worker/go.sum
+      - name: Build the native CLI acceptance binary
+        working-directory: workspace
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p cli/.local/bin
+          if [[ "$RUNNER_OS" == "Windows" ]]; then
+            go -C cli build -o .local/bin/aplec.exe ./cmd/aplec
+            binary="$(cygpath -w "$PWD/cli/.local/bin/aplec.exe")"
+          else
+            go -C cli build -o .local/bin/aplec ./cmd/aplec
+            binary="$PWD/cli/.local/bin/aplec"
+          fi
+          printf 'APLEC_ACCEPTANCE_BINARY=%s\n' "$binary" >> "$GITHUB_ENV"
+      - name: Test the Aplec CLI and worker
+        working-directory: workspace
+        run: |
+          go -C cli test -count=1 -timeout 30m ./...
+          go -C worker test -count=1 -timeout 30m ./...
+      - name: Validate the authoritative specifications through the Go CLI
+        working-directory: workspace
+        shell: bash
+        run: |
+          set -euo pipefail
+          binary="$APLEC_ACCEPTANCE_BINARY"
+          if [[ "$RUNNER_OS" == "Windows" ]]; then
+            binary="$(cygpath -u "$binary")"
+          fi
+          "$binary" spec validate --store ../aplec-db

@@ -1,8 +1,7 @@
 param([ValidateSet('test', 'vet', 'build', 'fmt', 'all')][string]$Action = 'all')
 $ErrorActionPreference = 'Stop'
 $moduleRoot = Split-Path -Parent $PSScriptRoot
-$repositoryRoot = Split-Path -Parent $moduleRoot
-$localRoot = Join-Path $repositoryRoot '.local'
+$localRoot = Join-Path $moduleRoot '.local'
 $localGo = Join-Path $localRoot 'go/bin/go.exe'
 $goCommand = if (Test-Path -LiteralPath $localGo) { $localGo } else { (Get-Command go -ErrorAction Stop).Source }
 $priorGoPath = $env:GOPATH
@@ -19,7 +18,11 @@ try {
             'test' { & $goCommand test -count=1 -timeout 30m ./... }
             'vet' { & $goCommand vet ./... }
             'fmt' { & $goCommand fmt ./... }
-            'build' { & $goCommand build -o bin/aplec.exe ./cmd/aplec }
+            'build' {
+                New-Item -ItemType Directory -Force (Join-Path $localRoot 'bin') | Out-Null
+                & $goCommand build -o .local/bin/aplec.exe ./cmd/aplec
+                if ($LASTEXITCODE -ne 0) { throw "Go build failed with exit code $LASTEXITCODE" }
+            }
         }
         if ($LASTEXITCODE -ne 0) { throw "Go $step failed with exit code $LASTEXITCODE" }
     }
@@ -29,3 +32,4 @@ try {
     $env:GOTOOLCHAIN = $priorToolchain
     Pop-Location
 }
+

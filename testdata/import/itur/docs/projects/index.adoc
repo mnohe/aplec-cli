@@ -1,7 +1,0 @@
-= Projects
-
-== Ongoing
-
-| `demo`
-| xref:demo/project.adoc[Example]
-| ongoing

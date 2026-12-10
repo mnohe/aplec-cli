@@ -1,0 +1,22 @@
+= Operating a store-scoped daemon
+
+See link:../../aplec-db/specs/cli/cli.adoc[the CLI contract] and link:../../aplec-db/specs/protocol.adoc[the operation protocol] for the normative lifecycle and custody rules. Daemon configuration is canonical YAML and selects one store, its repositories, trusted worker commands and runtime directories.
+
+Start, stop or restart a daemon with the same configuration:
+
+[source,shell]
+----
+aplec daemon start --config daemon.yaml
+aplec daemon stop --config daemon.yaml
+aplec daemon restart --config daemon.yaml
+aplec daemon status --config daemon.yaml
+aplec daemon log --config daemon.yaml --follow
+----
+
+Use a distinct daemon configuration for each store. Paths are resolved relative to the YAML file; production repository routing and runtime directories should be absolute. Keep runtime state outside the specification database. The daemon owns the selected store's coordination; a second daemon cannot acquire the same store lock.
+
+Stop and restart drain by default: active attempts settle before return, and no new attempt starts during the drain. `--now` requests immediate contained-process cleanup. If cleanup is uncertain, custody remains occupied until reconciled. A disconnected observer or absent PID alone does not establish that work stopped.
+
+Use `aplec status` to inspect work and `aplec queue list --store STORE` to inspect queue membership. Queue admission is explicit. Removing queued work does not erase its history or release unresolved execution custody.
+
+Telemetry requirements and observations are defined by link:../../aplec-db/specs/telemetry.adoc[the telemetry specification]. Provider/session recovery follows link:agent_workers.adoc[the provider execution guide]; worker-host commissioning follows the standalone worker contract.

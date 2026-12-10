@@ -1,0 +1,25 @@
+= Go acceptance and applicability
+:toc:
+
+Aplec's product-facing specification assessment and qualification are implemented by the Go CLI and its Go acceptance tests. The retired Python plan runner is preserved under `cli/.local/retired_guidance/python_qualification/` for recovery; it is not a supported command or source of current acceptance status.
+
+The authoritative product database lives in `aplec-db/`. Validate its authored specifications with the CLI:
+
+[source,shell]
+----
+go -C cli run ./cmd/aplec spec validate --store ../aplec-db
+----
+
+Run implementation acceptance checks from each Go module:
+
+[source,shell]
+----
+go -C cli test -count=1 -timeout 30m ./...
+go -C worker test -count=1 -timeout 30m ./...
+----
+
+The acceptance workflows pin the CLI, worker and specification database revisions, then run these Go checks on Windows and Linux. A passing test run records evidence only for the assertions those tests exercise. Fixture-backed provider tests do not establish behavior of an external production provider or its review service. Current qualification findings and their freshness are maintained through the specification-bound assessment API and its Go validation, not a separate Python report.
+
+== CI access
+
+The workflows become operational after the repositories and branches are published and their runners can reach the source services. Private implementation repositories require the read-only `APLEC_SOURCE_READ_TOKEN` checkout secret; public repositories can use the ordinary job token. Set `APLEC_SPEC_DATABASE_URL` to the product database's read URL and, if required, `APLEC_SPEC_DATABASE_READ_TOKEN` and `APLEC_SPEC_DATABASE_USERNAME` for its scoped HTTPS read credential. The checkout helper passes this credential only through the child process environment, never command arguments or saved Git configuration. Local configuration does not establish that a remote CI run occurred. No deployment, repository publication or credential provisioning is performed by these checks.

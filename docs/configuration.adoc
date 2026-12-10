@@ -1,0 +1,32 @@
+= User configuration
+
+Aplec uses YAML for new user configuration files. Existing JSON configuration remains readable with the same field validation. This applies to daemon execution, provider adapters, board tools and presentation, diagnostics, pricing, and planner configuration, resources, report settings and baseline inputs. Ordinary structured command input also accepts YAML. JSON remains the format for machine outputs, provider protocols, runtime custody, session contexts and journals.
+
+Use JSON-compatible YAML mappings, lists, booleans, finite numbers and strings. Normal list-of-mapping syntax and literal (`|`) or folded (`>`) strings are supported. Quote strings containing special characters; a quoted `\n` also retains an actual newline. Aliases, anchors, explicit tags, duplicate fields, non-string mapping keys and multiple documents are refused. Executable arguments and environment values remain literal strings, and owner instruction text retains its exact content and scope. No shell expansion or extra execution permission follows from choosing YAML.
+
+For example, `daemon.yaml` can contain:
+
+[source,yaml]
+----
+stores:
+  - "D:/Projects/example/aplec-db"
+commands:
+  -
+    name: "implementation"
+    store: "D:/Projects/example/aplec-db"
+    role: "implementer"
+    executable: "D:/Tools/aplec.exe"
+    directory: "D:/Projects/example/product"
+    args:
+      - "worker"
+      - "--config"
+      - "D:/Projects/example/provider.yaml"
+      - "--context"
+      - "{context_path}"
+----
+
+The board creates `aplec/board-tools.yaml` under the operating system's user configuration directory. Its presentation preferences use `aplec/board.yaml`. When a canonical YAML preference is absent, opening the interactive board can migrate its sibling `board-tools.json` or `board.json`. Migration preserves the original JSON bytes, verifies a separate `.json.bak` backup and the decoded values, and publishes the new YAML without replacing an existing file. A conflicting backup requires reconciliation. An existing YAML file takes precedence. Malformed tool configuration refuses to open; malformed presentation preferences warn and open the board with defaults and automatic saving disabled, preserving the bad file until it is repaired or a valid file is selected. Neither silently falls back to JSON.
+
+An explicitly selected legacy `.json` preference path keeps that path and JSON format when saved. Choose `.yaml` for new files. Read-only status, log and datastore inspection does not migrate preferences. Configuration files belong outside product datastores and their runtime evidence directories.
+
+Planner output files such as `schedule.json` and `report.json`, worker contexts, daemon control/registration files and retained provider records are machine data. Their JSON format does not imply that editable user configuration should be JSON.

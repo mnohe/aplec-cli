@@ -3,10 +3,15 @@
 package runner
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"syscall"
 )
+
+func lockContended(err error) bool {
+	return errors.Is(err, syscall.EWOULDBLOCK) || errors.Is(err, syscall.EAGAIN)
+}
 
 func acquireLock(path string) (*os.File, error) {
 	f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0600)

@@ -1,11 +1,12 @@
 package diagnostics
 
 import (
-	"aplec/internal/core"
-	"aplec/internal/runner"
 	"bytes"
 	"crypto/sha256"
 	"encoding/json"
+	"fmt"
+	"github.com/mnohe/aplec/internal/core"
+	"github.com/mnohe/aplec/internal/runner"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -17,17 +18,27 @@ import (
 )
 
 func snapshot() core.Snapshot {
-	return core.Snapshot{SchemaVersion: 1, StoreID: "retained-store", Projects: map[string]core.Project{"ALPHA": {ID: "ALPHA", Title: "Alpha"}, "EMPTY": {ID: "EMPTY", Title: "Empty"}}, Tasks: map[string]core.Task{}, Actors: map[string]core.Actor{"one": {ID: "one", Kind: "agent"}, "two": {ID: "two", Kind: "agent"}}, AgentCLIs: []string{"codex", "claude"}}
+	return core.Snapshot{SchemaVersion: 1, ProductID: "ALPHA", StoreID: "retained-store", Queue: &core.TaskQueue{Tasks: []string{}}, Tasks: map[string]core.Task{}, Policy: core.Policy{Verification: core.Bool(true)}, AgentCLIs: []string{"codex", "claude"}}
 }
-func storeFixture(t *testing.T, path string, s core.Snapshot) {
+func storeFixture(t *testing.T, path string, s core.Snapshot) core.Snapshot {
 	t.Helper()
-	data, err := json.Marshal(map[string]any{"format": "aplec-backup/1", "snapshot": s, "receipts": []any{}})
+	store, err := core.OpenProduct(path, s.ProductID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = core.Restore(path, bytes.NewReader(data)); err != nil {
+	defer store.Close()
+	initial, err := store.Snapshot()
+	if err != nil {
 		t.Fatal(err)
 	}
+	if _, err = store.Apply(core.Request{Action: "import", OperationID: "fixture-import", Snapshot: &s, ExpectedRevision: &initial.Revision, ExpectedCommit: initial.AuthorityCommit, Reason: "Synthetic diagnostic fixture source"}); err != nil {
+		t.Fatal(err)
+	}
+	current, err := store.Snapshot()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return current
 }
 func claimFixture(t *testing.T, path, task, session string) {
 	t.Helper()
@@ -36,7 +47,19 @@ func claimFixture(t *testing.T, path, task, session string) {
 		t.Fatal(err)
 	}
 	defer store.Close()
-	if _, err = store.Apply(core.Request{OperationID: "claim:" + task, Action: "task.claim", ActorID: "one", TaskID: task, Role: "implementer", SessionID: session}); err != nil {
+	observed, err := store.Snapshot()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if core.SpecificationStatus(observed, observed.Tasks[task]) != "planned" {
+		if _, err = store.Apply(core.Request{OperationID: "planned:" + task, Action: "task.planned", TaskID: task}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err = store.Apply(core.Request{OperationID: "queue:" + task, Action: "queue.add", TaskID: task}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = store.Apply(core.Request{OperationID: "claim:" + task, Action: "task.claim", ExecutionKey: "one", TaskID: task, Role: "implementer", SessionID: session}); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -100,15 +123,14 @@ func configFixture(t *testing.T, path string) runner.Config {
 	t.Helper()
 	exe := executable(t)
 	dir := t.TempDir()
-	return runner.Config{Stores: []string{path}, Commands: []runner.Command{{Name: "implementation", Store: path, ProjectID: "ALPHA", ActorID: "one", Executable: exe, Directory: dir}, {Name: "verification", Store: path, ProjectID: "ALPHA", ActorID: "two", Role: "verifier", Executable: exe, Directory: dir}}}
+	return runner.Config{Stores: []string{path}, Commands: []runner.Command{{Name: "implementation", Store: path, Project: "ALPHA", ExecutionKey: "one", Executable: exe, Directory: dir}, {Name: "verification", Store: path, Project: "ALPHA", ExecutionKey: "two", Role: "verifier", Executable: exe, Directory: dir}}}
 }
 
 func TestInspectionNeverCreatesMigratesOrChangesStoresRuntimeOrLocks(t *testing.T) {
 	root := t.TempDir()
 	path := filepath.Join(root, "qualified # store")
 	s := snapshot()
-	s.Projects = map[string]core.Project{"ALPHA": s.Projects["ALPHA"]}
-	storeFixture(t, path, s)
+	s = storeFixture(t, path, s)
 	c := configFixture(t, path)
 	before := tree(t, root)
 	for _, kind := range []string{"doctor", "report"} {
@@ -139,15 +161,17 @@ func TestStorePathQualifiesDuplicateIdentitiesAcrossSharedAndProductStores(t *te
 	shared := filepath.Join(root, "shared")
 	product := filepath.Join(root, "product")
 	s := snapshot()
-	storeFixture(t, shared, s)
-	storeFixture(t, product, s)
+	s = storeFixture(t, shared, s)
+	if output, err := exec.Command("git", "clone", "--no-hardlinks", "--branch", "aplec", shared, product).CombinedOutput(); err != nil {
+		t.Fatalf("clone fixture: %v %s", err, output)
+	}
 	c := configFixture(t, shared)
 	r := Inspect("report", Options{Stores: []string{product, shared, shared}, Config: &c})
 	if len(r.Stores) != 2 || !hasFinding(r, "duplicate_store_id") {
 		t.Fatalf("stores collapsed by ID: %+v", r)
 	}
-	if len(r.Coverage) != 8 {
-		t.Fatalf("empty projects or product scopes lost: %+v", r.Coverage)
+	if len(r.Coverage) != 0 {
+		t.Fatalf("empty stores fabricated task groupings: %+v", r.Coverage)
 	}
 	for _, coverage := range r.Coverage {
 		if coverage.Observed != "unknown" {
@@ -168,10 +192,10 @@ func TestMalformedForeignMissingAndUncertainSessionsAreVisibleAndReadOnly(t *tes
 			root := t.TempDir()
 			path := filepath.Join(root, "store")
 			s := snapshot()
-			s.Tasks["ALPHA-1"] = core.Task{ID: "ALPHA-1", ProjectID: "ALPHA", Title: "Task", State: "ready", Scope: "Inspect", Steps: []string{"Inspect"}, AcceptanceCriteria: []string{"Observed"}}
-			storeFixture(t, path, s)
+			s.Tasks["ALPHA-1"] = core.Task{ID: "ALPHA-1", Project: "ALPHA", Title: "Task", State: "ready", Scope: "Inspect", Steps: []string{"Inspect"}, AcceptanceCriteria: []string{"Observed"}}
+			s = storeFixture(t, path, s)
 			claimFixture(t, path, "ALPHA-1", "sess")
-			meta := runner.Session{SessionID: "sess", StoreID: s.StoreID, TaskID: "ALPHA-1", ProjectID: "ALPHA", ActorID: "one", Role: "implementer", Directory: root, Executable: executable(t), Status: "running", Attempt: 1}
+			meta := runner.Session{SessionID: "sess", StoreID: s.StoreID, TaskID: "ALPHA-1", Project: "ALPHA", ExecutionKey: "one", Role: "implementer", Directory: root, Executable: executable(t), Status: "running", Attempt: 1}
 			file := filepath.Join(path+".runtime", "sess.session.json")
 			switch kind {
 			case "foreign":
@@ -277,28 +301,67 @@ func TestProfilesAreValidatedWithoutLaunchOrCredentialDisclosure(t *testing.T) {
 func TestDispatchUsesCoreDependenciesRetriesIndependentActorsAndGates(t *testing.T) {
 	root := t.TempDir()
 	path := filepath.Join(root, "store")
-	s := snapshot()
-	ready := core.Task{ID: "ALPHA-1", ProjectID: "ALPHA", Title: "Ready", State: "ready", Scope: "Do work", Steps: []string{"Work"}, AcceptanceCriteria: []string{"Works"}}
+	store, err := core.OpenProduct(path, "ALPHA")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	serial := 0
+	apply := func(request core.Request) core.Result {
+		t.Helper()
+		serial++
+		request.OperationID = fmt.Sprintf("dispatch-fixture-%d", serial)
+		result, err := store.Apply(request)
+		if err != nil {
+			t.Fatalf("%s: %v", request.Action, err)
+		}
+		return result
+	}
+	policy := func(enabled bool) {
+		t.Helper()
+		current, err := store.Snapshot()
+		if err != nil {
+			t.Fatal(err)
+		}
+		apply(core.Request{Action: "policy.set", ExpectedRevision: &current.Revision, ExpectedCommit: current.AuthorityCommit, Policy: &core.Policy{Verification: core.Bool(enabled)}})
+	}
+	policy(true)
+	ready := core.Task{ID: "ALPHA-000001", Project: "ALPHA", Title: "Ready", SpecificationState: "planned", Scope: "Do work", Steps: []string{"Work"}, AcceptanceCriteria: []string{"Works"}}
 	blocked := ready
-	blocked.ID = "ALPHA-2"
+	blocked.ID = "ALPHA-000002"
 	blocked.Dependencies = []string{ready.ID}
 	waiting := ready
-	waiting.ID = "ALPHA-3"
-	waiting.State = "waiting"
-	waiting.RetryAt = "2030-01-02T00:00:00Z"
-	waiting.Implementers = []string{"one"}
+	waiting.ID = "ALPHA-000003"
 	verification := ready
-	verification.ID = "ALPHA-4"
-	verification.State = "waiting"
-	verification.Submitted = true
-	verification.Verification = "pending"
-	verification.Implementers = []string{"two"}
+	verification.ID = "ALPHA-000004"
 	verification.Policy = &core.Policy{Review: core.Bool(true)}
-	s.Tasks = map[string]core.Task{ready.ID: ready, blocked.ID: blocked, waiting.ID: waiting, verification.ID: verification}
-	storeFixture(t, path, s)
+	due := ready
+	due.ID = "ALPHA-000005"
+	for _, task := range []core.Task{ready, blocked, waiting, verification, due} {
+		copy := task
+		apply(core.Request{Action: "task.create", Task: &copy})
+		apply(core.Request{Action: "queue.add", TaskID: task.ID})
+	}
+	now := time.Now().UTC()
+	for _, timer := range []struct {
+		task  core.Task
+		retry time.Time
+	}{{waiting, now.Add(24 * time.Hour)}, {due, now.Add(-24 * time.Hour)}} {
+		claimed := apply(core.Request{Action: "task.claim", TaskID: timer.task.ID, ExecutionKey: "one", Role: "implementer", SessionID: "session-" + timer.task.ID})
+		apply(core.Request{Action: "task.pause", TaskID: timer.task.ID, ExecutionKey: "one", ExpectedClaim: claimed.Task.Claim.OperationID, Reason: "Synthetic dispatch retry", RetryAt: timer.retry.Format(time.RFC3339Nano)})
+		apply(core.Request{Action: "task.settle", TaskID: timer.task.ID, ExpectedClaim: claimed.Task.Claim.OperationID, Reason: "Synthetic fixture has no running process"})
+	}
+	// The configured verifier may use the same execution label: the distinct
+	// role/claim supplies its attempt context, and labels grant no authority.
+	claimed := apply(core.Request{Action: "task.claim", TaskID: verification.ID, ExecutionKey: "two", Role: "implementer", SessionID: "implementation-session"})
+	apply(core.Request{Action: "task.submit", TaskID: verification.ID, ExecutionKey: "two", ExpectedClaim: claimed.Task.Claim.OperationID, Output: &core.OutputReference{Kind: "sha256", Value: strings.Repeat("a", 64)}, Evidence: []core.Evidence{{Summary: "Retained synthetic implementation"}}})
+	apply(core.Request{Action: "task.settle", TaskID: verification.ID, ExpectedClaim: claimed.Task.Claim.OperationID, Reason: "Synthetic fixture has no running process"})
+	state, err := store.Snapshot()
+	if err != nil {
+		t.Fatal(err)
+	}
 	c := configFixture(t, path)
-	now, _ := time.Parse(time.RFC3339, "2030-01-01T00:00:00Z")
-	r := Inspect("report", Options{Config: &c, Now: now})
+	r := Inspect("report", Options{Config: &c})
 	rows := map[string]Dispatch{}
 	for _, d := range r.Dispatch {
 		rows[d.TaskID+"/"+d.Role] = d
@@ -306,27 +369,36 @@ func TestDispatchUsesCoreDependenciesRetriesIndependentActorsAndGates(t *testing
 	if !rows[ready.ID+"/implementer"].Eligible {
 		t.Fatalf("ready task rejected: %+v", rows[ready.ID+"/implementer"])
 	}
-	if !reflect.DeepEqual(rows[blocked.ID+"/implementer"].Reasons, core.Eligibility(s, blocked)) {
+	if !reflect.DeepEqual(rows[blocked.ID+"/implementer"].Reasons, core.Eligibility(state, state.Tasks[blocked.ID])) {
 		t.Fatal("dependency explanation diverged from core")
 	}
 	if !includes(rows[waiting.ID+"/implementer"].Reasons, "retry is not due") {
 		t.Fatal("future retry ignored")
 	}
+	if d := rows[due.ID+"/implementer"]; !d.Eligible || d.Action != "task.claim" || d.WaitGate == nil || d.WaitGate.Kind != "resource" {
+		t.Fatalf("due role retry rejected or silently resolved: %+v", d)
+	}
 	v := rows[verification.ID+"/verifier"]
-	if v.Eligible || !includes(v.Reasons, "implementer cannot verify the same task without an explicit same-task Supervisor waiver") {
-		t.Fatal("same actor verification was allowed")
+	if !v.Eligible || v.Action != "task.claim" {
+		t.Fatalf("execution label invented a verification barrier: %+v", v)
 	}
 	if !includes(v.ClosureGates, "review is pending") || !includes(v.ClosureGates, "verification is pending or failed") {
-		t.Fatal("closure gates missing")
+		t.Fatalf("closure gates missing: %+v", v)
 	}
-	// Later observation sees the due retry; no reservation or original snapshot is cached.
-	r = Inspect("report", Options{Config: &c, Now: now.Add(48 * time.Hour)})
+	// A later inspection rereads changed policy rather than caching eligibility.
+	policy(false)
+	r = Inspect("report", Options{Config: &c})
 	for _, d := range r.Dispatch {
-		if d.TaskID == waiting.ID && d.Role == "implementer" {
-			if !d.Eligible || d.Action != "task.resume" {
-				t.Fatalf("due resume rejected: %+v", d)
-			}
+		if d.TaskID == verification.ID && d.Role == "verifier" && (d.Eligible || !includes(d.Reasons, "independent verification is unavailable or disabled")) {
+			t.Fatalf("changed verification policy was cached: %+v", d)
 		}
+	}
+	after, err := store.Snapshot()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if after.Tasks[due.ID].Claim != nil || after.Tasks[due.ID].WaitGate == nil || after.Tasks[waiting.ID].WaitGate == nil {
+		t.Fatal("read-only dispatch inspection reserved work or resolved a gate")
 	}
 }
 
@@ -347,14 +419,14 @@ func TestNativeRuntimeFailuresAndReceiptsStayQualifiedAndReadOnly(t *testing.T) 
 			root := t.TempDir()
 			path := filepath.Join(root, "store")
 			s := snapshot()
-			s.Tasks["ALPHA-1"] = core.Task{ID: "ALPHA-1", ProjectID: "ALPHA", Title: "Submitted", State: "ready", Scope: "Submit work", Steps: []string{"Work"}, AcceptanceCriteria: []string{"Submitted"}}
-			storeFixture(t, path, s)
+			s.Tasks["ALPHA-1"] = core.Task{ID: "ALPHA-1", Project: "ALPHA", Title: "Submitted", State: "ready", Scope: "Submit work", Steps: []string{"Work"}, AcceptanceCriteria: []string{"Submitted"}}
+			s = storeFixture(t, path, s)
 			claimFixture(t, path, "ALPHA-1", "sess")
 			writer, err := core.Open(path)
 			if err != nil {
 				t.Fatal(err)
 			}
-			receipt, err := writer.Apply(core.Request{OperationID: "worker:inv", Action: "task.submit", ActorID: "one", TaskID: "ALPHA-1", Evidence: []core.Evidence{{Summary: "Submitted evidence"}}})
+			receipt, err := writer.Apply(core.Request{OperationID: "worker:inv", Action: "task.submit", ExecutionKey: "one", TaskID: "ALPHA-1", ExpectedClaim: "claim:ALPHA-1", Evidence: []core.Evidence{{Summary: "Submitted evidence"}}})
 			if err != nil {
 				writer.Close()
 				t.Fatal(err)
@@ -364,16 +436,16 @@ func TestNativeRuntimeFailuresAndReceiptsStayQualifiedAndReadOnly(t *testing.T) 
 			if err != nil {
 				t.Fatal(err)
 			}
-			session := runner.Session{SessionID: "sess", StoreID: s.StoreID, TaskID: "ALPHA-1", ProjectID: "ALPHA", ActorID: "one", Role: "implementer", Directory: root, Executable: executable(t), Status: "exited", Attempt: 1, ClaimRevision: 1, Args: []string{"worker"}}
+			session := runner.Session{SessionID: "sess", StoreID: s.StoreID, TaskID: "ALPHA-1", Project: "ALPHA", ExecutionKey: "one", Role: "implementer", Directory: root, Executable: executable(t), Status: "exited", Attempt: 1, ClaimRevision: 1, Args: []string{"worker"}}
 			fileFixture(t, filepath.Join(path+".runtime", "sess.session.json"), session)
-			native := nativeRecord{Version: 1, Provider: "codex", ConfigDigest: strings.Repeat("a", 64), StoreID: s.StoreID, TaskID: "ALPHA-1", ActorID: "one", Role: "implementer", SessionID: "sess", Directory: root, NativeSessionID: "native", NativeObserved: true, Invocation: "inv"}
+			native := nativeRecord{Version: 1, Provider: "codex", ConfigDigest: strings.Repeat("a", 64), StoreID: s.StoreID, TaskID: "ALPHA-1", ExecutionKey: "one", Role: "implementer", SessionID: "sess", Directory: root, NativeSessionID: "native", NativeObserved: true, Invocation: "inv"}
 			inv := invocationRecord{ID: "inv", ClaimRevision: 1, ContentDigest: strings.Repeat("b", 64), NativeSessionID: "native", Status: "applied", Receipt: &receipt}
 			switch kind {
 			case "foreign binding":
 				native.StoreID = "foreign"
 			case "foreign request":
 				revision := int64(1)
-				inv.Requests = []core.Request{{OperationID: "worker:inv", ActorID: "foreign", TaskID: "ALPHA-1", ExpectedRevision: &revision}}
+				inv.Requests = []core.Request{{OperationID: "worker:inv", ExecutionKey: "foreign", TaskID: "ALPHA-1", ExpectedRevision: &revision}}
 			case "foreign receipt":
 				inv.Receipt.StoreID = "foreign"
 			case "historical failure":
@@ -416,17 +488,15 @@ func TestNativeRuntimeFailuresAndReceiptsStayQualifiedAndReadOnly(t *testing.T) 
 func TestReadOnlyInspectionSeesPublishedAuthorityWithoutCreatingRuntime(t *testing.T) {
 	root := t.TempDir()
 	path := filepath.Join(root, "live")
-	writer, err := core.Open(path)
+	writer, err := core.OpenProduct(path, "INSPECT")
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer writer.Close()
-	if _, err = writer.Apply(core.Request{OperationID: "owner", Action: "actor.register", ActorID: "owner", Actor: &core.Actor{ID: "owner", Kind: "human"}}); err != nil {
-		t.Fatal(err)
-	}
+
 	before := tree(t, root)
 	r := Inspect("doctor", Options{Stores: []string{path}})
-	if r.ExitCode != 0 || len(r.Stores) != 1 || r.Stores[0].Revision != 1 {
+	if r.ExitCode != 0 || len(r.Stores) != 1 || r.Stores[0].Revision != 0 {
 		t.Fatalf("published state missed: %+v", r)
 	}
 	after := tree(t, root)
@@ -443,7 +513,7 @@ func TestReadOnlyInspectionSeesPublishedAuthorityWithoutCreatingRuntime(t *testi
 		}
 	}
 	current, err := writer.Snapshot()
-	if err != nil || current.Revision != 1 || len(current.Actors) != 1 {
+	if err != nil || current.Revision != 0 {
 		t.Fatalf("semantic state changed: %+v %v", current, err)
 	}
 }
@@ -586,8 +656,8 @@ func TestManualClaimWithoutRunnerEvidenceIsHealthyEvenWithConfiguration(t *testi
 	root := t.TempDir()
 	path := filepath.Join(root, "store")
 	state := snapshot()
-	state.Tasks["ALPHA-1"] = core.Task{ID: "ALPHA-1", ProjectID: "ALPHA", Title: "Manual", State: "ready", Scope: "Manual execution", Steps: []string{"Work"}, AcceptanceCriteria: []string{"Checked"}}
-	storeFixture(t, path, state)
+	state.Tasks["ALPHA-1"] = core.Task{ID: "ALPHA-1", Project: "ALPHA", Title: "Manual", State: "ready", Scope: "Manual execution", Steps: []string{"Work"}, AcceptanceCriteria: []string{"Checked"}}
+	state = storeFixture(t, path, state)
 	claimFixture(t, path, "ALPHA-1", "manual-session")
 	config := configFixture(t, path)
 	for _, cfg := range []*runner.Config{nil, &config} {
@@ -605,7 +675,7 @@ func TestManualClaimWithoutRunnerEvidenceIsHealthyEvenWithConfiguration(t *testi
 	}
 	// Matching retained worker context plus an applicable command establishes a
 	// configured monitored continuation; configuration by itself did not.
-	fileFixture(t, filepath.Join(path+".runtime", "manual-session.context.json"), runner.WorkerContext{Store: path, StoreID: state.StoreID, Task: core.Task{ID: "ALPHA-1", ProjectID: "ALPHA"}, ActorID: "one", SessionID: "manual-session", Role: "implementer", Directory: config.Commands[0].Directory})
+	fileFixture(t, filepath.Join(path+".runtime", "manual-session.context.json"), runner.WorkerContext{Store: path, StoreID: state.StoreID, Task: core.Task{ID: "ALPHA-1", Project: "ALPHA"}, ExecutionKey: "one", SessionID: "manual-session", Role: "implementer", Directory: config.Commands[0].Directory})
 	result := Inspect("doctor", Options{Stores: []string{path}, Config: &config})
 	if result.ExitCode != 2 || !hasFinding(result, "session_missing") {
 		t.Fatalf("broken configured monitored continuation was hidden: %+v", result)
@@ -616,28 +686,41 @@ func TestRetiredMigrationRuntimeIsHistoricalAndInert(t *testing.T) {
 	root := t.TempDir()
 	path := filepath.Join(root, "store")
 	state := snapshot()
-	state.Actors["owner"] = core.Actor{ID: "owner", Kind: "human"}
-	state.Tasks["ALPHA-1"] = core.Task{ID: "ALPHA-1", ProjectID: "ALPHA", Title: "Retire", State: "ready", Scope: "Original work", Steps: []string{"Work"}, AcceptanceCriteria: []string{"Checked"}}
-	storeFixture(t, path, state)
+
+	state.Tasks["ALPHA-1"] = core.Task{ID: "ALPHA-1", Project: "ALPHA", Title: "Retire", State: "ready", Scope: "Original work", Steps: []string{"Work"}, AcceptanceCriteria: []string{"Checked"}}
+	state = storeFixture(t, path, state)
 	claimFixture(t, path, "ALPHA-1", "session")
 	store, err := core.Open(path)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer store.Close()
-	if _, err = store.Apply(core.Request{OperationID: "pause:retirement", Action: "task.pause", ActorID: "one", TaskID: "ALPHA-1", Reason: "Explicit retirement"}); err != nil {
+	if _, err = store.Apply(core.Request{OperationID: "pause:retirement", Action: "task.pause", ExecutionKey: "one", TaskID: "ALPHA-1", ExpectedClaim: "claim:ALPHA-1", Reason: "Explicit retirement"}); err != nil {
 		t.Fatal(err)
 	}
-	session := runner.Session{StoreID: state.StoreID, TaskID: "ALPHA-1", ProjectID: "ALPHA", ActorID: "one", Role: "implementer", SessionID: "session", Directory: root, Executable: executable(t), Status: "exited", Attempt: 1, ClaimRevision: 1, Args: []string{"worker"}}
+	session := runner.Session{StoreID: state.StoreID, TaskID: "ALPHA-1", Project: "ALPHA", ExecutionKey: "one", Role: "implementer", SessionID: "session", Directory: root, Executable: executable(t), Status: "exited", Attempt: 1, ClaimRevision: 1, Args: []string{"worker"}}
 	fileFixture(t, filepath.Join(path+".runtime", "session.session.json"), session)
 	for _, sid := range []string{"session", "older-native-only"} {
-		fileFixture(t, filepath.Join(path+".runtime", sid+".agent", "native.json"), nativeRecord{Version: 1, Provider: "codex", ConfigDigest: strings.Repeat("a", 64), StoreID: state.StoreID, TaskID: "ALPHA-1", ActorID: "one", Role: "implementer", SessionID: sid, Directory: root})
+		fileFixture(t, filepath.Join(path+".runtime", sid+".agent", "native.json"), nativeRecord{Version: 1, Provider: "codex", ConfigDigest: strings.Repeat("a", 64), StoreID: state.StoreID, TaskID: "ALPHA-1", ExecutionKey: "one", Role: "implementer", SessionID: sid, Directory: root})
 	}
 	observed, err := store.Snapshot()
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = store.Apply(core.Request{OperationID: "migration:retirement", Action: "ids.migrate", ActorID: "owner", ExpectedRevision: &observed.Revision, ExpectedCommit: observed.AuthorityCommit, Reason: "Reviewed identity migration", IDMigration: &core.IDMigrationPlan{Projects: map[string]string{"ALPHA": "NEXT"}, Tasks: map[string]string{"ALPHA-1": "NEXT-0001"}, RetireContinuations: true}})
+	if _, err = store.Apply(core.Request{OperationID: "migration:unsettled", Action: "ids.migrate", ExpectedRevision: &observed.Revision, ExpectedCommit: observed.AuthorityCommit, Reason: "Reviewed identity migration", IDMigration: &core.IDMigrationPlan{Tasks: map[string]string{"ALPHA-1": "ALPHA-100001"}, RetireContinuations: true}}); err == nil {
+		t.Fatal("exited runtime metadata silently settled original custody")
+	}
+	if current, err := store.Snapshot(); err != nil || current.AuthorityCommit != observed.AuthorityCommit || current.Tasks["ALPHA-1"].Claim == nil {
+		t.Fatal("refused unsettled migration mutated authority or ownership", err)
+	}
+	if _, err = store.Apply(core.Request{OperationID: "settle:retirement", Action: "task.settle", TaskID: "ALPHA-1", ExpectedClaim: "claim:ALPHA-1", Reason: "Synthetic session is exited and has no running process"}); err != nil {
+		t.Fatal(err)
+	}
+	observed, err = store.Snapshot()
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = store.Apply(core.Request{OperationID: "migration:retirement", Action: "ids.migrate", ExecutionKey: "owner", ExpectedRevision: &observed.Revision, ExpectedCommit: observed.AuthorityCommit, Reason: "Reviewed identity migration", IDMigration: &core.IDMigrationPlan{Tasks: map[string]string{"ALPHA-1": "ALPHA-100001"}, RetireContinuations: true}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -688,14 +771,14 @@ func TestRetirementRequiresAuditedTaskAndSessionAcrossAllRegistries(t *testing.T
 
 func TestTaskContentProblemsBlockDiagnosticClosureWithoutDiscardingHistoricalFlags(t *testing.T) {
 	state := snapshot()
-	task := core.Task{ID: "ALPHA-1", ProjectID: "ALPHA", Title: "Edited after verification", State: "waiting", Submitted: true, Verification: "passed", Review: "passed", Environment: "passed", PR: "passed", Merge: "passed"}
+	task := core.Task{ID: "ALPHA-1", Project: "ALPHA", Title: "Edited after verification", State: "waiting", Submitted: true, Verification: "passed", Review: "passed", Environment: "passed", PR: "passed", Merge: "passed"}
 	problem := "content changed after submission; resubmit and reverify"
 	state.Tasks[task.ID] = task
 	state.TaskProblems = map[string][]string{task.ID: {problem}}
 	st := inspected{path: filepath.Join(t.TempDir(), "explicit-store"), snap: state}
 	result := Result{Kind: "doctor", Findings: []Finding{}, Dispatch: []Dispatch{}}
 	inspectTaskProblems(&result, st)
-	config := runner.Config{Commands: []runner.Command{{Name: "implementation", Store: st.path, ProjectID: task.ProjectID, ActorID: "one", Role: "implementer"}, {Name: "verification", Store: st.path, ProjectID: task.ProjectID, ActorID: "two", Role: "verifier"}}}
+	config := runner.Config{Commands: []runner.Command{{Name: "implementation", Store: st.path, Project: task.Project, ExecutionKey: "one", Role: "implementer"}, {Name: "verification", Store: st.path, Project: task.Project, ExecutionKey: "two", Role: "verifier"}}}
 	inspectDispatch(&result, st, &config, time.Now())
 	if result.ExitCode != 2 || !hasFinding(result, "task_content_changed") || hasFinding(result, "store_invalid") {
 		t.Fatalf("freshness problem was hidden or made the store unreadable: %+v", result)

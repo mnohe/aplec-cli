@@ -95,7 +95,18 @@ func quotedYAML(s string) string {
 	enc := json.NewEncoder(&b)
 	enc.SetEscapeHTML(false)
 	_ = enc.Encode(s)
-	return strings.TrimSuffix(strings.ReplaceAll(strings.ReplaceAll(strings.ReplaceAll(b.String(), "\u0085", "\\u0085"), "\u2028", "\\u2028"), "\u2029", "\\u2029"), "\n")
+	var quoted strings.Builder
+	for _, r := range strings.TrimSuffix(b.String(), "\n") {
+		// JSON permits literal C1 characters that YAML rejects or treats as a
+		// line break. Escape them without changing the decoded string, in keys
+		// as well as values. C0 characters are already escaped by json.Encoder.
+		if r >= 0x7f && r <= 0x9f || r == 0x2028 || r == 0x2029 || r == 0xfffe || r == 0xffff {
+			fmt.Fprintf(&quoted, "\\u%04x", r)
+		} else {
+			quoted.WriteRune(r)
+		}
+	}
+	return quoted.String()
 }
 func yamlScalar(v any) (string, error) {
 	switch value := v.(type) {

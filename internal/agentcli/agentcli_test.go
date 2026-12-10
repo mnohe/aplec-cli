@@ -1,17 +1,18 @@
 package agentcli
 
 import (
-	"aplec/internal/core"
-	"aplec/internal/runner"
 	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/mnohe/aplec/internal/core"
+	"github.com/mnohe/aplec/internal/runner"
 	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -69,7 +70,24 @@ func TestProviderHelper(t *testing.T) {
 	if mode == "nonzero" {
 		os.Exit(3)
 	}
+	if mode == "denied" {
+		if provider == "codex" {
+			fmt.Println(`{"type":"turn.failed","error":{"message":"Configured execution review denied the fixture operation"}}`)
+		} else {
+			fmt.Println(`{"type":"result","subtype":"error_during_execution","is_error":true,"result":"Configured execution review denied the fixture operation"}`)
+		}
+		os.Exit(0)
+	}
 	result := Outcome{Outcome: "submitted", Summary: "implemented and checked", Evidence: []string{"fake isolated check passed"}}
+	if path := os.Getenv("AGENTCLI_FAKE_OUTCOME"); path != "" {
+		data, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := json.Unmarshal(data, &result); err != nil {
+			t.Fatal(err)
+		}
+	}
 	if mode == "verify-failed" {
 		result.Outcome = "failed"
 	}
@@ -77,9 +95,14 @@ func TestProviderHelper(t *testing.T) {
 		result.Outcome = "passed"
 	}
 	if mode == "question" {
-		result.Outcome = "question"
+		result.Outcome = "waiting"
 		result.Summary = "which color?"
 		result.Evidence = []string{}
+		result.WaitGate = &core.WaitGate{Kind: "question", Value: "which color?"}
+	}
+	if mode == "legacy-question" {
+		result.Outcome = "question"
+		result.Summary = "unsupported new scalar question"
 	}
 	if mode == "wrong-role" {
 		result.Outcome = "passed"
@@ -87,7 +110,24 @@ func TestProviderHelper(t *testing.T) {
 	if mode == "blank" {
 		result.Summary = " "
 	}
-	raw, _ := json.Marshal(result)
+	wire := map[string]any{"outcome": result.Outcome, "summary": result.Summary, "evidence": result.Evidence,
+		"wait_gate": nil, "step_plan": result.StepPlan, "output": result.Output, "checks": result.Checks, "assessments": result.Assessments}
+	if result.Evidence == nil {
+		wire["evidence"] = []string{}
+	}
+	if result.WaitGate != nil {
+		wire["wait_gate"] = map[string]any{"kind": result.WaitGate.Kind, "value": result.WaitGate.Value, "operation": result.WaitGate.Operation}
+		if result.WaitGate.ID != "" {
+			wire["wait_gate"].(map[string]any)["id"] = result.WaitGate.ID
+		}
+		if result.WaitGate.WithholdSubmission {
+			wire["wait_gate"].(map[string]any)["withhold_submission"] = true
+		}
+	}
+	if mode == "wire-missing" {
+		delete(wire, "output")
+	}
+	raw, _ := json.Marshal(wire)
 	if mode == "malformed" {
 		raw = []byte("not JSON")
 	}
@@ -102,7 +142,7 @@ func TestProviderHelper(t *testing.T) {
 		if mode == "malformed" {
 			fmt.Println(`{"type":"result","subtype":"success","result":"not JSON"}`)
 		} else {
-			if e = json.NewEncoder(os.Stdout).Encode(map[string]any{"type": "result", "subtype": "success", "is_error": false, "session_id": native, "structured_output": result}); e != nil {
+			if e = json.NewEncoder(os.Stdout).Encode(map[string]any{"type": "result", "subtype": "success", "is_error": false, "session_id": native, "structured_output": json.RawMessage(raw)}); e != nil {
 				t.Fatal(e)
 			}
 		}
@@ -127,19 +167,23 @@ func fixture(t *testing.T, provider string) (Config, runner.WorkerContext, strin
 	if e := os.Mkdir(workspace, 0700); e != nil {
 		t.Fatal(e)
 	}
-	s, e := core.Open(storePath)
+	s, e := core.OpenProduct(storePath, "DEMO")
 	if e != nil {
 		t.Fatal(e)
 	}
 	defer s.Close()
-	applyTest(t, s, core.Request{Action: "actor.register", ActorID: "operator", Actor: &core.Actor{ID: "operator", Kind: "human"}})
-	applyTest(t, s, core.Request{Action: "actor.register", ActorID: "operator", Actor: &core.Actor{ID: "worker", Kind: "agent"}})
-	applyTest(t, s, core.Request{Action: "project.create", ActorID: "operator", Project: &core.Project{ID: "DEMO", Title: "Disposable"}})
-	applyTest(t, s, core.Request{Action: "task.create", ActorID: "operator", Task: &core.Task{ID: "DEMO-0001", ProjectID: "DEMO", Title: "Implement fixture", Scope: "only temporary directory", Steps: []string{"implement tiny fixture"}, AcceptanceCriteria: []string{"tests pass"}}})
-	applyTest(t, s, core.Request{Action: "task.ready", ActorID: "operator", TaskID: "DEMO-0001"})
-	result := applyTest(t, s, core.Request{Action: "task.claim", ActorID: "worker", TaskID: "DEMO-0001", Role: "implementer", SessionID: "aplec-session"})
+	initial, e := s.Snapshot()
+	if e != nil {
+		t.Fatal(e)
+	}
+	applyTest(t, s, core.Request{Action: "policy.set", ExpectedRevision: &initial.Revision, ExpectedCommit: initial.AuthorityCommit, Policy: &core.Policy{Verification: core.Bool(true)}, AgentCLIs: []string{"codex", "claude"}})
+
+	applyTest(t, s, core.Request{Action: "task.create", ExecutionKey: "operator", Task: &core.Task{ID: "DEMO-000001", Project: "DEMO", Title: "Implement fixture", Scope: "only temporary directory", Steps: []string{"implement tiny fixture"}, AcceptanceCriteria: []string{"tests pass"}}})
+	applyTest(t, s, core.Request{Action: "task.planned", ExecutionKey: "operator", TaskID: "DEMO-000001"})
+	applyTest(t, s, core.Request{Action: "queue.add", TaskID: "DEMO-000001"})
+	result := applyTest(t, s, core.Request{Action: "task.claim", ExecutionKey: "worker", TaskID: "DEMO-000001", Role: "implementer", SessionID: "aplec-session"})
 	snap, _ := s.Snapshot()
-	w := runner.WorkerContext{Store: storePath, StoreID: snap.StoreID, Task: *result.Task, ActorID: "worker", SessionID: "aplec-session", Role: "implementer", Directory: workspace}
+	w := runner.WorkerContext{Store: storePath, StoreID: snap.StoreID, Task: *result.Task, ExecutionKey: "worker", SessionID: "aplec-session", Role: "implementer", Directory: workspace}
 	contextPath := filepath.Join(dir, "context.json")
 	if e = writeJSON(contextPath, w); e != nil {
 		t.Fatal(e)
@@ -222,7 +266,7 @@ func TestProviderSubmissionAndReceiptReplay(t *testing.T) {
 				t.Fatal(e)
 			}
 			after := task(t, w)
-			if !after.Submitted || after.State != "waiting" || after.Claim != nil {
+			if !after.Submitted || after.Claim == nil || !after.Claim.Yielded || after.Claim.Retired || after.Claim.OperationID != w.Task.Claim.OperationID {
 				t.Fatalf("outcome not applied: %+v", after)
 			}
 			n, inv, jpath := loadJournal(t, w)
@@ -274,6 +318,30 @@ func TestInvalidProviderResultsNeverTransition(t *testing.T) {
 		}
 	}
 }
+func answerSavedQuestion(t *testing.T, s *core.Store, taskID string) {
+	t.Helper()
+	snapshot, err := s.Snapshot()
+	if err != nil {
+		t.Fatal(err)
+	}
+	task := snapshot.Tasks[taskID]
+	if claim := task.Claim; claim != nil && (claim.Retired || claim.Yielded) {
+		// Run returned only after its provider process exited. The standalone
+		// adapter fixture must simulate the coordinator's observed settlement
+		// before answering and resuming its retained conversation.
+		applyTest(t, s, core.Request{Action: "task.settle", TaskID: taskID, ExpectedClaim: claim.OperationID, Reason: "Provider fixture process has exited"})
+		snapshot, err = s.Snapshot()
+		if err != nil {
+			t.Fatal(err)
+		}
+		task = snapshot.Tasks[taskID]
+	}
+	if task.WaitGate == nil || task.WaitGate.Kind != "question" {
+		return
+	}
+	applyTest(t, s, core.Request{Action: "task.answer", ExecutionKey: "operator", TaskID: taskID, GateID: task.WaitGate.ID, Reason: "Operator answered the current recorded question", ExpectedRevision: &snapshot.Revision, ExpectedCommit: snapshot.AuthorityCommit})
+}
+
 func TestQuestionResumesNativeConversation(t *testing.T) {
 	for _, provider := range []string{"codex", "claude"} {
 		t.Run(provider, func(t *testing.T) {
@@ -287,7 +355,8 @@ func TestQuestionResumesNativeConversation(t *testing.T) {
 			if e != nil {
 				t.Fatal(e)
 			}
-			result := applyTest(t, s, core.Request{Action: "task.resume", ActorID: "worker", TaskID: w.Task.ID, Reason: "operator chose blue"})
+			answerSavedQuestion(t, s, w.Task.ID)
+			result := applyTest(t, s, core.Request{Action: "task.resume", ExecutionKey: "worker", TaskID: w.Task.ID, Reason: "operator chose blue"})
 			s.Close()
 			w.Task = *result.Task
 			if e = writeJSON(p, w); e != nil {
@@ -300,6 +369,12 @@ func TestQuestionResumesNativeConversation(t *testing.T) {
 			rows := calls(t, marker)
 			if len(rows) != 2 {
 				t.Fatal("resume did not call provider once")
+			}
+			for _, row := range rows {
+				prompt, _ := row["prompt"].(string)
+				if !strings.Contains(prompt, "without caller-selected identities or actor grants") || !strings.Contains(prompt, "Preserve the supplied owner scope") {
+					t.Fatal("provider did not receive scope and question guidance")
+				}
 			}
 			args, _ := json.Marshal(rows[1]["args"])
 			if !bytes.Contains(args, []byte(native.NativeSessionID)) || !bytes.Contains(args, []byte("resume")) {
@@ -323,7 +398,8 @@ func TestNativeSessionRejectsChangedProfileBeforeProviderLaunch(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				result := applyTest(t, s, core.Request{Action: "task.resume", ActorID: w.ActorID, TaskID: w.Task.ID, Reason: "operator chose blue"})
+				answerSavedQuestion(t, s, w.Task.ID)
+				result := applyTest(t, s, core.Request{Action: "task.resume", ExecutionKey: w.ExecutionKey, TaskID: w.Task.ID, Reason: "operator chose blue"})
 				s.Close()
 				w.Task = *result.Task
 				originalContext := w
@@ -362,6 +438,7 @@ func TestNativeSessionRejectsChangedProfileBeforeProviderLaunch(t *testing.T) {
 					t.Fatal(err)
 				}
 				t.Setenv("AGENTCLI_FAKE_MODE", "submitted")
+				beforeTask := task(t, w)
 				err = Run(context.Background(), candidate, contextPath, io.Discard)
 				if err == nil || !strings.Contains(err.Error(), "native session binding differs") {
 					t.Fatalf("changed %s was not refused by retained binding: %v", changed, err)
@@ -371,7 +448,7 @@ func TestNativeSessionRejectsChangedProfileBeforeProviderLaunch(t *testing.T) {
 					t.Fatal("rejected profile launched provider or changed retained native identity")
 				}
 				current := task(t, w)
-				if current.Claim == nil || *current.Claim != *result.Task.Claim || current.Submitted {
+				if current.Claim == nil || !reflect.DeepEqual(current, beforeTask) || current.Submitted {
 					t.Fatalf("rejected profile changed active claim or submitted work: %+v", current)
 				}
 				if err = writeJSON(contextPath, originalContext); err != nil {
@@ -398,8 +475,9 @@ func TestStaleClaimContextRejectedBeforeLaunch(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	applyTest(t, s, core.Request{Action: "task.pause", ActorID: "worker", TaskID: w.Task.ID, Reason: "question"})
-	applyTest(t, s, core.Request{Action: "task.resume", ActorID: "worker", TaskID: w.Task.ID})
+	applyTest(t, s, core.Request{Action: "task.pause", ExecutionKey: "worker", TaskID: w.Task.ID, ExpectedClaim: w.Task.Claim.OperationID, Reason: "question"})
+	answerSavedQuestion(t, s, w.Task.ID)
+	applyTest(t, s, core.Request{Action: "task.resume", ExecutionKey: "worker", TaskID: w.Task.ID})
 	s.Close()
 	if e = Run(context.Background(), c, p, io.Discard); e == nil {
 		t.Fatal("stale context accepted for same actor/session")
@@ -413,13 +491,30 @@ func TestCopiedContextCannotDuplicateLiveProvider(t *testing.T) {
 	t.Setenv("AGENTCLI_FAKE_MODE", "block")
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
+	finished := false
+	defer func() {
+		cancel()
+		if !finished {
+			<-done
+			finished = true
+		}
+	}()
 	go func() { done <- Run(ctx, c, p, io.Discard) }()
-	deadline := time.Now().Add(3 * time.Second)
+	// Wait for the actual fake-provider marker; Git-backed preflight is not
+	// the duplicate-provider assertion. Fail early if Run itself returns.
+	deadline := time.Now().Add(90 * time.Second)
 	for len(calls(t, marker)) == 0 {
+		select {
+		case runErr := <-done:
+			finished = true
+			t.Fatalf("provider ended before startup marker: %v", runErr)
+		default:
+		}
 		if time.Now().After(deadline) {
 			cancel()
-			<-done
-			t.Fatal("provider did not start")
+			runErr := <-done
+			finished = true
+			t.Fatalf("provider startup marker not observed within fixture watchdog: %v", runErr)
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
@@ -431,7 +526,9 @@ func TestCopiedContextCannotDuplicateLiveProvider(t *testing.T) {
 		t.Fatal("copied context duplicated provider")
 	}
 	cancel()
-	if e := <-done; e == nil {
+	runErr := <-done
+	finished = true
+	if runErr == nil {
 		t.Fatal("cancellation not reported")
 	}
 	if len(calls(t, marker)) != 1 {
@@ -453,8 +550,8 @@ func TestFinalBeforeRequestRecoveredWithoutProvider(t *testing.T) {
 	if e := os.MkdirAll(dir, 0700); e != nil {
 		t.Fatal(e)
 	}
-	inv := invocation{ID: uuid(), ClaimRevision: claimRevision(w.Task), ContentDigest: authored(w.Task), NativeSessionID: "native-saved", Status: "final", Outcome: &Outcome{Outcome: "submitted", Summary: "work finished", Evidence: []string{"checks passed"}}}
-	n := nativeState{Version: 1, Provider: c.Provider, ConfigDigest: digest(binding), StoreID: w.StoreID, TaskID: w.Task.ID, ActorID: w.ActorID, Role: w.Role, SessionID: w.SessionID, Directory: w.Directory, NativeSessionID: inv.NativeSessionID, Invocation: inv.ID}
+	inv := invocation{ID: uuid(), ClaimRevision: claimRevision(w.Task), ClaimOperationID: w.Task.Claim.OperationID, ContentDigest: authored(w.Task), ContentDigestVersion: contentDigestVersion, NativeSessionID: "native-saved", Status: "final", Outcome: &Outcome{Outcome: "submitted", Summary: "work finished", Evidence: []string{"checks passed"}}}
+	n := nativeState{Version: 1, Provider: c.Provider, ConfigDigest: digest(binding), StoreID: w.StoreID, TaskID: w.Task.ID, ExecutionKey: w.ExecutionKey, Role: w.Role, SessionID: w.SessionID, Directory: w.Directory, NativeSessionID: inv.NativeSessionID, Invocation: inv.ID}
 	if e := writeJSON(filepath.Join(dir, inv.ID+".json"), inv); e != nil {
 		t.Fatal(e)
 	}
@@ -469,7 +566,7 @@ func TestFinalBeforeRequestRecoveredWithoutProvider(t *testing.T) {
 	}
 }
 func TestCASRetryAllowsNotesButRejectsAuthoredChange(t *testing.T) {
-	for _, change := range []string{"note", "scope", "tags"} {
+	for _, change := range []string{"note", "steps", "scope", "tags"} {
 		t.Run(change, func(t *testing.T) {
 			_, w, _, _ := fixture(t, "codex")
 			s, e := core.Open(w.Store)
@@ -478,30 +575,33 @@ func TestCASRetryAllowsNotesButRejectsAuthoredChange(t *testing.T) {
 			}
 			defer s.Close()
 			before, _ := s.Snapshot()
-			inv := invocation{ID: uuid(), ClaimRevision: claimRevision(w.Task), ContentDigest: authored(w.Task), Outcome: &Outcome{Outcome: "submitted", Summary: "finished", Evidence: []string{"check"}}}
+			inv := invocation{ID: uuid(), ClaimRevision: claimRevision(w.Task), ClaimOperationID: w.Task.Claim.OperationID, ContentDigest: authored(w.Task), ContentDigestVersion: contentDigestVersion, Outcome: &Outcome{Outcome: "submitted", Summary: "finished", Evidence: []string{"check"}}}
 			stateDir, _ := statePaths(w)
 			inv.Requests = []core.Request{outcomeRequest(w, &inv, filepath.Join(stateDir, inv.ID+".json"), &before.Revision, before.AuthorityCommit)}
 			if change != "note" {
 				updated := w.Task
 				if change == "scope" {
 					updated.Scope = "new scope"
+				} else if change == "steps" {
+					updated.Steps = []string{"Choose a smaller implementation", "Check acceptance"}
 				} else {
 					updated.Tags = []string{"human-authored-tag"}
 				}
-				applyTest(t, s, core.Request{Action: "task.update", ActorID: w.ActorID, Task: &updated, ExpectedRevision: &before.Revision, ExpectedCommit: before.AuthorityCommit})
+				applyTest(t, s, core.Request{Action: "task.update", ExecutionKey: w.ExecutionKey, Task: &updated, ExpectedRevision: &before.Revision, ExpectedCommit: before.AuthorityCommit})
 			} else {
-				applyTest(t, s, core.Request{Action: "task.note", ActorID: "operator", TaskID: w.Task.ID, Reason: "unrelated note"})
+				applyTest(t, s, core.Request{Action: "task.note", ExecutionKey: "operator", TaskID: w.Task.ID, Reason: "unrelated note"})
 			}
 			dir, _ := statePaths(w)
 			os.MkdirAll(dir, 0700)
 			e = applyPending(s, w, &inv, dir)
-			if change != "note" && e == nil {
+			planOnly := change == "note" || change == "steps"
+			if !planOnly && e == nil {
 				t.Fatal("authored change accepted")
 			}
-			if change == "note" && (e != nil || inv.Receipt == nil || len(inv.Requests) != 2) {
+			if planOnly && (e != nil || inv.Receipt == nil || len(inv.Requests) != 2) {
 				t.Fatalf("note rejected: %v %+v", e, inv)
 			}
-			if change == "note" && inv.Requests[0].ExpectedCommit == inv.Requests[1].ExpectedCommit {
+			if planOnly && inv.Requests[0].ExpectedCommit == inv.Requests[1].ExpectedCommit {
 				t.Fatal("CAS retry did not refresh its committed observation")
 			}
 		})
@@ -524,8 +624,8 @@ func (s *interleavedOutcomeStore) Apply(request core.Request) (core.Result, erro
 
 func commitHumanScope(t *testing.T, store string, task core.Task) {
 	t.Helper()
-	record := filepath.Join("projects", task.ProjectID, "tasks", task.ID+".adoc")
-	path := filepath.Join(store, record)
+	record := core.TaskRecordPath(task)
+	path := filepath.Join(store, filepath.FromSlash(record))
 	raw, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
@@ -570,7 +670,7 @@ func TestHumanCommitCannotPublishStalePendingOutcome(t *testing.T) {
 			if err = os.MkdirAll(dir, 0700); err != nil {
 				t.Fatal(err)
 			}
-			inv := invocation{ID: uuid(), ClaimRevision: claimRevision(w.Task), ContentDigest: authored(w.Task), Status: "pending", Outcome: &Outcome{Outcome: "submitted", Summary: "Original scope implemented", Evidence: []string{"Original scope checks passed"}}}
+			inv := invocation{ID: uuid(), ClaimRevision: claimRevision(w.Task), ClaimOperationID: w.Task.Claim.OperationID, ContentDigest: authored(w.Task), ContentDigestVersion: contentDigestVersion, Status: "pending", Outcome: &Outcome{Outcome: "submitted", Summary: "Original scope implemented", Evidence: []string{"Original scope checks passed"}}}
 			path := filepath.Join(dir, inv.ID+".json")
 			commit := before.AuthorityCommit
 			if strings.HasPrefix(mode, "legacy-") {
@@ -643,15 +743,16 @@ func TestVerifierOutcomesUseExactClaim(t *testing.T) {
 				if e != nil {
 					t.Fatal(e)
 				}
-				applyTest(t, s, core.Request{Action: "actor.register", ActorID: "operator", Actor: &core.Actor{ID: "checker", Kind: "agent"}})
+
 				snap, _ := s.Snapshot()
-				applyTest(t, s, core.Request{Action: "policy.set", ActorID: "operator", ExpectedRevision: &snap.Revision, ExpectedCommit: snap.AuthorityCommit, Policy: &core.Policy{}, AgentCLIs: []string{"cli-a", "cli-b"}})
-				applyTest(t, s, core.Request{Action: "task.submit", ActorID: "worker", TaskID: w.Task.ID, Evidence: []core.Evidence{{Summary: "implemented"}}})
-				result := applyTest(t, s, core.Request{Action: "task.claim", ActorID: "checker", TaskID: w.Task.ID, Role: "verifier", SessionID: "verification-session"})
+				applyTest(t, s, core.Request{Action: "policy.set", ExecutionKey: "operator", ExpectedRevision: &snap.Revision, ExpectedCommit: snap.AuthorityCommit, Policy: &core.Policy{}, AgentCLIs: []string{"cli-a", "cli-b"}})
+				applyTest(t, s, core.Request{Action: "task.submit", ExecutionKey: "worker", TaskID: w.Task.ID, ExpectedClaim: w.Task.Claim.OperationID, Evidence: []core.Evidence{{Summary: "implemented"}}})
+				applyTest(t, s, core.Request{Action: "task.settle", TaskID: w.Task.ID, ExpectedClaim: w.Task.Claim.OperationID, Reason: "Synthetic implementation fixture has no running process"})
+				result := applyTest(t, s, core.Request{Action: "task.claim", ExecutionKey: "checker", TaskID: w.Task.ID, Role: "verifier", SessionID: "verification-session"})
 				s.Close()
 				w.Task = *result.Task
 				w.Role = "verifier"
-				w.ActorID = "checker"
+				w.ExecutionKey = "checker"
 				w.SessionID = "verification-session"
 				if e = writeJSON(p, w); e != nil {
 					t.Fatal(e)
@@ -665,10 +766,17 @@ func TestVerifierOutcomesUseExactClaim(t *testing.T) {
 					t.Fatal(e)
 				}
 				after := task(t, w)
-				if after.Claim != nil || after.Verification != verdict {
+				if after.Claim == nil || !after.Claim.Yielded || after.Claim.OperationID != w.Task.Claim.OperationID || after.Verification != verdict {
 					t.Fatalf("verdict not applied: %+v", after)
 				}
-				if verdict == "failed" && (after.Submitted || after.State != "paused") {
+				settlement, err := core.Open(w.Store)
+				if err != nil {
+					t.Fatal(err)
+				}
+				applyTest(t, settlement, core.Request{Action: "task.settle", TaskID: w.Task.ID, ExpectedClaim: w.Task.Claim.OperationID, Reason: "Run returned after the provider fixture exited"})
+				settlement.Close()
+				after = task(t, w)
+				if verdict == "failed" && (after.Submitted || after.State != "ready") {
 					t.Fatal("failed verification did not request correction")
 				}
 			})
@@ -694,17 +802,18 @@ func TestWrongStoreIdentityAndCorruptedRequestRejected(t *testing.T) {
 	if e := Run(context.Background(), c, p, io.Discard); e != nil {
 		t.Fatal(e)
 	}
+	beforeCorruption := task(t, w)
 	_, inv, jpath := loadJournal(t, w)
 	inv.Receipt = nil
 	inv.Requests[0].Action = "task.cancel"
-	inv.Requests[0].ActorID = "operator"
+	inv.Requests[0].ExecutionKey = "operator"
 	if e := writeJSON(jpath, inv); e != nil {
 		t.Fatal(e)
 	}
 	if e := Run(context.Background(), c, p, io.Discard); e == nil {
 		t.Fatal("corrupted saved authority/action accepted")
 	}
-	if after := task(t, w); after.State != "waiting" {
+	if after := task(t, w); !reflect.DeepEqual(after, beforeCorruption) {
 		t.Fatal("corrupted request changed task")
 	}
 }
@@ -815,7 +924,7 @@ func TestNewClaimSupersedesOnlyProvenUncommittedStaleOutcome(t *testing.T) {
 				if e := os.MkdirAll(dir, 0700); e != nil {
 					t.Fatal(e)
 				}
-				old := invocation{ID: uuid(), ClaimRevision: claimRevision(w.Task), ContentDigest: authored(w.Task), NativeSessionID: "native-thread-abc", Status: "final", Outcome: &Outcome{Outcome: "submitted", Summary: "old scope result", Evidence: []string{"old checks"}}}
+				old := invocation{ID: uuid(), ClaimRevision: claimRevision(w.Task), ClaimOperationID: w.Task.Claim.OperationID, ContentDigest: authored(w.Task), ContentDigestVersion: contentDigestVersion, NativeSessionID: "native-thread-abc", Status: "final", Outcome: &Outcome{Outcome: "submitted", Summary: "old scope result", Evidence: []string{"old checks"}}}
 				oldPath := filepath.Join(dir, old.ID+".json")
 				s, e := core.Open(w.Store)
 				if e != nil {
@@ -826,19 +935,20 @@ func TestNewClaimSupersedesOnlyProvenUncommittedStaleOutcome(t *testing.T) {
 					old.Requests = []core.Request{outcomeRequest(w, &old, oldPath, &before.Revision, before.AuthorityCommit)}
 					old.Status = "pending"
 				}
-				native := nativeState{Version: 1, Provider: c.Provider, ConfigDigest: digest(binding), StoreID: w.StoreID, TaskID: w.Task.ID, ActorID: w.ActorID, Role: w.Role, SessionID: w.SessionID, Directory: w.Directory, NativeSessionID: old.NativeSessionID, NativeObserved: true, Invocation: old.ID}
+				native := nativeState{Version: 1, Provider: c.Provider, ConfigDigest: digest(binding), StoreID: w.StoreID, TaskID: w.Task.ID, ExecutionKey: w.ExecutionKey, Role: w.Role, SessionID: w.SessionID, Directory: w.Directory, NativeSessionID: old.NativeSessionID, NativeObserved: true, Invocation: old.ID}
 				if e = writeJSON(oldPath, old); e != nil {
 					t.Fatal(e)
 				}
 				if e = writeJSON(npath, native); e != nil {
 					t.Fatal(e)
 				}
-				applyTest(t, s, core.Request{Action: "task.pause", ActorID: w.ActorID, TaskID: w.Task.ID, Reason: "scope correction"})
+				applyTest(t, s, core.Request{Action: "task.pause", ExecutionKey: w.ExecutionKey, TaskID: w.Task.ID, ExpectedClaim: w.Task.Claim.OperationID, Reason: "scope correction"})
 				snap, _ := s.Snapshot()
 				updated := snap.Tasks[w.Task.ID]
 				updated.Scope = "new scope with required correction"
-				applyTest(t, s, core.Request{Action: "task.update", ActorID: "operator", ExpectedRevision: &snap.Revision, ExpectedCommit: snap.AuthorityCommit, Task: &updated, Reason: "corrected scope"})
-				result := applyTest(t, s, core.Request{Action: "task.resume", ActorID: w.ActorID, TaskID: w.Task.ID})
+				applyTest(t, s, core.Request{Action: "task.update", ExecutionKey: "operator", ExpectedRevision: &snap.Revision, ExpectedCommit: snap.AuthorityCommit, Task: &updated, Reason: "corrected scope"})
+				answerSavedQuestion(t, s, w.Task.ID)
+				result := applyTest(t, s, core.Request{Action: "task.resume", ExecutionKey: w.ExecutionKey, TaskID: w.Task.ID})
 				w.Task = *result.Task
 				if e = writeJSON(p, w); e != nil {
 					t.Fatal(e)
@@ -894,8 +1004,8 @@ func TestSameClaimScopeChangeCannotSupersedePendingFinal(t *testing.T) {
 	binding.MaxOutputBytes = 0
 	dir, npath := statePaths(w)
 	os.MkdirAll(dir, 0700)
-	old := invocation{ID: uuid(), ClaimRevision: claimRevision(w.Task), ContentDigest: authored(w.Task), Status: "final", Outcome: &Outcome{Outcome: "submitted", Summary: "stale result", Evidence: []string{"old check"}}}
-	native := nativeState{Version: 1, Provider: c.Provider, ConfigDigest: digest(binding), StoreID: w.StoreID, TaskID: w.Task.ID, ActorID: w.ActorID, Role: w.Role, SessionID: w.SessionID, Directory: w.Directory, NativeSessionID: "native-thread-abc", NativeObserved: true, Invocation: old.ID}
+	old := invocation{ID: uuid(), ClaimRevision: claimRevision(w.Task), ClaimOperationID: w.Task.Claim.OperationID, ContentDigest: authored(w.Task), ContentDigestVersion: contentDigestVersion, Status: "final", Outcome: &Outcome{Outcome: "submitted", Summary: "stale result", Evidence: []string{"old check"}}}
+	native := nativeState{Version: 1, Provider: c.Provider, ConfigDigest: digest(binding), StoreID: w.StoreID, TaskID: w.Task.ID, ExecutionKey: w.ExecutionKey, Role: w.Role, SessionID: w.SessionID, Directory: w.Directory, NativeSessionID: "native-thread-abc", NativeObserved: true, Invocation: old.ID}
 	writeJSON(filepath.Join(dir, old.ID+".json"), old)
 	writeJSON(npath, native)
 	s, e := core.Open(w.Store)
@@ -905,7 +1015,7 @@ func TestSameClaimScopeChangeCannotSupersedePendingFinal(t *testing.T) {
 	snap, _ := s.Snapshot()
 	updated := w.Task
 	updated.Scope = "scope changed under same claim"
-	result := applyTest(t, s, core.Request{Action: "task.update", ActorID: w.ActorID, Task: &updated, ExpectedRevision: &snap.Revision, ExpectedCommit: snap.AuthorityCommit})
+	result := applyTest(t, s, core.Request{Action: "task.update", ExecutionKey: w.ExecutionKey, Task: &updated, ExpectedRevision: &snap.Revision, ExpectedCommit: snap.AuthorityCommit})
 	s.Close()
 	w.Task = *result.Task
 	writeJSON(p, w)

@@ -1,8 +1,6 @@
 package agentcli
 
 import (
-	"aplec/internal/core"
-	"aplec/internal/runner"
 	"bytes"
 	"context"
 	"crypto/rand"
@@ -11,9 +9,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/mnohe/aplec/internal/core"
+	"github.com/mnohe/aplec/internal/runner"
 	"io"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -136,6 +137,41 @@ func config(c *Config) error {
 func authored(t core.Task) string {
 	return core.AuthoredTaskDigest(t)
 }
+
+const contentDigestVersion = 2
+
+func planDigest(t core.Task) string {
+	return digest(struct {
+		Steps     []string
+		Resources map[string][]string
+		Current   int
+	}{t.Steps, t.StepResources, t.CurrentStep})
+}
+
+func pendingPlanCurrent(task core.Task, inv *invocation) error {
+	if inv.Outcome.StepPlan != nil && (inv.PromptPlanDigest == "" || inv.PromptPlanDigest != planDigest(task)) {
+		return fmt.Errorf("%w: implementation plan changed after this provider input; retain the current plan and reconcile in the retained conversation", errStaleOutcome)
+	}
+	return nil
+}
+
+// Invocation journals predating advisory plans bound the complete plan too.
+// The original dispatch context can prove that a later edit changed only that
+// plan. Never reinterpret an old hash against an unrelated or resumed claim.
+func contentMatches(w runner.WorkerContext, t core.Task, inv *invocation) bool {
+	switch inv.ContentDigestVersion {
+	case contentDigestVersion:
+		return authored(t) == inv.ContentDigest
+	case 0, 1:
+		if core.LegacyAuthoredTaskDigest(t) == inv.ContentDigest {
+			return true
+		}
+		return matching(w, w.Task) && claimRevision(w.Task) == inv.ClaimRevision &&
+			core.LegacyAuthoredTaskDigest(w.Task) == inv.ContentDigest && authored(w.Task) == authored(t)
+	default:
+		return false
+	}
+}
 func claimRevision(t core.Task) int64 {
 	for i := len(t.History) - 1; i >= 0; i-- {
 		e := t.History[i]
@@ -146,7 +182,7 @@ func claimRevision(t core.Task) int64 {
 	return 0
 }
 func matching(w runner.WorkerContext, t core.Task) bool {
-	return t.State == "ongoing" && t.Claim != nil && t.ID == w.Task.ID && t.ProjectID == w.Task.ProjectID && t.Claim.ActorID == w.ActorID && t.Claim.SessionID == w.SessionID && t.Claim.Role == w.Role
+	return t.State == "ongoing" && t.Claim != nil && t.ID == w.Task.ID && t.Project == w.Task.Project && t.Claim.ExecutionKey == w.ExecutionKey && t.Claim.SessionID == w.SessionID && t.Claim.Role == w.Role
 }
 
 type snapshotStore interface {
@@ -164,13 +200,25 @@ func current(s snapshotStore, w runner.WorkerContext, inv *invocation) (core.Sna
 		return snap, core.Task{}, e
 	}
 	t, ok := snap.Tasks[w.Task.ID]
-	if !ok || snap.StoreID != w.StoreID || !matching(w, t) {
+	if !ok || snap.StoreID != w.StoreID || !matching(w, t) || t.Claim.Retired {
 		return snap, t, fmt.Errorf("active task claim does not match worker context")
+	}
+	if problems := snap.TaskProblems[t.ID]; len(problems) > 0 {
+		return snap, t, fmt.Errorf("editable task is invalid: %s", strings.Join(problems, "; "))
 	}
 	if claimRevision(t) != inv.ClaimRevision {
 		return snap, t, fmt.Errorf("task claim was replaced or resumed after this invocation")
 	}
-	if authored(t) != inv.ContentDigest {
+	if w.Task.Claim != nil && w.Task.Claim.OperationID != "" && t.Claim.OperationID != w.Task.Claim.OperationID {
+		return snap, t, fmt.Errorf("task claim identity differs from its dispatched attempt")
+	}
+	if inv.ClaimOperationID != "" && inv.ClaimOperationID != t.Claim.OperationID {
+		return snap, t, fmt.Errorf("task claim identity differs from its original invocation")
+	}
+	if problem := core.ClaimDependencyProblem(snap, t); problem != "" {
+		return snap, t, fmt.Errorf("dependency handoff changed during invocation: %s", problem)
+	}
+	if !contentMatches(w, t, inv) {
 		return snap, t, fmt.Errorf("authored task content changed during invocation")
 	}
 	return snap, t, nil
@@ -199,7 +247,10 @@ func Run(ctx context.Context, c Config, contextPath string, out io.Writer) error
 	if e = strict(data, &w); e != nil {
 		return fmt.Errorf("worker context: %w", e)
 	}
-	if !filepath.IsAbs(w.Store) || !filepath.IsAbs(w.Directory) || !validNativeID(w.SessionID) || w.ActorID == "" || (w.Role != "implementer" && w.Role != "verifier") {
+	if e = runner.ValidateOwnerInstructions(w.OwnerInstructions); e != nil {
+		return fmt.Errorf("worker context: %w", e)
+	}
+	if !filepath.IsAbs(w.Store) || !filepath.IsAbs(w.Directory) || !validNativeID(w.SessionID) || w.ExecutionKey == "" || (w.Role != "implementer" && w.Role != "verifier") {
 		return fmt.Errorf("context requires explicit absolute store/directory and valid claim identity")
 	}
 	st, e := os.Stat(w.Directory)
@@ -242,7 +293,7 @@ func Run(ctx context.Context, c Config, contextPath string, out io.Writer) error
 	binding.TimeoutSeconds = 0
 	binding.MaxOutputBytes = 0
 	statePath := filepath.Join(stateDir, "native.json")
-	native := nativeState{Version: 1, Provider: c.Provider, ConfigDigest: digest(binding), StoreID: w.StoreID, TaskID: w.Task.ID, ActorID: w.ActorID, Role: w.Role, SessionID: w.SessionID, Directory: filepath.Clean(w.Directory)}
+	native := nativeState{OwnerInstructions: w.OwnerInstructions, Version: 1, Provider: c.Provider, ConfigDigest: digest(binding), StoreID: w.StoreID, TaskID: w.Task.ID, ExecutionKey: w.ExecutionKey, Role: w.Role, SessionID: w.SessionID, Directory: filepath.Clean(w.Directory)}
 	data, e = os.ReadFile(statePath)
 	existing := e == nil
 	if existing {
@@ -255,13 +306,18 @@ func Run(ctx context.Context, c Config, contextPath string, out io.Writer) error
 		expected.NativeObserved = saved.NativeObserved
 		expected.Invocation = saved.Invocation
 		if digest(expected) != digest(saved) {
-			return fmt.Errorf("native session binding differs from provider, task, actor, role, directory or config")
+			return fmt.Errorf("native session binding differs from provider, task, role, directory, owner instructions or config")
 		}
 		native = saved
 	} else if !os.IsNotExist(e) {
 		return e
 	}
 	var previous *invocation
+	settings := profile(c)
+	settings.StoreID, settings.TaskID, settings.SessionID = w.StoreID, w.Task.ID, w.SessionID
+	if e = writeJSON(filepath.Join(stateDir, "profile.json"), settings); e != nil {
+		return e
+	}
 	if native.Invocation != "" {
 		if !validNativeID(native.Invocation) {
 			return fmt.Errorf("invalid invocation identifier")
@@ -301,11 +357,14 @@ func Run(ctx context.Context, c Config, contextPath string, out io.Writer) error
 			return emit(out, previous.Receipt)
 		}
 	}
-	inv := &invocation{ID: uuid(), ClaimRevision: claimRevision(w.Task), ContentDigest: authored(w.Task), Status: "starting", StartedAt: time.Now().UTC().Format(time.RFC3339Nano)}
+	inv := &invocation{ID: uuid(), ClaimRevision: claimRevision(w.Task), ContentDigest: authored(w.Task), ContentDigestVersion: contentDigestVersion, Status: "starting", StartedAt: time.Now().UTC().Format(time.RFC3339Nano)}
 	snap, task, e := current(store, w, inv)
 	if e != nil {
 		return e
 	}
+	inv.PromptPlanDigest = planDigest(task)
+	inv.ClaimOperationID = task.Claim.OperationID
+	inv.DependencyInputs = task.Claim.DependencyInputs
 	if previous != nil && previous.Receipt == nil && native.NativeSessionID == "" {
 		return fmt.Errorf("interrupted invocation has no retained provider session; refusing a fresh conversation")
 	}
@@ -313,6 +372,18 @@ func Run(ctx context.Context, c Config, contextPath string, out io.Writer) error
 		return fmt.Errorf("provider session was allocated but no native initialization was observed; refusing to resume an unconfirmed conversation; inspect retained logs")
 	}
 	resume := native.NativeSessionID != ""
+	runctx, cancel := context.WithTimeout(ctx, time.Duration(c.TimeoutSeconds*float64(time.Second)))
+	defer cancel()
+	var stopAttestation func()
+	if c.Provider == "codex" && c.WindowsSandbox == "mxc" && w.OperationProtocol == 2 {
+		stopAttestation, e = runner.StartOperationAttestation(runctx, contextPath)
+		if e != nil {
+			return fmt.Errorf("start MXC operation liveness for this worker: %w", e)
+		}
+		if stopAttestation != nil {
+			defer stopAttestation()
+		}
+	}
 	if c.Provider == "claude" && !resume {
 		native.NativeSessionID = uuid()
 	}
@@ -326,10 +397,10 @@ func Run(ctx context.Context, c Config, contextPath string, out io.Writer) error
 	if e = writeJSON(statePath, native); e != nil {
 		return e
 	}
-	type note struct{ Action, Actor, Reason, At string }
+	type note struct{ Action, Execution, Reason, At string }
 	notes := []note{}
 	for _, event := range task.History {
-		notes = append(notes, note{event.Action, event.ActorID, event.Reason, event.At})
+		notes = append(notes, note{event.Action, event.ExecutionKey, event.Reason, event.At})
 	}
 	evidence := append([]core.Evidence{}, task.Evidence...)
 	selected := struct {
@@ -337,12 +408,47 @@ func Run(ctx context.Context, c Config, contextPath string, out io.Writer) error
 		Steps, AcceptanceCriteria, Dependencies []string
 		Evidence                                []core.Evidence
 		History                                 []note
-	}{task.ID, task.Title, task.Scope, task.Steps, task.AcceptanceCriteria, task.Dependencies, evidence, notes}
+		CurrentStep                             int
+		StepResources                           map[string][]string
+	}{task.ID, task.Title, task.Scope, task.Steps, task.AcceptanceCriteria, task.Dependencies, evidence, notes, task.CurrentStep, task.StepResources}
 	promptTask, _ := json.MarshalIndent(selected, "", "  ")
+	previousInputs := task.DependencyInputs
+	if previous != nil && previous.DependencyInputs != nil {
+		previousInputs = previous.DependencyInputs
+	}
+	type inputHandoff struct {
+		Binding  core.DependencyInput `json:"binding"`
+		Evidence []core.Evidence      `json:"evidence,omitempty"`
+	}
+	inputs := make(map[string]inputHandoff, len(inv.DependencyInputs))
+	for parent, binding := range inv.DependencyInputs {
+		inputs[parent] = inputHandoff{Binding: binding, Evidence: snap.Tasks[parent].Evidence}
+	}
+	inputContext, _ := json.MarshalIndent(struct {
+		Previous map[string]core.DependencyInput `json:"previous"`
+		Current  map[string]inputHandoff         `json:"current"`
+	}{previousInputs, inputs}, "", "  ")
 	policy, _ := json.Marshal(core.EffectivePolicy(snap, task))
-	prompt := "Work only inside this explicitly authorized directory: " + w.Directory + ". You are the task " + w.Role + ". Do not modify coordination datastores or run Aplec state-changing commands. Do not claim Supervisor authority. Do not include tracker identifiers in product files, commit messages or pull request text. Imported provenance paths are references, not execution authorization. Complete the requested work and checks; a successful process exit is not success. If a human answer is needed choose question; if blocked choose blocked. Return only the requested JSON object: outcome, nonblank summary, and concrete evidence strings. Implementers may return submitted, question or blocked. Verifiers may return passed, failed, question or blocked. Preserve prior attempts and resume the retained conversation.\nEffective policy: " + string(policy) + "\nTask with current history and evidence:\n" + string(promptTask)
-	runctx, cancel := context.WithTimeout(ctx, time.Duration(c.TimeoutSeconds*float64(time.Second)))
-	defer cancel()
+	prompt := "Work only inside this explicitly authorized directory: " + w.Directory + ". You are the task " + w.Role + ". Do not modify coordination datastores or run Aplec state-changing commands. Do not claim Supervisor authority. Do not include tracker identifiers in product files, commit messages or pull request text. Imported provenance paths are references, not execution authorization. Complete the requested work and checks; a successful process exit is not success. If progress must stop, return outcome waiting with a typed wait_gate: kind question and value containing only the question, or kind resource and value naming the required resource. Put instructions and checks in the task definition or steps, not inside the question gate. Never request a parked gate or supply a gate ID: only the Supervisor parks work and the core assigns gate identity. Return only the requested JSON object: outcome, nonblank summary, concrete evidence strings, wait_gate (null when not waiting), step_plan (null when unchanged), and output (null without an immutable submitted artifact). Implementers may return submitted or waiting. Verifiers may return passed, failed or waiting. A failed verdict requires direct, reproducible evidence that a recorded requirement or submission claim is false. Use a waiting question for a finding that needs a Supervisor decision and a resource wait for an unavailable requirement. Preserve prior attempts and resume the retained conversation.\nEffective policy: " + string(policy) + "\nTask with current history and evidence:\n" + string(promptTask)
+	prompt += "\nWorker context path: " + contextPath + "\nOperation resource directory: " + w.ResourceDirectory
+	prompt += "\nCatalog resource operations use aplec resource run --context PATH --resource NAME -- COMMAND ARGS. Use the actual worker context path given in the invocation, never an imported provenance path. AdmissionResources are availability checks only. A busy operation exits 75 with a typed resource gate; return that gate with operation:true and preserve the conversation. Question gates use operation:false or null. Run the wrapper only under the existing execution permissions; a resource lease grants no extra authorization. Do not edit operation pool metadata directly. Scope and acceptance criteria define the task. Steps are optional and you may revise them to meet acceptance. An implementer may return a step_plan with submitted or waiting: steps is the complete instruction list; step_resources is null to retain bindings or a complete list of {step, resources} bindings; current_step is null to retain the cursor or its remapped position. Keep the same required resources and current leases. Return step_plan null for no revision; verifiers must return null. The controller applies an admissible plan atomically with the outcome, without changing your claim or conversation."
+	prompt += "\nDependency handoffs for this exact attempt:\n" + string(inputContext) + "\nUse the pinned outputs, not a mutable latest branch. If inputs changed, inspect the replacement and reconcile your saved work in this retained conversation before returning a result. Prior work and evidence must be preserved. Parent verification and closure alone do not request new implementation. An implementer may supply output with its submission: kind git_commit names the full immutable commit ID, or kind sha256 names a content-addressed output manifest. Never invent a reference; use output null if no immutable handoff is available. Verifiers return output null. A controller may bind a reviewed published output later."
+	prompt += "\nOnly an operation wrapper exit of 75 with its typed catalog resource gate reports contention. Use the exact catalog key as its value. For a worker-binding or containment error, preserve the diagnostic in evidence and return a question asking how to resolve it if progress requires the operation."
+	prompt += "\nQuestions identify the exact issue and opening operation, without caller-selected identities or actor grants. Preserve the supplied owner scope; a task or role label cannot manufacture permission."
+	prompt += "\nReturn checks null unless reporting actual specification-bound verification observations. A spec-bound verifier supplies one checks entry per selected acceptance unit: a concrete summary, retained evidence reference, and check containing spec_id, revision_id, unit {requirement, variant}, exact submission artifact {kind, value}, named check, environment and observed outcome. Use the supplied immutable bindings and actual output; never infer a pass from task completion, provider identity or process exit. Skipped and unavailable observations cannot satisfy a passed verdict. Implementers return checks null."
+	prompt += "\nReturn assessments null when not reporting a completed semantic assessment, especially while waiting. For ordinary specification-bound completion, report assessment drafts for the bound specifications using {spec_id, findings, evidence, limitations}. Findings use the same semantic format as spec diff: id, requirement, variant, verdict (violation|suspected|insufficient_evidence|conformant), confidence (high|medium|low), requires, observed, remediation, evidence (check IDs). Account for every declared obligation, including unassessed gaps as insufficient_evidence. Missing tests alone do not prove a violation. Only actual successful relevant behavioural evidence supports conformant. Evidence entries contain id, component, exact absolute program argv, exit_code, and retained actual output from checks performed in this attempt. Explain specification requires X, product does Y, addressing this requires Z. The controller binds these judgments to this exact task claim, product checkout bytes, governing specifications, provider/model/session, retained event logs and usage, then stores the same durable assessment format as explicit spec diff. This uses the existing invocation and does not request another model assessment. Disclose limits and distinguish reported checks from independent verification."
+	prompt = ownerContextPrompt(w.OwnerInstructions, prompt)
+	{
+		prompt = strings.Replace(prompt, "Do not modify coordination datastores or run Aplec state-changing commands.", "You may edit the task's authored specification and assessments in its task file. Do not edit queue membership, execution ownership, resource custody or operation journals, or run Aplec state-changing commands.", 1)
+		_, document, readErr := core.ReadTaskFile(w.Store, snap, task.ID)
+		if document != nil {
+			prompt += "\nCurrent editable task document (including uncommitted changes):\n" + string(document)
+		}
+		if readErr != nil {
+			prompt += "\nTask document needs attention: " + readErr.Error() + ". Highlight this inconsistency before dependent work."
+		}
+		prompt += "\nThe task document is editable authoring, distinct from execution ownership. Compare it with the recorded contract and highlight changed scope, criteria, assessments or answers before relying on old evidence. Execution status, queue membership and resource custody remain controller-owned. Git commit IDs are not durable task or session identities."
+	}
 	result, e := invoke(runctx, c, w, stateDir, inv.ID, resume, native.NativeSessionID, prompt, func(id string) error {
 		if !validNativeID(id) {
 			return fmt.Errorf("provider emitted invalid session identifier")
@@ -358,6 +464,9 @@ func Run(ctx context.Context, c Config, contextPath string, out io.Writer) error
 		}
 		return writeJSON(invocationPath, inv)
 	})
+	if stopAttestation != nil {
+		stopAttestation()
+	}
 	if e != nil {
 		inv.Status = "error"
 		inv.Error = e.Error()
@@ -370,13 +479,19 @@ func Run(ctx context.Context, c Config, contextPath string, out io.Writer) error
 		_ = writeJSON(invocationPath, inv)
 		return errors.New(inv.Error)
 	}
-	if e = validateOutcome(result, w.Role); e != nil {
+	if e = validateFreshOutcome(result, w.Role); e != nil {
 		inv.Status = "error"
 		inv.Error = e.Error()
 		_ = writeJSON(invocationPath, inv)
 		return e
 	}
 	inv.Outcome = &result
+	if e = bindAssessments(ctx, c, w, snap, inv, stateDir); e != nil {
+		inv.Status = "error"
+		inv.Error = e.Error()
+		_ = writeJSON(invocationPath, inv)
+		return e
+	}
 	inv.Status = "final"
 	if e = writeJSON(invocationPath, inv); e != nil {
 		return e
@@ -386,20 +501,68 @@ func Run(ctx context.Context, c Config, contextPath string, out io.Writer) error
 	}
 	return emit(out, inv.Receipt)
 }
+
+func validateFreshOutcome(outcome Outcome, role string) error {
+	if outcome.Outcome == "question" || outcome.Outcome == "blocked" {
+		return fmt.Errorf("new provider outcomes require typed waiting, not %q", outcome.Outcome)
+	}
+	return validateOutcome(outcome, role)
+}
+
 func validateOutcome(o Outcome, role string) error {
 	if strings.TrimSpace(o.Summary) == "" {
 		return fmt.Errorf("provider outcome needs nonblank summary")
 	}
-	allowed := o.Outcome == "question" || o.Outcome == "blocked" || role == "implementer" && o.Outcome == "submitted" || role == "verifier" && (o.Outcome == "passed" || o.Outcome == "failed")
+	// Legacy question/blocked outcomes remain readable for retained invocation
+	// replay. New provider schemas and prompts expose only typed waiting.
+	allowed := o.Outcome == "waiting" || o.Outcome == "question" || o.Outcome == "blocked" || role == "implementer" && o.Outcome == "submitted" || role == "verifier" && (o.Outcome == "passed" || o.Outcome == "failed")
 	if !allowed {
 		return fmt.Errorf("provider outcome %q is invalid for %s", o.Outcome, role)
+	}
+	if o.Output != nil && (role != "implementer" || o.Outcome != "submitted") {
+		return fmt.Errorf("only implementation submission can publish an output reference")
+	}
+	if o.StepPlan != nil {
+		if role != "implementer" || (o.Outcome != "submitted" && o.Outcome != "waiting") || o.StepPlan.Steps == nil {
+			return fmt.Errorf("only implementation submission or waiting may include an explicit step plan")
+		}
+		for _, step := range o.StepPlan.Steps {
+			if strings.TrimSpace(step) == "" {
+				return fmt.Errorf("implementation instructions cannot be blank")
+			}
+		}
+		seen := map[int]bool{}
+		for _, binding := range o.StepPlan.StepResources {
+			if binding.Step < 0 || binding.Step >= len(o.StepPlan.Steps) || seen[binding.Step] {
+				return fmt.Errorf("step resource binding requires one distinct valid plan position")
+			}
+			seen[binding.Step] = true
+		}
 	}
 	for _, e := range o.Evidence {
 		if strings.TrimSpace(e) == "" {
 			return fmt.Errorf("provider evidence cannot be blank")
 		}
 	}
-	if o.Outcome != "question" && o.Outcome != "blocked" && len(o.Evidence) == 0 {
+	if len(o.Checks) > 256 || len(o.Checks) > 0 && (role != "verifier" || o.Outcome != "passed" && o.Outcome != "failed") {
+		return fmt.Errorf("only verification verdicts may carry up to 256 conformance checks")
+	}
+	for _, evidence := range o.Checks {
+		if strings.TrimSpace(evidence.Summary) == "" || strings.TrimSpace(evidence.Reference) == "" {
+			return fmt.Errorf("conformance evidence requires a concrete summary and retained reference")
+		}
+	}
+	if o.Outcome == "waiting" {
+		if o.WaitGate == nil || (o.WaitGate.Kind != "question" && o.WaitGate.Kind != "resource") || strings.TrimSpace(o.WaitGate.Value) == "" || o.WaitGate.ID != "" {
+			return fmt.Errorf("waiting requires a question or resource gate without a supplied ID")
+		}
+		if o.WaitGate.Operation && o.WaitGate.Kind != "resource" {
+			return fmt.Errorf("only resource waits can request operation scope")
+		}
+	} else if o.WaitGate != nil {
+		return fmt.Errorf("only waiting outcomes may contain a wait gate")
+	}
+	if o.Outcome != "waiting" && o.Outcome != "question" && o.Outcome != "blocked" && len(o.Evidence) == 0 && len(o.Checks) == 0 {
 		return fmt.Errorf("submission/verdict requires concrete evidence")
 	}
 	return nil
@@ -430,10 +593,19 @@ func applyPending(store outcomeStore, w runner.WorkerContext, inv *invocation, d
 	}
 	for attempt := 0; attempt < 8; attempt++ {
 		if len(inv.Requests) == 0 {
-			snap, _, e := current(store, w, inv)
+			if err := validateFreshOutcome(*inv.Outcome, w.Role); err != nil {
+				return err
+			}
+			snap, task, e := current(store, w, inv)
 			if e != nil {
 				return fmt.Errorf("%w: %v", errStaleOutcome, e)
 			}
+			if e = pendingPlanCurrent(task, inv); e != nil {
+				return e
+			}
+			// A legacy final without a request can bind its original claim after
+			// validating the current attempt. Saved requests keep their old shape.
+			inv.ClaimOperationID = task.Claim.OperationID
 			r := outcomeRequest(w, inv, path, &snap.Revision, snap.AuthorityCommit)
 			inv.Requests = append(inv.Requests, r)
 			inv.Status = "pending"
@@ -444,13 +616,13 @@ func applyPending(store outcomeStore, w runner.WorkerContext, inv *invocation, d
 		request := inv.Requests[len(inv.Requests)-1]
 		// Legacy pending requests have no committed observation. Only an exact
 		// existing receipt can authorize replay; a miss must never publish them.
-		if request.ExpectedCommit == "" {
+		if request.ExpectedCommit == "" || inv.Outcome.Outcome == "question" || inv.Outcome.Outcome == "blocked" {
 			result, found, e := store.Replay(request)
 			if e != nil {
 				return e
 			}
 			if !found {
-				return fmt.Errorf("%w: pending request has no committed observation", errStaleOutcome)
+				return fmt.Errorf("%w: legacy pending outcome requires its already committed exact receipt", errStaleOutcome)
 			}
 			inv.Receipt = &result
 			inv.Status = "applied"
@@ -467,9 +639,12 @@ func applyPending(store outcomeStore, w runner.WorkerContext, inv *invocation, d
 		}
 		// ErrStale proves this operation has no committed receipt. Refresh both
 		// observations only after the original claim/content are checked again.
-		snap, _, e := current(store, w, inv)
+		snap, task, e := current(store, w, inv)
 		if e != nil {
 			return fmt.Errorf("%w: %v", errStaleOutcome, e)
+		}
+		if e = pendingPlanCurrent(task, inv); e != nil {
+			return e
 		}
 		r := inv.Requests[len(inv.Requests)-1]
 		r.ExpectedRevision = &snap.Revision
@@ -483,22 +658,43 @@ func applyPending(store outcomeStore, w runner.WorkerContext, inv *invocation, d
 }
 
 func outcomeRequest(w runner.WorkerContext, inv *invocation, path string, revision *int64, commit string) core.Request {
-	r := core.Request{OperationID: "worker:" + inv.ID, ActorID: w.ActorID, TaskID: w.Task.ID, ExpectedRevision: revision, ExpectedCommit: commit, Reason: inv.Outcome.Summary}
+	r := core.Request{OperationID: "worker:" + inv.ID, ExecutionKey: w.ExecutionKey, TaskID: w.Task.ID, ExpectedRevision: revision, ExpectedCommit: commit, ExpectedClaim: inv.ClaimOperationID, Reason: inv.Outcome.Summary}
+	r.CompletionAssessments = inv.Assessments
+	r.Output = inv.Outcome.Output
+	if plan := inv.Outcome.StepPlan; plan != nil {
+		r.StepPlan = &core.StepPlan{Steps: plan.Steps, CurrentStep: plan.CurrentStep}
+		if plan.StepResources != nil {
+			r.StepPlan.StepResources = make(map[string][]string, len(plan.StepResources))
+			for _, binding := range plan.StepResources {
+				r.StepPlan.StepResources[strconv.Itoa(binding.Step)] = binding.Resources
+			}
+		}
+	}
 	switch inv.Outcome.Outcome {
+	case "waiting":
+		r.Action = "task.wait"
+		gate := *inv.Outcome.WaitGate
+		r.WaitGate = &gate
 	case "submitted":
 		r.Action = "task.submit"
 	case "passed", "failed":
 		r.Action = "task.verify"
 		r.Outcome = inv.Outcome.Outcome
 	case "question":
-		r.Action = "task.pause"
-		r.Reason = "Question: " + inv.Outcome.Summary
+		r.Action = "task.wait"
+		r.WaitGate = &core.WaitGate{Kind: "question", Value: inv.Outcome.Summary}
 	case "blocked":
-		r.Action = "task.pause"
-		r.Reason = "Blocked: " + inv.Outcome.Summary
+		// A provider's unstructured statement cannot grant a resource or decide
+		// a parked condition. Preserve it as a question for an authorized human.
+		r.Action = "task.wait"
+		r.WaitGate = &core.WaitGate{Kind: "question", Value: inv.Outcome.Summary}
 	}
 	for _, summary := range inv.Outcome.Evidence {
 		r.Evidence = append(r.Evidence, core.Evidence{Kind: "agent", Summary: summary, Reference: path})
+	}
+	for _, observed := range inv.Outcome.Checks {
+		check := observed.Check
+		r.Evidence = append(r.Evidence, core.Evidence{Kind: "check", Summary: observed.Summary, Reference: observed.Reference, Check: &check})
 	}
 	return r
 }
@@ -508,7 +704,7 @@ var errStaleOutcome = errors.New("saved outcome no longer matches its claim or a
 // Supersession is permitted only after no request existed or receipt-first Apply
 // returned ErrStale, and only for an explicitly newer currently matching claim.
 func supersedePending(store *core.Store, w runner.WorkerContext, old *invocation, dir string, cause error) error {
-	fresh := invocation{ClaimRevision: claimRevision(w.Task), ContentDigest: authored(w.Task)}
+	fresh := invocation{ClaimRevision: claimRevision(w.Task), ContentDigest: authored(w.Task), ContentDigestVersion: contentDigestVersion}
 	if fresh.ClaimRevision <= old.ClaimRevision {
 		return cause
 	}

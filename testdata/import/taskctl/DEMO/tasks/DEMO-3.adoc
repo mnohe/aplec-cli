@@ -1,6 +1,0 @@
-= Future work
-:status: planning
-
-== Description
-
-- [ ] Future criterion.

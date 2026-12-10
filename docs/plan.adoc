@@ -1,0 +1,12 @@
+= Aplec forecast reports
+:toc:
+
+`aplec report forecast` generates a read-only forecast from the selected store's task, dependency and resource observations. It runs inside the Aplec executable and does not enqueue work, change task state, probe resources or rewrite estimates.
+
+Use the daemon's canonical YAML configuration for report settings. Set `APLEC_REPORT_CONFIG` to its absolute path when the setting is supplied through the process environment. The selected store supplies the canonical task and resource data.
+
+Task selection uses repeatable `--tag TAG` filters. Repeated tags intersect. A task may carry tags such as `project:NAME` as a grouping convention; task identity remains product-wide.
+
+Task planning data can retain an original implementation estimate, a separate verification estimate and priority. Create a task with `aplec task create --file FILE --store STORE`, or change one exact task with `aplec task SELECTOR update --file FILE --store STORE`. Forecast results are separate from these authored estimates.
+
+The report schedules from the inputs it observes, then applies the requested time window. It does not claim that a task is admitted or that an owner has reserved capacity. Missing or stale resource observations remain visible as constraints. For resource reservations, use the commands and shared physical-pool rules in link:../../aplec-db/specs/resources.adoc[the resource contract].

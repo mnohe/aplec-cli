@@ -2,6 +2,7 @@ package core
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -29,24 +30,19 @@ func overlay(base Policy, p *Policy) Policy {
 	return base
 }
 
-// EffectivePolicy resolves store, project, stage, then task overrides.
+// EffectivePolicy resolves product, stage, then task overrides. Grouping has no policy.
 func EffectivePolicy(s Snapshot, t Task) Policy {
-	p := overlay(Policy{Verification: Bool(true), Environment: Bool(false), Review: Bool(false), PR: Bool(false), Merge: Bool(false)}, &s.Policy)
-	project := s.Projects[t.ProjectID]
-	p = overlay(p, project.Policy)
+	p := overlay(Policy{Verification: Bool(false), Environment: Bool(false), Review: Bool(false), PR: Bool(false), Merge: Bool(false)}, &s.Policy)
 	stage := s.Stages[t.StageID]
 	p = overlay(p, stage.Policy)
 	return overlay(p, t.Policy)
 }
 func enabled(v *bool) bool { return v != nil && *v }
 func VerificationEnabled(s Snapshot, t Task) bool {
-	names := map[string]bool{}
-	for _, n := range s.AgentCLIs {
-		if strings.TrimSpace(n) != "" {
-			names[n] = true
-		}
+	if t.Action != nil {
+		return false
 	}
-	return enabled(EffectivePolicy(s, t).Verification) && len(names) >= 2
+	return enabled(EffectivePolicy(s, t).Verification)
 }
 func contains(list []string, id string) bool {
 	for _, v := range list {
@@ -68,82 +64,50 @@ func validID(id string) bool {
 
 // IsSupervisor reports established human or explicitly granted Supervisor authority
 // within the requested scope. It does not authenticate the caller.
-func IsSupervisor(s Snapshot, actorID, projectID, taskID string) bool {
-	return supervisor(s, actorID, projectID, taskID)
-}
-
-func supervisor(s Snapshot, id, project, task string) bool {
-	a, ok := s.Actors[id]
-	if !ok {
-		return false
-	}
-	if a.Kind == "human" {
-		return true
-	}
-	for _, g := range s.Grants {
-		if g.Recipient != id || g.Role != "supervisor" {
-			continue
-		}
-		if g.TaskID != "" {
-			if task == g.TaskID {
-				return true
-			}
-			continue
-		}
-		if g.ProjectID != "" {
-			if project == g.ProjectID {
-				return true
-			}
-			continue
-		}
-		return true
-	}
-	return false
-}
-func waived(s Snapshot, id string, t Task) bool {
-	for _, g := range s.Grants {
-		if g.Role == "same-task-verification" && g.Recipient == id && g.TaskID == t.ID {
-			return true
-		}
-	}
-	return false
-}
 
 // Eligibility reports why a task cannot be dispatched for implementation. A ready task
 // with no reasons is eligible; stages never imply dependencies.
 func Eligibility(s Snapshot, t Task) []string {
-	var reasons []string
-	if t.State != "ready" {
-		reasons = append(reasons, "task is not ready")
-	}
-	if t.Claim != nil {
-		reasons = append(reasons, "task is already claimed")
-	}
-	reasons = append(reasons, t.Unresolved...)
-	if t.State == "ready" {
-		if err := readyContent(t); err != nil {
-			reasons = append(reasons, err.Error())
+	{
+		var reasons []string
+		if QueuePosition(s, t.ID) == 0 {
+			reasons = append(reasons, "task is not in the execution queue")
 		}
-	}
-	for _, id := range t.Dependencies {
-		dep, ok := s.Tasks[id]
-		if !ok {
-			reasons = append(reasons, "unknown dependency: "+id)
-		} else if len(dep.Unresolved) > 0 {
-			reasons = append(reasons, "dependency has unresolved issues: "+id)
-		} else if dep.State != "done" {
-			reasons = append(reasons, "dependency is not complete: "+id)
+		if t.Outcome != "" {
+			reasons = append(reasons, "task has a terminal outcome")
 		}
+		if t.Claim != nil {
+			reasons = append(reasons, "task is already claimed")
+		}
+		for _, blocker := range TaskBlockers(s, t) {
+			reasons = append(reasons, blocker.Reason)
+		}
+		return reasons
 	}
-	return reasons
+
 }
 func readyContent(t Task) error {
-	if strings.TrimSpace(t.Scope) == "" || len(t.Steps) == 0 || len(t.AcceptanceCriteria) == 0 {
-		return fmt.Errorf("ready needs scope, explicit steps, and acceptance criteria")
+	if len(t.Unresolved) > 0 {
+		return fmt.Errorf("unresolved issues block execution")
 	}
-	for _, text := range append(append([]string{}, t.Steps...), t.AcceptanceCriteria...) {
+	if len(t.Specifications) > 0 {
+		if t.Scope != "" || len(t.AcceptanceCriteria) > 0 {
+			return fmt.Errorf("specification-bound tasks reference acceptance instead of duplicating scope and criteria")
+		}
+		return nil
+	}
+	if t.Decision != nil {
+		if strings.TrimSpace(t.Decision.Question) == "" || len(t.Decision.Outcomes) == 0 {
+			return fmt.Errorf("ready decision needs a question and outcomes")
+		}
+		return nil
+	}
+	if strings.TrimSpace(t.Scope) == "" || len(t.AcceptanceCriteria) == 0 {
+		return fmt.Errorf("ready needs scope and acceptance criteria")
+	}
+	for _, text := range t.AcceptanceCriteria {
 		if strings.TrimSpace(text) == "" {
-			return fmt.Errorf("steps and acceptance criteria cannot be blank")
+			return fmt.Errorf("acceptance criteria cannot be blank")
 		}
 	}
 	if len(t.Unresolved) > 0 {
@@ -152,156 +116,211 @@ func readyContent(t Task) error {
 	return nil
 }
 func clearResults(t *Task) {
+	t.Action = actionDefinition(t.Action)
+	t.ImportedHandoff = nil
 	t.Submitted = false
+	t.Output, t.DependencyInputs, t.ReverificationInputs = nil, nil, nil
+	t.SubmissionOrigin = ""
 	t.Verification = ""
 	t.VerificationWaived = false
 	t.Review = ""
 	t.Environment = ""
 	t.PR = ""
 	t.Merge = ""
-	t.WaitReason = ""
-	t.RetryAt = ""
+	if t.WaitGate == nil {
+		t.WaitReason = ""
+		t.RetryAt = ""
+	}
 }
-func annotate(t *Task, req Request) {
+func annotate(t *Task, req Request, at time.Time) {
 	for _, e := range req.Evidence {
-		e.ActorID = req.ActorID
-		e.At = time.Now().UTC().Format(time.RFC3339Nano)
+		e.ExecutionKey = req.ExecutionKey
+		e.At = at.UTC().Format(time.RFC3339Nano)
 		t.Evidence = append(t.Evidence, e)
 	}
 }
 
 func transition(s *Snapshot, r Request) error {
+	if strings.HasPrefix(r.Action, "assessment.") {
+		return transitionAssessment(s, r)
+	}
+	if r.Outcome != "" && !slices.Contains([]string{"task.verify", "task.review", "task.environment", "task.pr", "task.merge", "task.decide", "task.decide.close", "task.action.check", "stage.review", "stage.environment"}, r.Action) {
+		return fmt.Errorf("outcome requires an operation that records that result")
+	}
+	if r.Task != nil && r.TaskID != "" && r.TaskID != r.Task.ID {
+		return fmt.Errorf("task selector disagrees with task payload")
+	}
+	if r.Action == "policy.set" && (r.TaskID != "" || r.StageID != "" || r.Project != "" || r.SpecID != "") {
+		return fmt.Errorf("policy.set changes product policy and accepts no task, stage, project or specification selector")
+	}
+	if r.Policy != nil && r.Action != "policy.set" || r.AgentCLIs != nil && r.Action != "policy.set" {
+		return fmt.Errorf("product policy and agent_clis require policy.set; stage policy belongs inside stage")
+	}
+	if r.Stage != nil && r.Action != "stage.create" && r.Action != "stage.update" ||
+		r.Task != nil && r.Action != "task.create" && r.Action != "task.update" && r.Action != "task.plan" ||
+		r.Snapshot != nil && r.Action != "import" ||
+		r.Resource != nil && r.Action != "resource.define" && r.Action != "resource.observe" && r.Action != "resource.delete" && r.Action != "resource.bind" {
+		return fmt.Errorf("authored payload requires its matching operation")
+	}
+	if r.SpecCommit != nil && r.Action != "spec.commit" {
+		return fmt.Errorf("spec_commit requires spec.commit")
+	}
+	if r.Reconciliation != nil && r.Action != "spec.reconcile" || r.Reassessment != nil && r.Action != "spec.reassess" || r.SpecSchedule != nil && r.Action != "spec.schedule" || r.SpecID != "" && !slices.Contains([]string{"spec.reconcile", "spec.reassess", "spec.schedule"}, r.Action) {
+		return fmt.Errorf("specification fields require their matching operation")
+	}
+	if t, ok := s.Tasks[r.TaskID]; ok {
+		switch r.Action {
+		case "task.claim", "task.resume", "task.submit", "task.verify", "task.complete", "task.reverify":
+			if why := SpecificationProblem(*s, t); why != "" {
+				return fmt.Errorf("%s", why)
+			}
+		}
+		if err := validateConformance(*s, t, r); err != nil {
+			return err
+		}
+	}
+	if r.Metadata != nil && r.Action != "task.note" {
+		return fmt.Errorf("metadata edits use task.note")
+	}
+	if err := queueRequestFields(r); err != nil {
+		return err
+	}
+	if r.QueueFocus != nil && r.Action != "queue.focus.set" && r.Action != "queue.focus.amend" ||
+		r.ExpectedFocusID != "" && r.Action != "queue.focus.release" && r.Action != "queue.focus.amend" && r.Action != "task.update" {
+		return fmt.Errorf("queue focus fields require their matching focus operation")
+	}
+	if r.Action == "task.update" && r.ExpectedFocusID != "" {
+		f := s.QueueFocus
+		if f == nil || f.ActivationOperationID != r.ExpectedFocusID || r.Task == nil || r.Task.Dependencies == nil ||
+			len(f.HistoricalDependencies[r.Task.ID]) == 0 || r.ExpectedRevision == nil || r.ExpectedCommit == "" {
+			return fmt.Errorf("replacing historical queue dependencies requires the current activation, its task, an explicit dependency list, and observed revision and commit")
+		}
+	}
+	if r.WaitGate != nil && r.WaitGate.WithholdSubmission && r.Action != "task.wait" {
+		return fmt.Errorf("a submission may be withheld only by task.wait")
+	}
+	if r.Recovery != nil && r.Action != "task.submit" {
+		return fmt.Errorf("recovery requires task.submit")
+	}
+	if r.ExpectedClaim == "" && s.Tasks[r.TaskID].Claim != nil {
+		switch r.Action {
+		case "task.submit", "task.verify", "task.wait", "task.pause", "task.park", "task.release", "task.step", "task.steps":
+			return fmt.Errorf("worker outcome requires the exact original expected_claim")
+		}
+	}
+	if r.ExpectedClaim == "" && (r.Action == "task.wait" || r.Action == "task.step" || r.Action == "task.steps") {
+		t := s.Tasks[r.TaskID]
+		if t.Claim != nil && t.Claim.ExecutionKey == r.ExecutionKey && (hasEarlyEdge(t) || len(t.Claim.VerificationPasses) > 0) {
+			return fmt.Errorf("worker handoff requires the original expected_claim")
+		}
+	}
+	if r.ExpectedClaim != "" {
+		t := s.Tasks[r.TaskID]
+		if t.Claim == nil || t.Claim.OperationID != r.ExpectedClaim || t.Claim.ExecutionKey != r.ExecutionKey && !(r.Action == "task.settle" || r.Action == "task.retire") {
+			return fmt.Errorf("request does not match the original expected_claim")
+		}
+		if r.Action == "task.wait" || r.Action == "task.steps" || r.Action == "task.step" {
+			if reason := ClaimDependencyProblem(*s, t); reason != "" {
+				return fmt.Errorf("requires a new attempt: %s", reason)
+			}
+		}
+	}
+	if r.Output != nil && ((r.Action != "task.submit" && r.Action != "task.output") || !validOutput(r.Output)) {
+		return fmt.Errorf("output requires task.submit or task.output and a full git_commit or sha256 object hash")
+	}
 	for _, e := range r.Evidence {
 		if strings.TrimSpace(e.Summary) == "" {
 			return fmt.Errorf("evidence requires a nonblank summary")
 		}
 	}
-	if r.Action == "actor.register" {
-		if r.Actor == nil || !validID(r.Actor.ID) || (r.Actor.Kind != "human" && r.Actor.Kind != "agent") {
-			return fmt.Errorf("actor needs valid id and kind human or agent")
+	if isFocusDecision(*s, r) {
+		t := s.Tasks[r.TaskID]
+		if !t.Submitted || t.SubmissionOrigin == "" ||
+			r.ExpectedRevision == nil || r.ExpectedCommit == "" || strings.TrimSpace(r.Reason) == "" {
+			return fmt.Errorf("recording a milestone decision requires its Supervisor, current submission, observed revision and commit, and reason")
 		}
-		if _, ok := s.Actors[r.Actor.ID]; ok {
-			return fmt.Errorf("actor already exists")
-		}
-		if len(s.Actors) == 0 {
-			if r.Actor.Kind != "human" || (r.ActorID != "" && r.ActorID != r.Actor.ID) {
-				return fmt.Errorf("first actor must explicitly register the human operator")
+		for _, e := range r.Evidence {
+			if e.Kind == s.QueueFocus.MilestoneCriterion && strings.TrimSpace(e.Reference) == "" {
+				return fmt.Errorf("milestone decision needs referenced evidence")
 			}
-		} else if !supervisor(*s, r.ActorID, "", "") {
-			return fmt.Errorf("only an established Supervisor can register actors")
 		}
-		s.Actors[r.Actor.ID] = *r.Actor
-		return nil
 	}
-	if _, ok := s.Actors[r.ActorID]; !ok {
-		return fmt.Errorf("unknown actor; register human and agent identities explicitly")
+	if r.StepPlan != nil && (r.Task != nil ||
+		(r.Action != "task.steps" && r.Action != "task.submit" && r.Action != "task.wait")) {
+		return fmt.Errorf("a step plan is supported for task.steps or an implementation submission or wait")
+	}
+	if err := guardDependencyDecision(*s, r); err != nil {
+		return err
 	}
 	switch r.Action {
-	case "grant", "grant.create":
-		if r.Grant == nil {
-			return fmt.Errorf("grant is required")
+	case "store.skill.update":
+		if r.ExpectedRevision == nil || r.ExpectedCommit == "" || strings.TrimSpace(r.Reason) == "" {
+			return fmt.Errorf("skill update requires original revision/commit and a reason")
 		}
-		g := *r.Grant
-		if !validID(g.ID) || strings.TrimSpace(g.Reason) == "" {
-			return fmt.Errorf("grant needs id and reason")
-		}
-		if _, ok := s.Actors[g.Recipient]; !ok {
-			return fmt.Errorf("unknown grant recipient")
-		}
-		if g.Role != "supervisor" && g.Role != "same-task-verification" {
-			return fmt.Errorf("grant role must be supervisor or same-task-verification")
-		}
-		project := g.ProjectID
-		if g.TaskID != "" {
-			t, ok := s.Tasks[g.TaskID]
-			if !ok {
-				return fmt.Errorf("unknown grant task")
-			}
-			if project != "" && project != t.ProjectID {
-				return fmt.Errorf("grant scope disagrees with task project")
-			}
-			project = t.ProjectID
-		}
-		if project != "" {
-			if _, ok := s.Projects[project]; !ok {
-				return fmt.Errorf("unknown grant project")
-			}
-		}
-		if g.Role == "same-task-verification" && g.TaskID == "" {
-			return fmt.Errorf("verification waiver must name one task")
-		}
-		if !supervisor(*s, r.ActorID, project, g.TaskID) {
-			return fmt.Errorf("Supervisor authority within the grant scope is required")
-		}
-		for _, old := range s.Grants {
-			if old.ID == g.ID {
-				return fmt.Errorf("grant id already exists")
-			}
-		}
-		g.GrantedBy = r.ActorID
-		s.Grants = append(s.Grants, g)
 		return nil
-	case "project.create", "project.update":
-		if r.Project == nil {
-			return fmt.Errorf("project is required")
+	case "spec.commit":
+		if r.SpecCommit == nil || r.ExpectedRevision == nil || r.ExpectedCommit == "" || strings.TrimSpace(r.Reason) == "" {
+			return fmt.Errorf("spec commit requires the observed content token, revision/commit and a reason")
 		}
-		p := *r.Project
-		if !validID(p.ID) || strings.TrimSpace(p.Title) == "" {
-			return fmt.Errorf("project needs id and title")
-		}
-		if r.Action == "project.create" {
-			if !NativeProjectID(p.ID) {
-				return fmt.Errorf("native project id must be four uppercase ASCII letters")
-			}
-			if s.IssuedProjectIDs[p.ID] {
-				return fmt.Errorf("project id was previously issued")
-			}
-			p.IDProfile = "native-v1"
-		} else {
-			p.IDProfile = s.Projects[p.ID].IDProfile
-		}
-		_, exists := s.Projects[p.ID]
-		if (r.Action == "project.create" && exists) || (r.Action == "project.update" && !exists) {
-			return fmt.Errorf("project create/update existence mismatch")
-		}
-		if p.Policy != nil && !supervisor(*s, r.ActorID, p.ID, "") {
-			return fmt.Errorf("project policy needs Supervisor authority")
-		}
-		if exists && s.Projects[p.ID].Policy != nil && p.Policy == nil && !supervisor(*s, r.ActorID, p.ID, "") {
-			p.Policy = s.Projects[p.ID].Policy
-		}
-		s.Projects[p.ID] = p
 		return nil
+	case "spec.reconcile":
+		return applySpecReconciliation(s, r)
+	case "spec.reassess":
+		return applySpecReassessment(s, r)
+	case "spec.schedule":
+		return applySpecSchedule(s, r)
+	case "task.planned":
+		return planSpecification(s, r)
+	case "queue.place", "queue.add", "queue.move", "queue.remove", "queue.clear", "queue.policy", "queue.refill":
+		return editTaskQueue(s, r)
+	case "queue.focus.set", "queue.focus.amend", "queue.focus.release":
+		return editQueueFocus(s, r)
+	case "task.withdraw":
+		return withdrawQuestion(s, r)
+	case "task.decide", "task.decide.close":
+		return evaluateDecision(s, r)
+	case "task.perform", "task.action.check", "task.action.waive":
+		return performAction(s, r)
+	case "task.rework":
+		return authorizeRework(s, r)
+	case "resource.define", "resource.observe":
+		return editResource(s, r)
+	case "resource.delete":
+		return deleteResource(s, r)
+	case "resource.bind":
+		return bindResourceAuthority(s, r)
+	case "task.resources":
+		return editTaskRoleResources(s, r)
+	case "task.steps":
+		return editTaskSteps(s, r)
 	case "stage.create", "stage.update":
 		if r.Stage == nil {
 			return fmt.Errorf("stage is required")
 		}
 		st := *r.Stage
+		if r.TaskID != "" || r.StageID != "" && r.StageID != st.ID {
+			return fmt.Errorf("stage selector disagrees with stage payload")
+		}
 		if !validID(st.ID) || strings.TrimSpace(st.Title) == "" {
 			return fmt.Errorf("stage needs id and title")
 		}
-		if _, ok := s.Projects[st.ProjectID]; !ok {
-			return fmt.Errorf("unknown stage project")
-		}
-		old, exists := s.Stages[st.ID]
+		previous, exists := s.Stages[st.ID]
 		if (r.Action == "stage.create" && exists) || (r.Action == "stage.update" && !exists) {
 			return fmt.Errorf("stage create/update existence mismatch")
 		}
-		if exists && old.ProjectID != st.ProjectID {
-			return fmt.Errorf("stage project cannot change")
+		if st.Review != "" && st.Review != previous.Review || st.Environment != "" && st.Environment != previous.Environment ||
+			len(st.ReviewedTasks) > 0 && !slices.Equal(st.ReviewedTasks, previous.ReviewedTasks) ||
+			len(st.Evidence) > 0 && digestTaskProjection(st.Evidence) != digestTaskProjection(previous.Evidence) {
+			return fmt.Errorf("stage observations use coordinated stage review/environment operations")
 		}
-		if st.Policy != nil && !supervisor(*s, r.ActorID, st.ProjectID, "") {
-			return fmt.Errorf("stage policy needs Supervisor authority")
-		}
-		if exists && st.Policy == nil && !supervisor(*s, r.ActorID, st.ProjectID, "") {
-			st.Policy = old.Policy
-		}
+		// Authored edits may round-trip existing observations but cannot replace
+		// them or erase them by omitting fields from a Stage document.
+		st.Review, st.Environment = previous.Review, previous.Environment
+		st.ReviewedTasks, st.Evidence = previous.ReviewedTasks, previous.Evidence
 		s.Stages[st.ID] = st
 		return nil
 	case "policy.set":
-		if !supervisor(*s, r.ActorID, "", "") {
-			return fmt.Errorf("store policy needs global Supervisor authority")
-		}
+
 		if r.Policy == nil {
 			return fmt.Errorf("policy is required")
 		}
@@ -319,65 +338,89 @@ func transition(s *Snapshot, r Request) error {
 		return nil
 	case "ids.migrate":
 		return migrateIDs(s, r)
+	case "ids.reconcile":
+		return reconcileIssuedIDs(s, r)
 	case "import":
-		if !supervisor(*s, r.ActorID, "", "") {
-			return fmt.Errorf("import requires global Supervisor authority")
-		}
+
 		if r.Snapshot == nil {
 			return fmt.Errorf("snapshot is required")
 		}
-		if len(s.Tasks) > 0 || len(s.Projects) > 0 || len(s.Stages) > 0 {
-			return fmt.Errorf("import requires an empty project/task store")
+		if len(s.Tasks) > 0 || len(s.Stages) > 0 {
+			return fmt.Errorf("import requires an empty task store")
 		}
 		imported := *r.Snapshot
-		imported.Projects = make(map[string]Project, len(r.Snapshot.Projects))
-		for id, p := range r.Snapshot.Projects {
-			imported.Projects[id] = p
-		}
 		imported.Tasks = make(map[string]Task, len(r.Snapshot.Tasks))
 		for id, t := range r.Snapshot.Tasks {
 			imported.Tasks[id] = t
 		}
-		if imported.SchemaVersion != 1 && imported.SchemaVersion != SchemaVersion {
+		if !supportedSchema(imported.SchemaVersion) {
 			return fmt.Errorf("unsupported imported schema")
 		}
 		for id, t := range imported.Tasks {
-			if t.Claim != nil || t.SessionID != "" || len(t.Sessions) > 0 || t.State == "ongoing" {
+			if h := t.ImportedHandoff; h != nil && (h.TaskID != id || !t.Submitted || !sourceHandoffMatches(t, *h)) {
+				return fmt.Errorf("invalid source handoff candidate for %s", id)
+			}
+			if t.Claim != nil || t.SessionID != "" || len(t.Sessions) > 0 || len(t.RoleSessions) > 0 || t.State == "ongoing" {
 				return fmt.Errorf("imported live claims/sessions must be converted to inert provenance")
 			}
 			if t.State == "ready" && len(t.Unresolved) > 0 {
 				return fmt.Errorf("unresolved imported tasks must be paused or planning")
 			}
+			normalizeLegacyWait(&t, r.OperationID+"-"+id)
+
 			t.IDProfile = "imported-v1"
+			t.SubmissionOrigin, t.Output, t.DependencyInputs, t.ReverificationInputs = "", nil, nil, nil
+			if t.WaitGate != nil && t.WaitGate.WithholdSubmission {
+				return fmt.Errorf("a native submission hold requires an admitted submission and Supervisor receipt")
+			}
+			prepareImportedSubmission(&t)
 			imported.Tasks[id] = t
 		}
-		for id, p := range imported.Projects {
-			p.IDProfile = "imported-v1"
-			imported.Projects[id] = p
-		}
-		s.Projects = imported.Projects
 		s.Stages = imported.Stages
 		s.Tasks = imported.Tasks
+		if imported.QueueFocus != nil {
+			if r.ExpectedRevision == nil || r.ExpectedCommit == "" {
+				return fmt.Errorf("importing queue focus requires the observed revision and commit")
+			}
+			if err := activateQueueFocus(s, r, *imported.QueueFocus); err != nil {
+				return err
+			}
+		}
+		if err := importTaskQueue(s, imported); err != nil {
+			return err
+		}
+		if len(imported.Resources) > 0 {
+			if s.Resources == nil {
+				s.Resources = map[string]Resource{}
+			}
+			for name, resource := range imported.Resources {
+				resource.Observation = nil
+				if prior, exists := s.Resources[name]; exists {
+					prior.Observation = nil
+					if !sameSemantic(prior, resource) {
+						return fmt.Errorf("imported resource %s conflicts with an existing resource", name)
+					}
+					continue
+				}
+				s.Resources[name] = resource
+			}
+		}
 		for id, issued := range imported.IssuedTaskIDs {
 			if issued {
 				s.IssuedTaskIDs[id] = true
 			}
 		}
-		for id, issued := range imported.IssuedProjectIDs {
-			if issued {
-				s.IssuedProjectIDs[id] = true
-			}
-		}
 		normalize(s)
 		return nil
 	case "stage.review", "stage.environment":
+		if r.Action == "stage.environment" && r.Outcome != "" && r.Outcome != "passed" {
+			return fmt.Errorf("stage environment accepts only an explicit successful observation")
+		}
 		stage, ok := s.Stages[r.StageID]
 		if !ok {
 			return fmt.Errorf("unknown stage")
 		}
-		if !supervisor(*s, r.ActorID, stage.ProjectID, "") {
-			return fmt.Errorf("shared stage closure requires project Supervisor authority")
-		}
+
 		if len(r.Evidence) == 0 && strings.TrimSpace(r.Reason) == "" {
 			return fmt.Errorf("shared stage closure needs evidence or a reason")
 		}
@@ -391,6 +434,9 @@ func transition(s *Snapshot, r Request) error {
 			}
 			if t.Claim != nil {
 				return fmt.Errorf("stage member %s is claimed", id)
+			}
+			if t.WaitGate != nil && (t.WaitGate.Kind != "question" || r.ExpectedRevision == nil || r.ExpectedCommit == "") {
+				return fmt.Errorf("stage member %s must have an observed question gate or be unblocked", id)
 			}
 			if r.Action == "stage.review" && !t.Submitted {
 				return fmt.Errorf("stage member %s has not submitted", id)
@@ -409,11 +455,12 @@ func transition(s *Snapshot, r Request) error {
 				t.Review = "passed"
 			} else {
 				clearResults(&t)
-				t.State = "paused"
-				t.WaitReason = r.Reason
+				if t.WaitGate == nil {
+					t.State = "ready"
+				}
 			}
-			annotate(&t, r)
-			t.History = append(t.History, Event{OperationID: r.OperationID, Action: r.Action, ActorID: r.ActorID, TaskID: id, StageID: stage.ID, At: time.Now().UTC().Format(time.RFC3339Nano), Reason: r.Reason, Evidence: r.Evidence, Revision: s.Revision + 1})
+			annotate(&t, r, evaluationTime(*s))
+			t.History = append(t.History, Event{OperationID: r.OperationID, Action: r.Action, ExecutionKey: r.ExecutionKey, TaskID: id, StageID: stage.ID, At: evaluationTime(*s).UTC().Format(time.RFC3339Nano), Reason: r.Reason, Evidence: r.Evidence, Revision: s.Revision + 1})
 			s.Tasks[id] = t
 		}
 		if r.Action == "stage.environment" {
@@ -425,31 +472,59 @@ func transition(s *Snapshot, r Request) error {
 		stage.Evidence = append(stage.Evidence, r.Evidence...)
 		s.Stages[stage.ID] = stage
 		return nil
+	case "task.plan":
+		return editTaskPlan(s, r)
 	case "task.create":
 		if r.Task == nil {
 			return fmt.Errorf("task is required")
 		}
 		t := *r.Task
-		if !NativeTaskID(t.ID, t.ProjectID) {
-			return fmt.Errorf("native task id must match PROJECT-XXXX or PROJECT-XXXXXX with uppercase hexadecimal suffix")
+		{
+			if err := validateWorkflowTask(t); err != nil {
+				return err
+			}
+			if t.ExecutionState != "" || t.Outcome != "" || t.Claim != nil {
+				return fmt.Errorf("task.create accepts specification content only")
+			}
+			if t.SpecificationState == "planned" {
+				t.State = "ready"
+			}
+		}
+		if t.Action != nil && (t.Action.Performed || t.Action.AttemptID != "" || t.Action.CheckStatus != "") {
+			return fmt.Errorf("new manual actions accept a definition, not performance or check results")
+		}
+		if t.Decision != nil && (t.Decision.Selected != "" || t.Decision.SelectionID != "" || t.Decision.Inputs != nil) {
+			return fmt.Errorf("new decisions accept a definition, not an evaluation")
+		}
+		if err := validatePlanningAuthoring(t.Planning); err != nil {
+			return err
+		}
+		t.IDProfile = "native-v1"
+		if !NativeTaskID(t.ID, s.ProductID) {
+			return fmt.Errorf("task ID must contain the product identifier and at least six uppercase hexadecimal digits")
 		}
 		if s.IssuedTaskIDs[t.ID] {
 			return fmt.Errorf("task id was previously issued")
 		}
-		t.IDProfile = "native-v1"
 		if _, ok := s.Tasks[t.ID]; ok {
 			return fmt.Errorf("task already exists")
 		}
-		if t.State != "" && t.State != "planning" {
-			return fmt.Errorf("new tasks start in planning; save all content before making ready")
+		if t.State != "" && t.State != "planning" && t.State != "ready" {
+			return fmt.Errorf("new tasks start in planning or ready")
 		}
-		if t.Claim != nil || t.Submitted || len(t.Implementers) > 0 || len(t.History) > 0 || len(t.Evidence) > 0 || t.Verification != "" || t.SessionID != "" || len(t.Sessions) > 0 {
+		if t.WaitGate != nil || t.WaitReason != "" || t.RetryAt != "" || t.CurrentStep != 0 || len(t.RequestedResources) != 0 || t.Review != "" || t.Environment != "" || t.PR != "" || t.Merge != "" || t.VerificationWaived {
+			return fmt.Errorf("task.create accepts authored content only")
+		}
+		if t.ImportedHandoff != nil || t.Claim != nil || t.Submitted || t.SubmissionOrigin != "" || t.Output != nil || t.DependencyInputs != nil || t.ReverificationInputs != nil || len(t.Implementers) > 0 || len(t.History) > 0 || len(t.Evidence) > 0 || t.Verification != "" || t.VerificationFailures != 0 || t.SessionID != "" || len(t.Sessions) > 0 || len(t.RoleSessions) > 0 {
 			return fmt.Errorf("task.create accepts authored content only; history belongs in import")
 		}
-		if t.Policy != nil && !supervisor(*s, r.ActorID, t.ProjectID, t.ID) {
-			return fmt.Errorf("task policy requires Supervisor authority")
+		if t.State == "ready" {
+			if err := readyContent(t); err != nil {
+				return err
+			}
+		} else {
+			t.State = "planning"
 		}
-		t.State = "planning"
 		s.Tasks[t.ID] = t
 		return nil
 	case "task.update":
@@ -463,70 +538,168 @@ func transition(s *Snapshot, r Request) error {
 		if old.State == "done" || old.State == "cancelled" {
 			return fmt.Errorf("reopen terminal tasks before editing")
 		}
-		if old.Claim != nil && old.Claim.ActorID != r.ActorID && !supervisor(*s, r.ActorID, old.ProjectID, old.ID) {
-			return fmt.Errorf("another actor holds the task claim")
-		}
 		t := *r.Task
-		if t.ProjectID != old.ProjectID {
-			return fmt.Errorf("task project cannot change")
+		if err := requireStepResourceRemap(old, t.Steps, len(t.StepResources) > 0); err != nil {
+			return err
 		}
-		old.Tags = append([]string(nil), t.Tags...)
-		old.Title = t.Title
-		old.Scope = t.Scope
-		old.StageID = t.StageID
-		old.Steps = t.Steps
-		old.AcceptanceCriteria = t.AcceptanceCriteria
-		old.Dependencies = t.Dependencies
+		updated := old
+		if t.Action != nil && (old.Action == nil || *t.Action != *old.Action) && (t.Action.Performed || t.Action.AttemptID != "" || t.Action.CheckStatus != "") {
+			return fmt.Errorf("manual action results use performance/check operations")
+		}
+		if digestTaskProjection(actionDefinition(old.Action)) != digestTaskProjection(actionDefinition(t.Action)) {
+			updated.Action = actionDefinition(t.Action)
+		}
+		if t.Decision != nil && (old.Decision == nil || t.Decision.Selected != old.Decision.Selected || t.Decision.SelectionID != old.Decision.SelectionID || !equalInputs(t.Decision.Inputs, old.Decision.Inputs)) && (t.Decision.Selected != "" || t.Decision.SelectionID != "" || t.Decision.Inputs != nil) {
+			return fmt.Errorf("decision evaluations use task.decide")
+		}
+		if digestTaskProjection(decisionDefinition(old.Decision)) != digestTaskProjection(decisionDefinition(t.Decision)) {
+			updated.Decision = decisionDefinition(t.Decision)
+		}
+		updated.Project = t.Project
+		if old.Claim != nil && old.Component != t.Component {
+			return fmt.Errorf("settle execution before changing its component")
+		}
+		updated.Component = t.Component
+		updated.Tags = append([]string(nil), t.Tags...)
+		updated.Title = t.Title
+		updated.Specifications = t.Specifications
+		updated.WorkKey = old.WorkKey
+		updated.Scope = t.Scope
+		updated.StageID = t.StageID
+		updated.Steps = t.Steps
+		updated.RequiredResources = t.RequiredResources
+		updated.RoleResources = t.RoleResources
+		updated.AdmissionResources = t.AdmissionResources
+		updated.VerificationDependencies = t.VerificationDependencies
+		updated.StepResources = t.StepResources
+		updated.AcceptanceCriteria = t.AcceptanceCriteria
+		if !slices.Equal(updated.AcceptanceCriteria, old.AcceptanceCriteria) {
+			updated.CheckedCriteria = nil
+		}
+		updated.Dependencies = t.Dependencies
+		updated.DependencyMilestones = t.DependencyMilestones
 		if t.Policy != nil {
-			if !supervisor(*s, r.ActorID, old.ProjectID, old.ID) {
-				return fmt.Errorf("task policy requires Supervisor authority")
-			}
-			old.Policy = t.Policy
+
+			updated.Policy = t.Policy
 		}
 		if len(old.Unresolved) > 0 && len(t.Unresolved) == 0 {
-			if !supervisor(*s, r.ActorID, old.ProjectID, old.ID) || strings.TrimSpace(r.Reason) == "" {
+			if strings.TrimSpace(r.Reason) == "" {
 				return fmt.Errorf("clearing import issues requires Supervisor authority and an explanation")
 			}
 		}
-		old.Unresolved = t.Unresolved
-		if old.Submitted {
-			clearResults(&old)
-			old.State = "paused"
-			old.Claim = nil
-			old.WaitReason = "scope changed after submission; recheck required"
+		updated.Unresolved = t.Unresolved
+		if err := preserveStepLeases(old, updated); err != nil {
+			return err
 		}
-		if old.State == "ready" {
-			if err := readyContent(old); err != nil {
+		if old.Submitted && (replacementChangesContract(old, updated) || s.proofProblems[old.ID] != "" || contains(s.TaskProblems[old.ID], missingSubmissionBaseline)) {
+			if old.WaitGate != nil && old.WaitGate.Kind == "resource" {
+				return fmt.Errorf("resolve the submitted task's wait gate before editing its handoff")
+			}
+			clearResults(&updated)
+			if updated.WaitGate == nil {
+				updated.State = "ready"
+			}
+			updated.Claim = nil
+		}
+		if updated.State == "ready" {
+			if err := readyContent(updated); err != nil {
 				return err
 			}
 		}
-		s.Tasks[old.ID] = old
+		replaceFocusDependencies(s, updated, old, r.ExpectedFocusID != "")
+		s.Tasks[updated.ID] = updated
 		return nil
 	}
 	t, ok := s.Tasks[r.TaskID]
 	if !ok {
 		return fmt.Errorf("unknown task %q", r.TaskID)
 	}
-	if (t.State == "done" || t.State == "cancelled") && r.Action != "task.note" && r.Action != "task.reopen" {
+	if t.Outcome != "" && r.Action != "task.note" && r.Action != "task.tag" && r.Action != "task.reopen" &&
+		!(t.Outcome == "done" && (r.Action == "task.reverify" || r.Action == "task.output")) &&
+		!((r.Action == "task.release" || r.Action == "task.settle" || r.Action == "task.retire") && t.Claim != nil) {
 		return fmt.Errorf("terminal task requires an explicit reopen before mutation")
 	}
-	isSupervisor := supervisor(*s, r.ActorID, t.ProjectID, t.ID)
-	owns := t.Claim != nil && t.Claim.ActorID == r.ActorID
-	switch r.Action {
-	case "task.ready":
-		if t.State != "planning" && t.State != "paused" {
-			return fmt.Errorf("ready requires planning or paused state")
+	if (t.State == "done" || t.State == "cancelled") && r.Action != "task.note" && r.Action != "task.tag" && r.Action != "task.reopen" && r.Action != "task.reverify" && !(r.Action == "task.output" && t.State == "done") {
+		return fmt.Errorf("terminal task requires an explicit reopen before mutation")
+	}
+
+	owns := t.Claim != nil && t.Claim.ExecutionKey == r.ExecutionKey
+	if t.Claim != nil && (t.Claim.Retired || t.Claim.Yielded) && r.Action != "task.note" && r.Action != "task.tag" && r.Action != "task.settle" && r.Action != "task.retire" && r.Action != "task.cancel" && r.Action != "task.defer" {
+		return fmt.Errorf("execution attempt is retired; settle custody before another operation")
+	}
+	if r.StepPlan != nil {
+		if !owns || t.Claim.Role != "implementer" {
+			return fmt.Errorf("a plan attached to an outcome requires the current implementation claim")
 		}
-		if t.Claim != nil || t.Submitted {
-			return fmt.Errorf("cannot ready claimed or submitted work")
-		}
-		if err := readyContent(t); err != nil {
+		updated, err := replaceStepPlan(t, r)
+		if err != nil {
 			return err
 		}
-		t.State = "ready"
-		t.WaitReason = ""
-		t.RetryAt = ""
+		t = updated
+	}
+	switch r.Action {
+	case "task.retire", "task.settle":
+		if t.Claim == nil || r.ExpectedClaim == "" || r.ExpectedClaim != t.Claim.OperationID {
+			return fmt.Errorf("attempt retirement and settlement require the exact current claim")
+		}
+		if r.Action == "task.retire" {
+			claim := *t.Claim
+			claim.Retired = true
+			t.Claim = &claim
+		} else {
+			t.Claim = nil
+			switch {
+			case t.Outcome != "":
+				t.State = t.Outcome
+			case t.WaitGate != nil:
+				t.State = "waiting"
+			case t.SpecificationState == "planned":
+				t.State = "ready"
+			default:
+				t.State = "planning"
+			}
+		}
+	case "task.output":
+		if t.SubmissionOrigin == "" {
+			t.SubmissionOrigin = newDependencyAudit(*s).latestNative(t, "task.submit").OperationID
+		}
+		if r.ExpectedRevision == nil || r.ExpectedCommit == "" || strings.TrimSpace(r.Reason) == "" || len(r.Evidence) == 0 || r.Output == nil || !t.Submitted || t.SubmissionOrigin == "" {
+			return fmt.Errorf("task.output requires a Supervisor, original observation tokens, reason, evidence, an immutable reference and a retained native submission")
+		}
+		if t.Output != nil && !sameOutput(t.Output, r.Output) {
+			return fmt.Errorf("the submitted output is already bound; resubmit replacement content")
+		}
+		t.Output = r.Output
+		if t.DependencyInputs == nil {
+			t.DependencyInputs = newDependencyAudit(*s).inputs(t)
+		}
+	case "task.reverify":
+		if err := reverify(*s, &t, r, true); err != nil {
+			return err
+		}
+	case "task.admit":
+		if err := admitImportedTask(*s, &t, r, true); err != nil {
+			return err
+		}
 	case "task.claim", "task.resume":
+		if reason := QueueFocusReason(*s, t); reason != "" {
+			return fmt.Errorf("%s", reason)
+		}
+		if s.Queue != nil && QueuePosition(*s, t.ID) == 0 {
+			return fmt.Errorf("task %s is not in the execution queue", t.ID)
+		}
+		if t.WaitGate != nil || r.GateID != "" {
+			resolvedID := r.GateID
+			if err := resolveResource(*s, &t, r, true); err != nil {
+				return err
+			}
+			{
+				t.Blockers = slices.DeleteFunc(slices.Clone(t.Blockers), func(b Blocker) bool { return b.ID == resolvedID })
+			}
+		}
+		if len(TaskBlockers(*s, t)) > 0 {
+			return fmt.Errorf("task has unresolved prerequisites")
+		}
 		if t.Claim != nil {
 			return fmt.Errorf("task is already claimed")
 		}
@@ -538,8 +711,15 @@ func transition(s *Snapshot, r Request) error {
 			return fmt.Errorf("claim role must be implementer or verifier")
 		}
 		session := r.SessionID
-		if session == "" && r.Action == "task.resume" {
-			session = t.Sessions[r.ActorID]
+		if s.legacySessionRole != "" {
+			rememberTaskSession(&t, s.legacySessionRole, r.ExecutionKey, t.Sessions[r.ExecutionKey])
+		}
+		if r.Action == "task.resume" {
+			previous := RetainedTaskSession(t, r.ExecutionKey, role)
+			if previous == "" || (session != "" && session != previous) {
+				return fmt.Errorf("resume needs the actor's retained session; use a fresh claim for a replacement")
+			}
+			session = previous
 		}
 		if retiredSession(*s, session) {
 			return fmt.Errorf("session was retired by an ID migration; use an explicitly new session")
@@ -554,30 +734,30 @@ func transition(s *Snapshot, r Request) error {
 			if err != nil {
 				return fmt.Errorf("retry_at must be RFC3339")
 			}
-			if time.Now().Before(when) {
+			if evaluationTime(*s).Before(when) {
 				return fmt.Errorf("retry is not due")
 			}
 		}
+		if resource := UnavailableResource(*s, t); resource != "" {
+			if reason := ResourceAvailability(*s, resource, evaluationTime(*s)); reason != "" {
+				return fmt.Errorf("%s", reason)
+			}
+			return fmt.Errorf("resource %s is already held", resource)
+		}
 		if role == "verifier" {
-			if !t.Submitted || (t.State != "waiting" && t.State != "paused") || t.Verification != "pending" {
+			if !t.Submitted || (t.State != "ready" && t.State != "waiting" && t.State != "paused") || t.Verification != "pending" {
 				return fmt.Errorf("task has no pending verification")
 			}
 			if !VerificationEnabled(*s, t) {
 				return fmt.Errorf("verification is unavailable or disabled")
 			}
-			if contains(t.Implementers, r.ActorID) && !waived(*s, r.ActorID, t) {
-				return fmt.Errorf("implementer cannot verify the same task without a Supervisor waiver")
-			}
 		} else {
+			if t.Submitted {
+				return fmt.Errorf("submitted task cannot be claimed for implementation")
+			}
 			if r.Action == "task.resume" {
-				if t.State != "paused" && t.State != "waiting" {
-					return fmt.Errorf("resume requires paused or waiting task")
-				}
-				if t.Submitted {
-					return fmt.Errorf("submitted task needs review changes before implementation resumes")
-				}
-				if !contains(t.Implementers, r.ActorID) && !isSupervisor {
-					return fmt.Errorf("resume requires the recorded implementer or a Supervisor")
+				if t.State != "ready" && t.State != "paused" && t.State != "waiting" {
+					return fmt.Errorf("resume requires ready work or a legacy pause")
 				}
 				t.State = "ready"
 			}
@@ -588,43 +768,83 @@ func transition(s *Snapshot, r Request) error {
 				return err
 			}
 			clearResults(&t)
-			t.Implementers = appendUnique(t.Implementers, r.ActorID)
+			t.Implementers = appendUnique(t.Implementers, r.ExecutionKey)
 		}
-		t.Claim = &Claim{ActorID: r.ActorID, Role: role, SessionID: session}
+		t.Claim = &Claim{ExecutionKey: r.ExecutionKey, Role: role, SessionID: session, OperationID: r.OperationID, ContractDigest: AuthoredTaskDigest(t), DependencyInputs: newDependencyAudit(*s).inputs(t)}
+		{
+			t.Claim.ResourcesBound = true
+			t.Claim.Resources = append([]string{}, TaskResources(t)...)
+		}
+		if role == "verifier" {
+			a := newDependencyAudit(*s)
+			for _, id := range a.admissionWaits(s.Tasks[t.ID]) {
+				pass, reason := a.verificationPass(id)
+				if reason != "" {
+					return fmt.Errorf("%s", reason)
+				}
+				if t.Claim.VerificationPasses == nil {
+					t.Claim.VerificationPasses = map[string]string{}
+				}
+				t.Claim.VerificationPasses[id] = pass
+			}
+			t.VerificationDependencies = nil
+		}
 		t.SessionID = session
 		if t.Sessions == nil {
 			t.Sessions = map[string]string{}
 		}
-		t.Sessions[r.ActorID] = session
+		t.Sessions[r.ExecutionKey] = session
+		rememberTaskSession(&t, role, r.ExecutionKey, session)
 		t.State = "ongoing"
 		t.WaitReason = ""
 		t.RetryAt = ""
-	case "task.pause":
-		if t.State != "ongoing" || (!owns && !isSupervisor) {
-			return fmt.Errorf("pause requires the active claimant or Supervisor")
+	case "task.park", "task.wait", "task.pause", "task.release":
+		if err := requestWait(*s, &t, r, owns, true); err != nil {
+			return err
 		}
-		if strings.TrimSpace(r.Reason) == "" {
-			return fmt.Errorf("pause needs a reason")
+	case "task.answer", "task.unpark", "task.resolve":
+		if err := resolveWait(*s, &t, r, true); err != nil {
+			return err
 		}
-		t.State = "paused"
-		t.WaitReason = r.Reason
-		t.RetryAt = r.RetryAt
-		t.Claim = nil
-		if r.RetryAt != "" {
-			if _, err := time.Parse(time.RFC3339Nano, r.RetryAt); err != nil {
-				return fmt.Errorf("retry_at must be RFC3339")
+	case "task.normalize":
+		if t.WaitGate != nil || (t.State != "paused" && t.State != "waiting") {
+			return fmt.Errorf("normalize requires a Supervisor and a legacy pause or wait")
+		}
+		normalizeLegacyWait(&t, r.OperationID)
+	case "task.step":
+		if !owns || t.Claim.Role != "implementer" || r.Step == nil || *r.Step != t.CurrentStep+1 || *r.Step >= len(t.Steps) {
+			return fmt.Errorf("the implementation claimant can advance one step at a time")
+		}
+		previous := TaskResources(t)
+		t.CurrentStep = *r.Step
+		t.RequestedResources = nil
+		for _, resource := range TaskResources(t) {
+			if !contains(previous, resource) {
+				// Yield before the first instruction needing a new external lease.
+				t.Claim = nil
+				t.State = "waiting"
+				t.WaitGate = &WaitGate{ID: r.OperationID, Kind: "resource", Value: resource}
+				break
 			}
-			t.State = "waiting"
 		}
 	case "task.submit":
-		if !owns || t.Claim.Role != "implementer" || t.State != "ongoing" {
+		if r.Recovery != nil {
+			if err := validateRecovery(*s, t, r); err != nil {
+				return err
+			}
+			t.WaitGate, t.WaitReason, t.RetryAt = nil, "", ""
+		} else if !owns || t.Claim.Role != "implementer" || t.State != "ongoing" {
 			return fmt.Errorf("submit requires the implementation claimant")
 		}
 		if len(r.Evidence) == 0 {
 			return fmt.Errorf("submission needs evidence")
 		}
 		t.Submitted = true
-		t.State = "waiting"
+		t.SubmissionOrigin, t.Output = r.OperationID, r.Output
+		t.DependencyInputs = newDependencyAudit(*s).inputs(t)
+		t.ReverificationInputs = nil
+		t.RequestedResources = nil
+		t.State = "ready"
 		t.Claim = nil
 		if VerificationEnabled(*s, t) {
 			t.Verification = "pending"
@@ -644,15 +864,29 @@ func transition(s *Snapshot, r Request) error {
 			return fmt.Errorf("verification needs evidence")
 		}
 		t.Verification = r.Outcome
+		if r.Outcome == "passed" {
+			t.DependencyInputs = t.Claim.DependencyInputs
+		}
+		t.ReverificationInputs = nil
 		t.Claim = nil
-		t.State = "waiting"
+		t.RequestedResources = nil
+		t.State = "ready"
 		if r.Outcome == "failed" {
-			t.State = "paused"
+			t.ImportedHandoff = nil
 			t.Submitted = false
-			t.WaitReason = "verification findings require correction"
+			t.SubmissionOrigin, t.Output, t.DependencyInputs = "", nil, nil
+			t.CurrentStep = 0
+			incrementCorrectionCount(&t)
+			if t.VerificationFailures >= 3 {
+				t.State = "waiting"
+				t.WaitGate = &WaitGate{
+					ID: r.OperationID, Kind: "question",
+					Value: fmt.Sprintf("Completion has been invalidated %d times. Does the Supervisor authorize another implementation attempt after reviewing the recorded findings?", t.VerificationFailures),
+				}
+			}
 		}
 	case "task.verification.skip":
-		if !isSupervisor || strings.TrimSpace(r.Reason) == "" {
+		if strings.TrimSpace(r.Reason) == "" {
 			return fmt.Errorf("verification skip needs Supervisor authority and a reason")
 		}
 		if !t.Submitted {
@@ -661,18 +895,21 @@ func transition(s *Snapshot, r Request) error {
 		if t.Claim != nil {
 			return fmt.Errorf("release active claim before skipping verification")
 		}
+		if err := evidenceDuringWait(t, r); err != nil {
+			return err
+		}
 		t.Verification = "skipped"
 		t.VerificationWaived = true
-		t.State = "waiting"
-	case "task.review", "task.environment", "task.pr", "task.merge":
-		if !isSupervisor && !contains(t.Implementers, r.ActorID) {
-			return fmt.Errorf("closure evidence requires an implementer or Supervisor")
+		if t.WaitGate == nil {
+			t.State = "ready"
 		}
+	case "task.review", "task.environment", "task.pr", "task.merge":
+
 		if !t.Submitted || t.Claim != nil {
 			return fmt.Errorf("closure step requires unclaimed submitted work")
 		}
-		if r.Action == "task.review" && !isSupervisor {
-			return fmt.Errorf("review decision requires Supervisor authority")
+		if err := evidenceDuringWait(t, r); err != nil {
+			return err
 		}
 		if len(r.Evidence) == 0 && strings.TrimSpace(r.Reason) == "" {
 			return fmt.Errorf("closure step needs evidence or a reason")
@@ -681,32 +918,41 @@ func transition(s *Snapshot, r Request) error {
 		case "task.review":
 			if r.Outcome == "changes-requested" {
 				clearResults(&t)
-				t.State = "paused"
-				t.WaitReason = r.Reason
+				if t.WaitGate == nil {
+					t.State = "ready"
+				}
 			} else if r.Outcome == "passed" {
 				t.Review = "passed"
 			} else {
 				return fmt.Errorf("review outcome must be passed or changes-requested")
 			}
 		case "task.environment":
-			t.Environment = "passed"
+			if r.Outcome != "" && r.Outcome != "passed" && r.Outcome != "cleared" {
+				return fmt.Errorf("environment outcome must be passed or cleared")
+			}
+			if r.Outcome == "cleared" {
+				t.Environment = ""
+			} else {
+				t.Environment = "passed"
+			}
 		case "task.pr":
+			if r.Outcome != "" && r.Outcome != "passed" {
+				return fmt.Errorf("PR outcome must be passed")
+			}
 			t.PR = "passed"
 		case "task.merge":
+			if r.Outcome != "" && r.Outcome != "passed" {
+				return fmt.Errorf("merge outcome must be passed")
+			}
 			t.Merge = "passed"
 		}
 	case "task.complete":
 		if reasons := CompletionReasons(*s, t); len(reasons) > 0 {
 			return fmt.Errorf("%s", strings.Join(reasons, "; "))
 		}
-		if !contains(t.Implementers, r.ActorID) && !isSupervisor {
-			return fmt.Errorf("completion requires an implementer or Supervisor")
-		}
 		t.State = "done"
 	case "task.cancel":
-		if !isSupervisor {
-			return fmt.Errorf("cancellation requires Supervisor authority")
-		}
+
 		if strings.TrimSpace(r.Reason) == "" {
 			return fmt.Errorf("cancellation needs a reason")
 		}
@@ -714,10 +960,20 @@ func transition(s *Snapshot, r Request) error {
 			return fmt.Errorf("task is already terminal")
 		}
 		t.State = "cancelled"
-		t.Claim = nil
-		t.WaitReason = r.Reason
+		if t.Claim != nil {
+			t.Outcome = "cancelled"
+			t.State = "ongoing"
+		} else {
+			t.Claim = nil
+		}
+		t.WaitGate = nil
+		t.WaitReason = ""
+		t.RetryAt = ""
 	case "task.reopen":
-		if !isSupervisor || strings.TrimSpace(r.Reason) == "" {
+		if t.Claim != nil {
+			return fmt.Errorf("settle the retired attempt before reopening")
+		}
+		if strings.TrimSpace(r.Reason) == "" {
 			return fmt.Errorf("reopen needs Supervisor authority and reason")
 		}
 		if t.State != "done" && t.State != "cancelled" {
@@ -725,15 +981,43 @@ func transition(s *Snapshot, r Request) error {
 		}
 		clearResults(&t)
 		t.State = "planning"
+		{
+			t.Outcome = ""
+			if t.SpecificationState == "planned" {
+				t.State = "ready"
+			}
+		}
 		t.Claim = nil
+		t.CurrentStep = 0
+		t.RequestedResources = nil
+	case "task.tag":
+		if err := editTaskTags(&t, r.Tags); err != nil {
+			return err
+		}
 	case "task.note":
-		if strings.TrimSpace(r.Reason) == "" && len(r.Evidence) == 0 {
+		if strings.TrimSpace(r.Reason) == "" && len(r.Evidence) == 0 && r.Metadata == nil {
 			return fmt.Errorf("note needs a reason or evidence")
+		}
+		if err := editTaskMetadata(*s, &t, r); err != nil {
+			return err
+		}
+	case "task.defer":
+
+		clearResults(&t)
+		t.State = "planning"
+		{
+			t.SpecificationState = "planning"
+			if t.Claim != nil {
+				claim := *t.Claim
+				claim.Retired = true
+				t.Claim = &claim
+				t.State = "ongoing"
+			}
 		}
 	default:
 		return fmt.Errorf("unknown action %q", r.Action)
 	}
-	annotate(&t, r)
+	annotate(&t, r, evaluationTime(*s))
 	s.Tasks[t.ID] = t
 	return nil
 }
@@ -759,85 +1043,136 @@ func reconcileVerification(s *Snapshot) {
 	}
 }
 func normalize(s *Snapshot) {
-	if s.Projects == nil {
-		s.Projects = map[string]Project{}
-	}
 	if s.Stages == nil {
 		s.Stages = map[string]Stage{}
 	}
 	if s.Tasks == nil {
 		s.Tasks = map[string]Task{}
 	}
-	if s.Actors == nil {
-		s.Actors = map[string]Actor{}
-	}
 }
 
 // ValidateSnapshot checks persisted format and graph integrity. Explicitly unresolved imported
 // records may retain missing/cyclic dependencies while quarantined; they cannot be dispatched.
 func ValidateSnapshot(s Snapshot) error {
-	if s.SchemaVersion != 1 && s.SchemaVersion != SchemaVersion {
+	if err := validateSpecifications(s); err != nil {
+		return err
+	}
+	if !supportedSchema(s.SchemaVersion) {
 		return fmt.Errorf("unsupported schema version %d", s.SchemaVersion)
+	}
+	if err := validateTaskQueue(s); err != nil {
+		return err
+	}
+	if err := validateQueueFocus(s); err != nil {
+		return err
+	}
+	if err := validateResourceCatalog(s.Resources); err != nil {
+		return err
+	}
+
+	if !ValidProductID(s.ProductID) {
+		return fmt.Errorf("invalid product ID")
 	}
 	if !validID(s.StoreID) || s.Revision < 0 {
 		return fmt.Errorf("invalid store identity/revision")
 	}
-	for id, p := range s.Projects {
-		if id != p.ID || !validID(id) || strings.TrimSpace(p.Title) == "" {
-			return fmt.Errorf("invalid project %q", id)
-		}
-	}
-	for id, p := range s.Projects {
-		if !validIDProfile(p.IDProfile) || (p.IDProfile == "native-v1" && !NativeProjectID(id)) {
-			return fmt.Errorf("invalid project ID profile %q", id)
-		}
-	}
 	for id, st := range s.Stages {
 		if id != st.ID || !validID(id) || strings.TrimSpace(st.Title) == "" {
 			return fmt.Errorf("invalid stage %q", id)
-		}
-		if _, ok := s.Projects[st.ProjectID]; !ok {
-			return fmt.Errorf("unknown stage project")
-		}
-	}
-	for id, a := range s.Actors {
-		if id != a.ID || !validID(id) || (a.Kind != "human" && a.Kind != "agent") {
-			return fmt.Errorf("invalid actor %q", id)
 		}
 	}
 	for id, t := range s.Tasks {
 		if id != t.ID || !validID(id) || strings.TrimSpace(t.Title) == "" {
 			return fmt.Errorf("invalid task %q", id)
 		}
-		if !validIDProfile(t.IDProfile) || (t.IDProfile == "native-v1" && !NativeTaskID(id, t.ProjectID)) {
+		{
+			if err := validateWorkflowTask(t); err != nil {
+				return err
+			}
+		}
+		if err := validateDecision(s, t); err != nil {
+			return err
+		}
+		if err := validateActionTask(t); err != nil {
+			return fmt.Errorf("task %s: %w", id, err)
+		}
+		if !validIDProfile(t.IDProfile) || (t.IDProfile == "native-v1" && !NativeTaskID(id, s.ProductID)) {
 			return fmt.Errorf("invalid task ID profile %q", id)
 		}
-		if _, ok := s.Projects[t.ProjectID]; !ok {
-			return fmt.Errorf("unknown project for %s", id)
+		if !validGrouping(t.Project) {
+			return fmt.Errorf("invalid task grouping for %s", id)
+		}
+		if !ValidComponent(t.Component) {
+			return fmt.Errorf("invalid task component for %s", id)
 		}
 		if t.StageID != "" {
-			st, ok := s.Stages[t.StageID]
-			if !ok || st.ProjectID != t.ProjectID {
+			_, ok := s.Stages[t.StageID]
+			if !ok {
 				return fmt.Errorf("invalid stage for %s", id)
 			}
 		}
 		if !contains([]string{"planning", "ready", "ongoing", "waiting", "paused", "done", "cancelled"}, t.State) {
 			return fmt.Errorf("invalid task state for %s", id)
 		}
-		if len(t.Unresolved) > 0 && (t.State == "ready" || t.State == "ongoing") {
-			return fmt.Errorf("unresolved task %s cannot run", id)
+		if t.VerificationFailures < 0 {
+			return fmt.Errorf("task %s has a negative verification failure count", id)
 		}
+		if err := validateTaskResources(t); err != nil {
+			return fmt.Errorf("task %s: %w", id, err)
+		}
+		if err := validateRoleSessions(t.RoleSessions); err != nil {
+			return fmt.Errorf("task %s: %w", id, err)
+		}
+		if err := validateResourceSpelling(t, s.Resources); err != nil {
+			return fmt.Errorf("task %s: %w", id, err)
+		}
+		if t.WaitGate != nil {
+			if t.State != "waiting" && !(s.SchemaVersion >= SchemaVersion && t.Claim != nil) {
+				return fmt.Errorf("task %s has a gate outside waiting", id)
+			}
+			if err := validateGate(s, *t.WaitGate); err != nil {
+				return fmt.Errorf("task %s: %w", id, err)
+			}
+		}
+		{
+			for _, blocker := range t.Blockers {
+				if blocker.Kind == "question" || blocker.Kind == "resource" {
+					if err := validateGate(s, *blockerGate(blocker)); err != nil {
+						return fmt.Errorf("task %s blocker %s: %w", id, blocker.ID, err)
+					}
+				}
+			}
+		}
+
 		if t.Claim != nil {
 			if t.State != "ongoing" || t.Claim.SessionID == "" || (t.Claim.Role != "implementer" && t.Claim.Role != "verifier") {
 				return fmt.Errorf("invalid claim for %s", id)
 			}
-			if _, ok := s.Actors[t.Claim.ActorID]; !ok {
-				return fmt.Errorf("unknown claim actor")
+			for _, name := range ClaimResources(t) {
+				if resourceCapacityFull(s, t, name) {
+					return fmt.Errorf("resource %s claimed above its capacity", name)
+				}
 			}
 		} else if t.State == "ongoing" {
 			return fmt.Errorf("ongoing task %s needs a claim", id)
 		}
 		seen := map[string]bool{}
+		for parent, mode := range t.DependencyMilestones {
+			if !contains(t.Dependencies, parent) || (mode != "done" && mode != "implementation_finished" && mode != "submitted") {
+				return fmt.Errorf("task %s: invalid milestone %q for dependency %q", id, mode, parent)
+			}
+		}
+		if t.Output != nil && (!validOutput(t.Output) || t.SubmissionOrigin == "") {
+			return fmt.Errorf("task %s: output needs an immutable reference and submission origin", id)
+		}
+		waitSeen := map[string]bool{}
+		for _, dep := range t.VerificationDependencies {
+			_, ok := s.Tasks[dep]
+			if dep == "" || waitSeen[dep] || ((!ok || dep == id) && len(t.Unresolved) == 0) {
+				return fmt.Errorf("invalid verification dependency %q in %s", dep, id)
+			}
+			waitSeen[dep] = true
+		}
 		for _, dep := range t.Dependencies {
 			if seen[dep] {
 				return fmt.Errorf("duplicate dependency in %s", id)

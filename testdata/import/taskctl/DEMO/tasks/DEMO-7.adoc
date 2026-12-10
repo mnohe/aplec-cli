@@ -1,9 +1,0 @@
-= Choose one branch
-:status: ready
-:decision: sample-choice
-:outcome: option-a
-
-== Outcomes
-
-option-a:: DEMO-3
-option-b:: DEMO-6

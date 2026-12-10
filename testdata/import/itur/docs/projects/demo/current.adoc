@@ -1,7 +1,0 @@
-= Current work
-
-== DEMO-A002: Historical active worker
-
-Claimed by:: synthetic-worker-session
-Started at:: 2026-01-02T10:00:00Z
-Depends on:: None

@@ -2,7 +2,10 @@ package console
 
 import (
 	"encoding/json"
+
 	"fmt"
+	"github.com/mnohe/aplec/internal/configfile"
+	"maps"
 	"os"
 	"path/filepath"
 	"sort"
@@ -14,8 +17,8 @@ import (
 	"github.com/rivo/tview"
 )
 
-var boardStates = []string{"planning", "eligible", "blocked", "ongoing", "question", "paused", "verifying", "verification", "review", "environment", "pr", "merge", "closure", "done", "cancelled"}
-var stateLanes = []string{"Needs attention", "Pending", "Ongoing", "Done", "Cancelled"}
+var boardStates = []string{"planning", "planned", "ready", "blocked", "ongoing", "stalled", "waiting", "done", "cancelled"}
+var stateLanes = []string{"Needs attention", "Pending", "In progress", "Done", "Cancelled"}
 
 func newBoardPane(title string) *tuingo.CardPane {
 	return tuingo.NewCardPane(title).SetFocusColors(tcell.GetColor("#555555"), tcell.GetColor("#7aa2f7"))
@@ -39,25 +42,34 @@ func (f boardFrame) dependencyRows() []Row {
 }
 
 func needsAttention(r Row) bool {
-	return r.Status == "question" || r.Verification == "failed" || r.Status == "review" || r.Status == "environment"
+	if r.SpecificationState != "" {
+		if r.ExecutionState != "blocked" {
+			return false
+		}
+		for _, b := range r.Blockers {
+			if b.NeedsAttention {
+				return true
+			}
+		}
+		return false
+	}
+	return (r.Decision || r.ManualAction) && r.State != "done" && r.State != "cancelled" || r.State == "waiting" && r.WaitGate != nil && r.WaitGate.Kind == "question"
 }
 func laneName(r Row) string {
+	if needsAttention(r) {
+		return "Needs attention"
+	}
 	if r.State == "done" {
 		return "Done"
 	}
 	if r.State == "cancelled" {
 		return "Cancelled"
 	}
-	if needsAttention(r) {
-		return "Needs attention"
-	}
-	switch r.Status {
-	case "eligible", "blocked", "ready":
+	switch r.State {
+	case "ready":
 		return "Pending"
-	case "ongoing":
-		return "Ongoing"
-	case "verifying":
-		return "Ongoing"
+	case "ongoing", "stalled":
+		return "In progress"
 	default:
 		return "Pending"
 	}
@@ -66,10 +78,10 @@ func attentionRank(r Row) int {
 	if needsAttention(r) {
 		return 0
 	}
-	if r.Status == "eligible" {
+	if r.State == "ready" {
 		return 1
 	}
-	if r.Status == "blocked" {
+	if r.State == "waiting" {
 		return 2
 	}
 	if r.State == "planning" {
@@ -93,6 +105,16 @@ func (b *cardBoard) titles() []string {
 }
 
 func (b *cardBoard) setLayout(layout string) {
+	if len(b.panes) > 0 {
+		b.viewMemory[b.layout] = tuingo.CaptureViewState(b.viewPanes(), b.titles()[b.focus])
+	}
+	if b.layout != layout {
+		b.viewFilters[b.layout] = b.currentViewFilter()
+		if filter, ok := b.viewFilters[layout]; ok {
+			b.states, b.statesOn, b.focused = maps.Clone(filter.States), filter.Enabled, filter.Focused
+			b.hiddenLanes = maps.Clone(filter.HiddenLanes)
+		}
+	}
 	selected := ""
 	if len(b.panes) > 0 {
 		selected = b.panes[b.focus].Selected()
@@ -100,16 +122,27 @@ func (b *cardBoard) setLayout(layout string) {
 	b.layout = layout
 	b.panes = nil
 	for _, title := range b.titles() {
-		b.panes = append(b.panes, newBoardPane(title))
+		b.panes = append(b.panes, b.newPane(title, len(b.panes)))
 	}
 	b.rows = make([][]Row, len(b.panes))
 	b.focus = 0
+	b.configureBody()
 	b.filterRows()
 	for i, rows := range b.rows {
 		for _, r := range rows {
 			if rowKey(r) == selected {
 				b.focus = i
 				b.panes[i].Select(selected)
+			}
+		}
+	}
+	if memory, ok := b.viewMemory[layout]; ok {
+		if key := memory.Restore(b.viewPanes()); key != "" {
+			for i, name := range b.titles() {
+				if name == key {
+					b.focus = i
+					break
+				}
 			}
 		}
 	}
@@ -129,7 +162,22 @@ func (b *cardBoard) setLayout(layout string) {
 	b.updateStatus()
 }
 
+// View keys come from the layout definition, independently of decorated pane titles.
+func (b *cardBoard) viewPanes() map[string]*tuingo.CardPane {
+	panes := make(map[string]*tuingo.CardPane, len(b.panes))
+	for i, key := range b.titles() {
+		panes[key] = b.panes[i]
+	}
+	return panes
+}
+
 func (b *cardBoard) visible(r Row) bool {
+	if r.SpecificationState != "" && r.ExecutionState == "" && r.Outcome == "" && r.ExecutionKey == "" && b.focused {
+		return false
+	}
+	if b.layout == "lanes" && b.hiddenLanes[laneName(r)] {
+		return false
+	}
 	if b.project != "" && projectKey(r) != b.project {
 		return false
 	}
@@ -139,32 +187,21 @@ func (b *cardBoard) visible(r Row) bool {
 	if b.statesOn && !b.states[r.Status] && !b.states[r.State] {
 		return false
 	}
-	if b.query != "" && !strings.Contains(strings.ToLower(r.TaskID+" "+r.Title), strings.ToLower(b.query)) {
+	if b.query != "" && !strings.Contains(strings.ToLower(r.displayID()+" "+r.Title), strings.ToLower(b.query)) {
 		return false
 	}
 	if b.focused {
-		if r.State == "planning" {
+		if r.WaitGate != nil && r.WaitGate.Kind == "parked" {
 			return false
 		}
-		if r.State == "done" || r.State == "cancelled" {
-			snap := b.frame.snapshots[tuple(r.StorePath, r.StoreID)]
-			task := snap.Tasks[r.TaskID]
+		if (r.State == "done" || r.State == "cancelled") && !r.VerificationStale {
 			now := time.Now()
 			day := int(now.Weekday())
 			if day == 0 {
 				day = 7
 			}
 			since := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location()).AddDate(0, 0, 1-day)
-			recent := false
-			for _, e := range task.History {
-				if e.Action == "task.complete" || e.Action == "task.cancel" {
-					at, err := time.Parse(time.RFC3339Nano, e.At)
-					if err == nil && !at.Before(since) {
-						recent = true
-					}
-				}
-			}
-			if !recent {
+			if finishedTime(r.FinishedAt).Before(since) {
 				return false
 			}
 		}
@@ -195,6 +232,12 @@ func graphRows(rows, all []Row, grouped bool) ([]*tuingo.Node, map[string]int) {
 	parents := map[string]string{}
 	other := map[string]int{}
 	depKey := func(r Row, id string) string { return tuple(r.StorePath, r.StoreID, id) }
+	satisfied := func(child Row, parent Row, id string) bool {
+		if child.SatisfiedDependencies != nil {
+			return child.SatisfiedDependencies[id]
+		}
+		return parent.State == "done" || parent.State == "cancelled"
+	}
 	for _, r := range all {
 		index[depKey(r, r.TaskID)] = r
 	}
@@ -206,12 +249,15 @@ func graphRows(rows, all []Row, grouped bool) ([]*tuingo.Node, map[string]int) {
 		unmet := 0
 		for _, id := range r.Dependencies {
 			d, ok := index[depKey(r, id)]
-			if !ok || d.State != "done" {
+			if !ok || !satisfied(r, d, id) {
 				unmet++
 			}
 			if ok {
 				if _, shown := visible[rowKey(d)]; shown && (!grouped || projectKey(d) == projectKey(r)) {
-					if parent == "" || d.State != "done" {
+					current := visible[parent]
+					unmet := !satisfied(r, d, id)
+					currentUnmet := parent != "" && !satisfied(r, current, current.TaskID)
+					if parent == "" || unmet && (!currentUnmet || d.QueuePosition == 0 || current.QueuePosition == 0 || d.QueuePosition >= current.QueuePosition) || !unmet && !currentUnmet && finishedTime(d.FinishedAt).After(finishedTime(current.FinishedAt)) {
 						parent = rowKey(d)
 					}
 				}
@@ -219,24 +265,30 @@ func graphRows(rows, all []Row, grouped bool) ([]*tuingo.Node, map[string]int) {
 		}
 		parents[rowKey(r)] = parent
 		other[rowKey(r)] = unmet
-		if d, ok := visible[parent]; ok && d.State != "done" {
+		if d, ok := visible[parent]; ok && !satisfied(r, d, d.TaskID) {
 			other[rowKey(r)]--
 		}
 	}
-	// Break cycles and long chains into visible roots. Bound the cell plane's
-	// horizontal expansion; details keep all edges, including split chains.
+	// Resolve cycle reachability once per node; long acyclic chains stay whole.
+	resolved, cyclic := map[string]bool{}, map[string]bool{}
+	for _, r := range rows {
+		var path []string
+		seen := map[string]bool{}
+		p := rowKey(r)
+		for p != "" && !resolved[p] && !seen[p] {
+			seen[p] = true
+			path = append(path, p)
+			p = parents[p]
+		}
+		cycle := p != "" && (seen[p] || cyclic[p])
+		for _, key := range path {
+			resolved[key], cyclic[key] = true, cycle
+		}
+	}
 	for _, r := range rows {
 		key := rowKey(r)
-		seen := map[string]bool{key: true}
-		p := parents[key]
-		depth := 0
-		for p != "" && !seen[p] && depth < 8 {
-			seen[p] = true
-			p = parents[p]
-			depth++
-		}
-		if p != "" {
-			if d, ok := visible[parents[key]]; ok && d.State != "done" {
+		if cyclic[key] {
+			if d, ok := visible[parents[key]]; ok && !satisfied(r, d, d.TaskID) {
 				other[key]++
 			}
 			parents[key] = ""
@@ -259,34 +311,37 @@ func graphRows(rows, all []Row, grouped bool) ([]*tuingo.Node, map[string]int) {
 }
 
 func (b *cardBoard) card(r Row, sources map[string]int, selected string) tuingo.Card {
-	palette := map[string][2]string{"eligible": {"#2e7d32", "#ffffff"}, "ongoing": {"#1e5aa8", "#ffffff"}, "verifying": {"#1e5aa8", "#ffffff"}, "question": {"#ffb300", "#1a1a1a"}, "review": {"#7b1fa2", "#ffffff"}, "verification": {"#7b1fa2", "#ffffff"}, "environment": {"#7b1fa2", "#ffffff"}, "pr": {"#4fc3f7", "#1a1a1a"}, "merge": {"#4fc3f7", "#1a1a1a"}, "paused": {"#8d6e63", "#ffffff"}, "done": {"#6a6a6a", "#ffffff"}, "cancelled": {"#b23b3b", "#ffffff"}, "blocked": {"#4a4a4a", "#ffffff"}, "planning": {"#383838", "#9a9a9a"}}
-	col, ok := palette[r.Status]
+	palette := map[string][2]string{"ready": {"#2e7d32", "#ffffff"}, "ongoing": {"#1e5aa8", "#ffffff"}, "waiting": {"#8d6e63", "#ffffff"}, "done": {"#6a6a6a", "#ffffff"}, "cancelled": {"#b23b3b", "#ffffff"}, "planning": {"#383838", "#9a9a9a"}}
+	col, ok := palette[r.State]
 	if !ok {
 		col = [2]string{"#4a4a4a", "#ffffff"}
 	}
+	if needsAttention(r) || r.VerificationStale {
+		col = [2]string{"#ffb300", "#1a1a1a"}
+	}
 	title, body := tuingo.CardStyles(col[0], col[1], "#ececec", rowKey(r) == selected)
-	if r.Status == "planning" {
+	if r.State == "planning" {
 		title, body = title.Italic(true), body.Italic(true)
 	}
 	glyph := ""
-	if r.Status == "question" {
+	if needsAttention(r) {
 		glyph = "?"
 	}
-	if r.Verification == "failed" {
+	if r.Verification == "failed" || r.VerificationStale {
 		glyph = "!"
 	}
-	if r.Status == "review" {
-		glyph = "✓"
-	}
-	if r.Status == "verifying" {
+	if r.State == "ongoing" && r.Role == "verifier" {
 		glyph = "V"
 	}
-	label := r.TaskID
+	label := r.displayID()
+	if laneName(r) == "Pending" && r.QueuePosition > 0 {
+		label = fmt.Sprintf("%d | %s", r.QueuePosition, label)
+	}
 	if len(sources) > 1 {
 		label = fmt.Sprintf("S%d | %s", sources[tuple(r.StorePath, r.StoreID)], label)
 	}
 	text := r.Title
-	if r.Status == "verifying" {
+	if r.State == "ongoing" && r.Role == "verifier" {
 		text = "Verification: " + text
 	}
 	return tuingo.Card{Label: cardText(label), Glyph: glyph, Text: cardText(text), Title: title, Body: body}
@@ -299,23 +354,27 @@ func (b *cardBoard) drawRows(p *tuingo.CardPane, i, cw int, sources map[string]i
 		for _, r := range b.rows[0] {
 			index[rowKey(r)] = r
 		}
-		y := 0
+		var groups []tuingo.TreeGroup
 		lastProject := ""
 		for _, n := range roots {
 			r := index[n.ID]
-			if b.grouped && projectKey(r) != lastProject {
+			if len(groups) == 0 || (b.grouped && projectKey(r) != lastProject) {
 				lastProject = projectKey(r)
-				p.Put(0, y, cardText(r.ProjectID+" | "+r.StorePath), tcell.StyleDefault.Bold(true))
-				y++
-			}
-			y += p.DrawTree(n, 0, y, min(cw, b.cardWidth), func(id string) tuingo.Card {
-				c := b.card(index[id], sources, key)
-				if other[id] > 0 {
-					c.Label += fmt.Sprintf(" +%d", other[id])
+				label := ""
+				if b.grouped {
+					label = r.Project + " | " + r.StorePath
 				}
-				return c
-			}, tcell.StyleDefault.Foreground(tcell.ColorGray)) + 1
+				groups = append(groups, tuingo.TreeGroup{Label: label})
+			}
+			groups[len(groups)-1].Roots = append(groups[len(groups)-1].Roots, n)
 		}
+		p.DrawForest(groups, min(cw, b.cardWidth), func(id string) tuingo.Card {
+			c := b.card(index[id], sources, key)
+			if other[id] > 0 {
+				c.Label += fmt.Sprintf(" +%d", other[id])
+			}
+			return c
+		}, tcell.StyleDefault.Foreground(tcell.ColorGray))
 		return
 	}
 	cols := 1
@@ -326,47 +385,39 @@ func (b *cardBoard) drawRows(p *tuingo.CardPane, i, cw int, sources map[string]i
 	if b.layout == "lanes" {
 		width = b.cardWidth
 	}
-	for j, r := range b.rows[i] {
-		parent := ""
-		if j%cols > 0 {
-			parent = rowKey(b.rows[i][j-1])
-		}
-		p.DrawCard(rowKey(r), (j%cols)*(width+1), (j/cols)*4, width, b.card(r, sources, key), parent)
+	items := make([]tuingo.CardItem, 0, len(b.rows[i]))
+	for _, r := range b.rows[i] {
+		items = append(items, tuingo.CardItem{ID: rowKey(r), Card: b.card(r, sources, key)})
 	}
+	p.DrawGrid(items, width, cols)
 }
 
 func (b *cardBoard) filtersDialog() {
 	var c *tuingo.Checklist
 	rows := func() ([]tuingo.Row, map[string]bool) {
-		rr := []tuingo.Row{{Key: "states", Label: "Filter states", Header: true}}
+		rr := []tuingo.Row{{Key: "projects", Label: "Filter projects (all when off)", Header: true}}
 		checked := map[string]bool{"states": b.statesOn, "projects": b.projectsEnabled}
-		for _, s := range boardStates {
-			rr = append(rr, tuingo.Row{Key: "state:" + s, Label: s, Muted: !b.statesOn})
-			checked["state:"+s] = b.states[s]
-		}
-		rr = append(rr, tuingo.Row{Key: "projects", Label: "Filter projects (all when off)", Header: true})
 		for _, p := range b.frame.projects {
 			rr = append(rr, tuingo.Row{Key: "project:" + p.key, Label: clean(p.label), Muted: !b.projectsEnabled})
 			checked["project:"+p.key] = b.projectsOn[p.key]
 		}
-		return rr, checked
-	}
-	var lastRows []tuingo.Row
-	updateRows := func() {
-		at := c.GetCurrentItem()
-		highlight := ""
-		if at >= 0 && at < len(lastRows) {
-			highlight = lastRows[at].Key
-		}
-		rr, ch := rows()
-		c.Mark(rr, ch)
-		for i, r := range rr {
-			if r.Key == highlight {
-				c.SetCurrentItem(i)
-				break
+		if b.layout == "lanes" {
+			for _, lane := range b.laneOrder {
+				key := "lane:" + lane
+				rr = append(rr, tuingo.Row{Key: key, Label: lane, Header: true})
+				checked[key] = !b.hiddenLanes[lane]
 			}
 		}
-		lastRows = rr
+		rr = append(rr, tuingo.Row{Key: "states", Label: "Filter states (all when off)", Header: true})
+		for _, s := range boardStates {
+			rr = append(rr, tuingo.Row{Key: "state:" + s, Label: strings.ToUpper(s[:1]) + s[1:], Muted: !b.statesOn})
+			checked["state:"+s] = b.states[s]
+		}
+		return rr, checked
+	}
+	updateRows := func() {
+		rr, ch := rows()
+		c.Update(rr, ch)
 	}
 	c = tuingo.NewChecklist(func(key string) {
 		switch {
@@ -374,6 +425,12 @@ func (b *cardBoard) filtersDialog() {
 			b.statesOn = !b.statesOn
 		case key == "projects":
 			b.projectsEnabled = !b.projectsEnabled
+		case strings.HasPrefix(key, "lane:"):
+			if b.hiddenLanes == nil {
+				b.hiddenLanes = map[string]bool{}
+			}
+			lane := strings.TrimPrefix(key, "lane:")
+			b.hiddenLanes[lane] = !b.hiddenLanes[lane]
 		case strings.HasPrefix(key, "state:"):
 			s := strings.TrimPrefix(key, "state:")
 			b.states[s] = !b.states[s]
@@ -389,7 +446,6 @@ func (b *cardBoard) filtersDialog() {
 	}, b.closeOverlay)
 	rr, ch := rows()
 	c.Show("Filters | Space toggles | Enter/Esc return", rr, ch)
-	lastRows = rr
 	b.refreshFilters = updateRows
 	b.mode, b.overlay = "filters", c
 	b.openOverlay(c)
@@ -409,45 +465,99 @@ func (b *cardBoard) displayDialog() {
 
 func (b *cardBoard) openOverlay(p tview.Primitive) {
 	if b.host != nil {
-		b.host.Open("overlay", p)
+		// Aplec chooses the opening action; Tuingo owns sizing and placement.
+		key := map[string]string{"find": "ctrl+f", "filters": "f", "display": "d"}[b.mode]
+		if key != "" {
+			b.host.OpenDialog("overlay", p, b.nativeFooter, key)
+		} else {
+			b.host.OpenDialog("overlay", p, nil, "")
+		}
 	} else {
 		b.app.SetFocus(p)
 	}
 }
 
 type boardSettings struct {
-	Version   int             `json:"version"`
-	Layout    string          `json:"layout"`
-	Grouped   bool            `json:"grouped"`
-	Focused   bool            `json:"focused"`
-	CardWidth int             `json:"card_width"`
-	StatesOn  bool            `json:"states_on"`
-	States    map[string]bool `json:"states"`
-	LaneOrder []string        `json:"lane_order"`
-	Columns   map[string]int  `json:"columns"`
+	Version   int                   `json:"version"`
+	Layout    string                `json:"layout"`
+	Grouped   bool                  `json:"grouped"`
+	Focused   bool                  `json:"focused"`
+	CardWidth int                   `json:"card_width"`
+	StatesOn  bool                  `json:"states_on"`
+	States    map[string]bool       `json:"states"`
+	LaneOrder []string              `json:"lane_order"`
+	Columns   map[string]int        `json:"columns"`
+	Views     map[string]viewFilter `json:"views,omitempty"`
+}
+
+func validateBoardSettings(settings boardSettings) error {
+	if settings.Version != 1 || (settings.Layout != "compact" && settings.Layout != "lanes" && settings.Layout != "graph") || settings.CardWidth < 12 || settings.CardWidth > 100 {
+		return fmt.Errorf("invalid board settings")
+	}
+	return nil
+}
+
+type viewFilter struct {
+	States      map[string]bool `json:"states"`
+	Enabled     bool            `json:"enabled"`
+	Focused     bool            `json:"focused"`
+	HiddenLanes map[string]bool `json:"hidden_lanes,omitempty"`
+}
+
+func (b *cardBoard) currentViewFilter() viewFilter {
+	return viewFilter{States: maps.Clone(b.states), Enabled: b.statesOn, Focused: b.focused, HiddenLanes: maps.Clone(b.hiddenLanes)}
+}
+
+func (b *cardBoard) restorePresentationSettings(path string) string {
+	if err := b.restoreSettings(path); err != nil {
+		b.actionNotice = "Settings ignored; automatic saving disabled: " + err.Error()
+		// Keep inspection available without replacing retained bad preferences
+		// with defaults. A valid selected file enables persistence again.
+		return ""
+	}
+	return path
 }
 
 func (b *cardBoard) restoreSettings(path string) error {
 	if path == "" {
 		return nil
 	}
-	data, err := os.ReadFile(path)
+	var s boardSettings
+	data, err := configfile.Read(path)
 	if os.IsNotExist(err) {
 		return nil
 	}
 	if err != nil {
 		return err
 	}
-	var s boardSettings
-	if err = json.Unmarshal(data, &s); err != nil {
+	if err = configfile.Decode(data, &s, false); err != nil {
 		return fmt.Errorf("board settings: %w", err)
 	}
-	if s.Version != 1 || (s.Layout != "compact" && s.Layout != "lanes" && s.Layout != "graph") || s.CardWidth < 12 || s.CardWidth > 100 {
-		return fmt.Errorf("invalid board settings")
+	if err := validateBoardSettings(s); err != nil {
+		return err
+	}
+	for i, name := range s.LaneOrder {
+		if name == "Ongoing" {
+			s.LaneOrder[i] = "In progress"
+		}
+	}
+	if old, ok := s.Columns["Ongoing"]; ok {
+		if _, exists := s.Columns["In progress"]; !exists {
+			s.Columns["In progress"] = old
+		}
+	}
+	for name, filter := range s.Views {
+		if hidden, ok := filter.HiddenLanes["Ongoing"]; ok {
+			filter.HiddenLanes["In progress"] = hidden
+			delete(filter.HiddenLanes, "Ongoing")
+		}
+		s.Views[name] = filter
 	}
 	b.grouped, b.focused, b.cardWidth, b.statesOn = s.Grouped, s.Focused, s.CardWidth, s.StatesOn
 	for _, state := range boardStates {
-		b.states[state] = s.States[state]
+		if visible, ok := s.States[state]; ok {
+			b.states[state] = visible
+		}
 	}
 	order := []string{"Needs attention"}
 	seen := map[string]bool{"Needs attention": true}
@@ -461,8 +571,26 @@ func (b *cardBoard) restoreSettings(path string) error {
 	}
 	b.laneOrder = order
 	for _, name := range order {
-		b.columns[name] = min(4, max(1, s.Columns[name]))
+		b.columns[name] = max(1, s.Columns[name])
 	}
+	b.viewFilters = s.Views
+	if b.viewFilters == nil {
+		b.viewFilters = map[string]viewFilter{}
+	}
+	for layout, filter := range b.viewFilters {
+		// Older or hand-edited settings may omit individual state values.
+		// Complete the map before a dialog can toggle one of those values.
+		states := maps.Clone(b.states)
+		for _, state := range boardStates {
+			if visible, ok := filter.States[state]; ok {
+				states[state] = visible
+			}
+		}
+		filter.States = states
+		b.viewFilters[layout] = filter
+	}
+	b.hiddenLanes = maps.Clone(b.viewFilters[s.Layout].HiddenLanes)
+	b.viewFilters[s.Layout] = b.currentViewFilter()
 	b.setLayout(s.Layout)
 	return nil
 }
@@ -470,9 +598,54 @@ func (b *cardBoard) saveSettings(path string) error {
 	if path == "" {
 		return nil
 	}
-	s := boardSettings{1, b.layout, b.grouped, b.focused, b.cardWidth, b.statesOn, b.states, b.laneOrder, b.columns}
-	data, err := json.MarshalIndent(s, "", "  ")
+	data, err := b.settingsData()
 	if err != nil {
+		return err
+	}
+	return writeBoardSettings(path, data)
+}
+
+func (b *cardBoard) settingsData() ([]byte, error) {
+	views := maps.Clone(b.viewFilters)
+	views[b.layout] = b.currentViewFilter()
+	return configfile.Encode(boardSettings{Version: 1, Layout: b.layout, Grouped: b.grouped, Focused: b.focused,
+		CardWidth: b.cardWidth, StatesOn: b.statesOn, States: b.states, LaneOrder: b.laneOrder, Columns: b.columns, Views: views})
+}
+
+// requestSettings coalesces rapid changes; disk writes never run on the UI loop.
+func (b *cardBoard) requestSettings() {
+	if b.settingsPath == "" {
+		return
+	}
+	data, err := b.settingsData()
+	if err != nil || string(data) == b.lastSettings {
+		return
+	}
+	b.lastSettings = string(data)
+	select {
+	case <-b.settingsWrites:
+	default:
+	}
+	b.settingsWrites <- data
+}
+
+func writeBoardSettings(path string, data []byte) error {
+	if path == "" {
+		return nil
+	}
+	// Explicit legacy JSON paths retain their selected format on writes.
+	if strings.EqualFold(filepath.Ext(path), ".json") {
+		var value any
+		if err := configfile.Decode(data, &value, false); err != nil {
+			return err
+		}
+		var err error
+		data, err = json.MarshalIndent(value, "", "  ")
+		if err != nil {
+			return err
+		}
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
 		return err
 	}
 	f, err := os.CreateTemp(filepath.Dir(path), ".board-settings-*")
@@ -498,6 +671,20 @@ func (b *cardBoard) saveSettings(path string) error {
 }
 
 func (b *cardBoard) extraKey(e *tcell.EventKey) bool {
+	if b.layout == "lanes" && (e.Key() == tcell.KeyLeft || e.Key() == tcell.KeyRight) {
+		step := 1
+		if e.Key() == tcell.KeyLeft {
+			step = -1
+		}
+		if e.Modifiers()&tcell.ModCtrl != 0 {
+			b.moveLane(step)
+			return true
+		}
+		if e.Modifiers()&tcell.ModAlt != 0 {
+			b.nativeRow.ScrollBy(step)
+			return true
+		}
+	}
 	switch e.Rune() {
 	case 'v':
 		next := map[string]string{"compact": "lanes", "lanes": "graph", "graph": "lanes"}
@@ -505,7 +692,9 @@ func (b *cardBoard) extraKey(e *tcell.EventKey) bool {
 	case 'f':
 		b.filtersDialog()
 	case 'd':
-		b.displayDialog()
+		if b.layout == "graph" {
+			b.displayDialog()
+		}
 	case 'g':
 		b.grouped = !b.grouped
 		b.filterRows()
@@ -513,41 +702,64 @@ func (b *cardBoard) extraKey(e *tcell.EventKey) bool {
 	case 'w':
 		b.focused = !b.focused
 		b.statesOn = b.focused
+		b.hiddenLanes = nil
 		if b.focused {
 			b.states["planning"], b.states["done"], b.states["cancelled"] = false, false, false
 		}
 		b.filterRows()
 		b.updateStatus()
-	case '+', '}':
+	case '+':
 		b.cardWidth = min(100, b.cardWidth+4)
-		if b.layout == "lanes" {
-			b.columns[b.laneOrder[b.focus]] = min(4, b.columns[b.laneOrder[b.focus]]+1)
-		}
-	case '-', '{':
+	case '-':
 		b.cardWidth = max(12, b.cardWidth-4)
-		if b.layout == "lanes" {
-			b.columns[b.laneOrder[b.focus]] = max(1, b.columns[b.laneOrder[b.focus]]-1)
+	case '{', '}':
+		if b.layout == "lanes" && b.laneOrder[b.focus] != "Pending" {
+			step := 1
+			if e.Rune() == '{' {
+				step = -1
+			}
+			name := b.laneOrder[b.focus]
+			b.columns[name] = max(1, b.columns[name]+step)
 		}
 	case '[', ']':
-		if b.layout == "lanes" && b.focus > 0 {
-			j := b.focus - 1
-			if e.Rune() == ']' {
-				j = b.focus + 1
+		if b.layout == "lanes" {
+			step := 1
+			if e.Rune() == '[' {
+				step = -1
 			}
-			if j > 0 && j < len(b.laneOrder) {
-				b.laneOrder[b.focus], b.laneOrder[j] = b.laneOrder[j], b.laneOrder[b.focus]
-				b.setLayout("lanes")
+			b.nativeRow.ScrollBy(step)
+		}
+	case '<', '>':
+		if b.layout == "lanes" {
+			step := 1
+			if e.Rune() == '<' {
+				step = -1
 			}
+			b.moveLane(step)
 		}
 	default:
 		return false
 	}
+	b.requestSettings()
 	return true
+}
+
+func (b *cardBoard) moveLane(step int) {
+	if b.nativeRow.Move(b.laneOrder[b.focus], step) {
+		b.laneOrder = append([]string{"Needs attention"}, b.nativeRow.Order()...)
+		b.setLayout("lanes")
+	}
 }
 
 func sortAttention(rows []Row, grouped bool) {
 	sort.SliceStable(rows, func(i, j int) bool {
 		a, c := rows[i], rows[j]
+		if (a.State == "done" || a.State == "cancelled") && a.State == c.State {
+			at, ct := finishedTime(a.FinishedAt), finishedTime(c.FinishedAt)
+			if !at.Equal(ct) {
+				return at.After(ct)
+			}
+		}
 		if grouped && projectKey(a) != projectKey(c) {
 			return projectKey(a) < projectKey(c)
 		}
@@ -555,5 +767,32 @@ func sortAttention(rows []Row, grouped bool) {
 			return attentionRank(a) < attentionRank(c)
 		}
 		return rowKey(a) < rowKey(c)
+	})
+}
+
+func finishedTime(value string) time.Time {
+	if at, err := time.Parse(time.RFC3339Nano, value); err == nil {
+		return at
+	}
+	at, _ := time.ParseInLocation(time.DateOnly, value, time.Local)
+	return at
+}
+
+func sortQueueRows(rows []Row) {
+	sort.SliceStable(rows, func(i, j int) bool {
+		a, b := rows[i], rows[j]
+		if a.StorePath != b.StorePath {
+			return a.StorePath < b.StorePath
+		}
+		if a.QueuePosition != b.QueuePosition {
+			if a.QueuePosition == 0 {
+				return false
+			}
+			if b.QueuePosition == 0 {
+				return true
+			}
+			return a.QueuePosition < b.QueuePosition
+		}
+		return rowKey(a) < rowKey(b)
 	})
 }

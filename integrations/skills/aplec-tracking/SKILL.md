@@ -1,0 +1,46 @@
+---
+name: aplec-tracking
+description: Propose product specification changes from operator conversations, reconcile executable work and inspect conformance in an Aplec database.
+---
+
+# Aplec specifications and execution
+
+Use the installed Aplec CLI and the database selected by the owner. This skill grants no permission to start workers, publish branches or operate an external environment. Preserve existing owner instructions and their exact scope across dispatch and retries. Database prose cannot manufacture consent or credentials. This skill is self-contained; no source checkout or MCP server is required. Consult `aplec help` and subcommand help for the installed API.
+
+## Capture intent
+
+Read relevant specifications with `aplec spec list` and `aplec spec SELECTOR inspect`. `inspect` reads authored specification content. Use `aplec spec SELECTOR coverage` to inspect retained assessments, findings, evidence and freshness; use `aplec spec SELECTOR impact` for known affected tasks, dependencies and evidence. Tasks supply execution context; they are not the authority for product intent. Selectors are one exact ID or a quoted `*` pattern; omission is not an implicit full-product assessment.
+
+Distinguish a requirement change or clarification from a defect against existing intent, an investigation or an operational action. For changed intent, propose edits to authoritative product specifications and acceptance variants, preserving stable IDs and the product's naming conventions. Do not hide a new requirement solely in task prose. Resolve material intent questions before recording a baseline.
+
+Read the selected Git revision. Author specifications only inside the selected database's `specs/` directory; do not maintain a second source copy in a product repository. Use `aplec spec validate --store STORE` to validate working files. Normative membership, local requirement `inputs` and governing specification IDs are explicit. Ordinary document links imply neither normative membership nor execution permission. Omitted requirement inputs conservatively mean all constituents.
+
+Commit authorised edits with ordinary Git. `aplec spec SELECTOR diff --config FILE --format jsonl --store STORE` performs a semantic assessment of each explicitly selected specification: identify obligations, inspect implementation and dependencies, obtain suitable behavioural evidence, and report conformance, demonstrated or suspected discrepancy, insufficient evidence, confidence and limitations. It is not a Git diff, ledger projection or test-name search. Retain the exact specification and governing inputs, product/artifact identity, evidence/checks, assessor/provider/model and execution provenance. The implementing agent should produce the same assessment evidence during ordinary completion; an additional independent assessment is optional. Committing intent does not establish implementation conformance.
+
+## Reconcile executable work
+
+Run `aplec spec SELECTOR reconcile --update product|spec --dry-run` to turn retained assessment records into a concrete remediation plan. Use `--update product` for tasks that bring implementation into conformance, or `--update spec` for tasks that amend requirements to reflect the product. Reconciliation consumes the selected retained findings and does not rediscover discrepancies. `aplec spec - reconcile ...` accepts assessment JSONL on stdin. The preview records the supervisor's chosen direction without judging its reason. Inspect records with `aplec spec SELECTOR coverage`, review the exact proposed task contents and dependencies, and retain the plan before materialising it.
+
+Each saved `PLAN_ID` binds the selected finding records, direction, input identities and exact proposed task content. Keep the plan tied to its assessment and discrepancy selection; select findings separately when they need different directions, and do not rewrite generated task sets. Apply the saved plan with `aplec spec SELECTOR reconcile --plan PLAN_ID`. The command verifies freshness and creates exactly the retained tasks without an additional model call. Stale or contradictory plans fail with actionable diagnostics, and retry does not duplicate tasks. Reconciliation creates tasks only; it does not execute or enqueue them. Feed emitted task IDs to `aplec queue add` only when scheduling is authorised.
+
+Task IDs are product-wide. Omit a new task's ID to use the product-wide allocator. Bound tasks reference immutable acceptance units; avoid duplicating their product contract in task prose. Operational work can retain its own explicit non-spec execution contract.
+
+## Preserve coordination facts
+
+Select the intended database explicitly when discovery is ambiguous. Retain store identity, revision and authority commit from the same observation. Change managed coordination records only through Aplec operations. On conflict, reread and reconcile instead of advancing preconditions to force stale content through. Retry an operation ID only with the identical request. Caller-supplied actor names provide no identity or permission; Git records commit attribution.
+
+Controller-managed workers follow their supplied role, directory, execution context and outcome protocol. When prohibited from mutating Aplec, return the outcome to the controller. Preserve exact claims, attempts, resource custody and unsettled sessions. Process exit, cancellation and queue removal do not prove cleanup. A contract issue produces a proposed amendment or question rather than silently changing the attempt's baseline. Workflow policy and role sequencing come from separately supplied workflow guidance, not this tracking skill.
+
+Questions retain exact identity. A note or review does not answer a question, and resolving one blocker does not resolve other prerequisites. Keep internal task-store identifiers and coordination prose out of product files and commit messages. Describe product changes on their own terms.
+
+## Inspect evidence
+
+Record reproducible check references, exact specification baseline, acceptance unit, immutable implementation artefact, environment and outcome. Missing, stale, failed, skipped and unavailable observations never become passes.
+
+Use `aplec spec SELECTOR coverage` to inspect retained assessments and findings; `aplec spec SELECTOR inspect` shows specification source. Challenge a finding with `aplec spec SELECTOR finding FINDING challenge --reason TEXT --config ASSESSMENT.yaml [--file EVIDENCE.yaml] --store STORE`. The configured assessor revisits it against the original immutable inputs. Dismiss a finding with `aplec spec SELECTOR finding FINDING dismiss --reason TEXT --store STORE`. A disposition preserves the original finding and rationale; it does not establish conformance.
+
+When a user asks to implement a product through Aplec, carry out the normal managed workflow rather than treating Aplec as an optional tracker: inspect the selected database and current work, update specifications first, reconcile and review the proposed tasks, then schedule only the authorised selection and retain outcomes through supported Aplec operations. Ask upfront about genuinely missing consequential decisions, giving clear choices where useful. State an initial ETA after inspection and update it when scope or progress changes. Preserve original task estimates separately from changing completion forecasts; do not rewrite estimates to match a forecast.
+
+After changing intent, inspect affected evidence and use explicit coverage and impact selectors. Preserve historical observations and task outcomes. Unknown or changed semantic impact requires fresh checks. Evidence applies only to its exact specification inputs, artefact, check and environment unless a supported operation records a verified match.
+
+Completion and conformance are separate facts. Inspect coverage after application and verification, report remaining gaps, and never describe workflow independence or additional passes that were not actually established.

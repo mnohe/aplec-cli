@@ -3,10 +3,15 @@
 package runner
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"syscall"
 )
+
+func lockContended(err error) bool {
+	return errors.Is(err, syscall.Errno(32)) || errors.Is(err, syscall.Errno(33))
+}
 
 // A nonshared Windows handle is an OS-held lock, released even after a crash.
 func acquireLock(path string) (*os.File, error) {

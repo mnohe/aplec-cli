@@ -1,16 +1,16 @@
 package console
 
 import (
-	"aplec/internal/core"
 	"context"
 	"encoding/json"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"sort"
-	"strings"
 	"time"
 
 	"github.com/gdamore/tcell/v2"
+	"github.com/mnohe/aplec/internal/core"
 	"github.com/mnohe/tuingo"
 	"github.com/rivo/tview"
 )
@@ -18,9 +18,9 @@ import (
 // Keys are encoded tuples, including the absolute source path. A restored copy
 // with the same StoreID is still a separate authority.
 func tuple(parts ...string) string { b, _ := json.Marshal(parts); return string(b) }
-func rowKey(r Row) string          { return tuple(r.StorePath, r.StoreID, r.ProjectID, r.TaskID) }
-func projectKey(r Row) string      { return tuple(r.StorePath, r.StoreID, r.ProjectID) }
-func uiText(s string) string       { return tview.Escape(clean(s)) }
+func rowKey(r Row) string          { return tuple(r.StorePath, r.StoreID, r.TaskID) }
+func projectKey(r Row) string      { return tuple(r.StorePath, r.StoreID, r.Project) }
+func uiText(s string) string       { return tuingo.Literal(clean(s)) }
 
 // Tuingo 1.0 counts grapheme widths. Preserve Unicode while removing terminal
 // controls; card text is literal cell content rather than tview markup.
@@ -37,32 +37,22 @@ type boardFrame struct {
 
 // Render on demand from the full snapshot that supplied the selected row.
 // Neither opening nor refreshing details opens another database connection.
-func (f boardFrame) detail(key string) (string, bool) {
+func (f boardFrame) detailBlocks(key string) ([]tuingo.Block, bool) {
 	for _, r := range f.view.Tasks {
 		if rowKey(r) != key {
 			continue
 		}
 		snap, ok := f.snapshots[tuple(r.StorePath, r.StoreID)]
 		if !ok || snap.StoreID != r.StoreID {
-			return "", false
+			return nil, false
 		}
 		task, ok := snap.Tasks[r.TaskID]
-		if !ok || task.ID != r.TaskID || task.ProjectID != r.ProjectID {
-			return "", false
+		if !ok || task.ID != r.TaskID || task.Project != r.Project {
+			return nil, false
 		}
-		var text strings.Builder
-		text.WriteString("Recent history (latest eight; wrapped comments):\n")
-		for _, event := range task.History[max(0, len(task.History)-8):] {
-			fmt.Fprintf(&text, "%s | %s | %s\n  %s\n", clean(event.At), clean(event.Action), clean(event.ActorID), clean(event.Reason))
-		}
-		text.WriteString("\nSnapshot details and evidence:\n")
-		if err := RenderTask(&text, r.StorePath, snap, task); err != nil {
-			return "", false
-		}
-		// RenderTask cleans individual fields and supplies trusted newlines.
-		return tview.Escape(text.String()), true
+		return renderBoardDetails(r, snap, task), true
 	}
-	return "", false
+	return nil, false
 }
 
 func readBoardFrame(paths []string, filters Filters) (boardFrame, error) {
@@ -71,13 +61,13 @@ func readBoardFrame(paths []string, filters Filters) (boardFrame, error) {
 	v, err := snapshotFiltered(paths, filters, func(path string, snap core.Snapshot) {
 		source++
 		f.snapshots[tuple(path, snap.StoreID)] = snap
-		for _, p := range snap.Projects {
-			if !(Filters{Projects: filters.Projects}).matches(Row{ProjectID: p.ID}) {
+		for group := range snap.Groupings() {
+			if !(Filters{Projects: filters.Projects}).matches(Row{Project: group}) {
 				continue
 			}
 			f.projects = append(f.projects, boardProject{
-				tuple(path, snap.StoreID, p.ID),
-				fmt.Sprintf("Source %d (%s) | %s | ID %s | %s | %s", source, filepath.Base(path), p.ID, snap.StoreID, p.Title, path),
+				tuple(path, snap.StoreID, group),
+				fmt.Sprintf("Source %d (%s) | %s | ID %s | %s", source, filepath.Base(path), group, snap.StoreID, path),
 			})
 		}
 	})
@@ -94,9 +84,9 @@ type boardResult struct {
 	err   error
 }
 type cardBoard struct {
-	*tview.Box
-	app                             *tview.Application
-	header, status                  *tview.TextView
+	*tuingo.BoardScreen
+	app *tview.Application
+
 	panes                           []*tuingo.CardPane
 	rows                            [][]Row
 	layout                          string
@@ -105,28 +95,32 @@ type cardBoard struct {
 	cardWidth                       int
 	grouped, focused, statesOn      bool
 	states, projectsOn              map[string]bool
+	hiddenLanes                     map[string]bool
 	projectsEnabled                 bool
 	host                            *tuingo.Host
 	nativeRow                       *tuingo.LaneRow
 	tabs                            *tuingo.Tabs
 	nativeFooter                    *tuingo.Footer
-	logResults                      chan boardLogResult
-	logSeq                          uint64
-	logBusy                         bool
-	logPendingKey                   string
 	refreshFilters                  func()
-	logContext                      context.Context
-	logCancel                       context.CancelFunc
-	logFinished                     chan struct{}
-	logReader                       boardLogReader
 	frame                           boardFrame
 	project, query, mode, detailKey string
+	detailActions                   []tuingo.Key
 	focus                           int
 	overlay                         tview.Primitive
 	refresh                         chan struct{}
 	results                         chan boardResult
 	load                            func() (boardFrame, error)
 	lastError                       error
+	tools                           BoardTools
+	actionResults                   chan toolResult
+	actionNotice                    string
+	actionBusy                      bool
+	actionContext                   context.Context
+	viewFilters                     map[string]viewFilter
+	viewMemory                      map[string]tuingo.ViewState
+	settingsPath                    string
+	settingsWrites                  chan []byte
+	lastSettings                    string
 }
 
 // RunBoard is a bounded, read-only committed snapshot browser. No file watcher or
@@ -137,50 +131,99 @@ func RunBoard(ctx context.Context, paths []string, interval time.Duration, filte
 
 // Settings are optional presentation state, separate from datastore authority.
 func RunBoardWithSettings(ctx context.Context, paths []string, interval time.Duration, filters Filters, settings string) error {
+	return RunBoardSources(ctx, func() ([]string, error) { return paths, nil }, interval, filters, settings)
+}
+func RunBoardSources(ctx context.Context, sources func() ([]string, error), interval time.Duration, filters Filters, settings string) error {
+	return RunBoardSourcesWithTools(ctx, sources, interval, filters, settings, DefaultBoardTools())
+}
+
+// RunBoardSourcesWithTools adds explicitly configured local inspection commands.
+func RunBoardSourcesWithTools(ctx context.Context, sources func() ([]string, error), interval time.Duration, filters Filters, settings string, tools BoardTools) error {
 	if err := filters.Validate(); err != nil {
 		return err
 	}
 	if interval <= 0 {
 		return fmt.Errorf("interval must be a positive duration")
 	}
-	load := func() (boardFrame, error) { return readBoardFrame(paths, filters) }
+	load := func() (boardFrame, error) {
+		paths, e := sources()
+		if e != nil {
+			return boardFrame{}, e
+		}
+		if settings != "" {
+			if _, e = validateSettingsPath(settings, paths); e != nil {
+				return boardFrame{}, e
+			}
+		}
+		return readBoardFrame(paths, Filters{})
+	}
 	f, err := load()
 	if err != nil {
 		return err
 	}
 	b := newCardBoard(f, load)
+	b.tools = tools
 	b.taskctlDefaults()
 	if settings != "" {
-		settings, err = validateSettingsPath(settings, paths)
+		settings, err = resolvedSettingsPath(settings)
 		if err != nil {
 			return err
 		}
-		if err := b.restoreSettings(settings); err != nil {
-			return err
-		}
+		settings = b.restorePresentationSettings(settings)
 	}
+	b.settingsPath = settings
 	// The loaded dataset already applies explicit CLI states. A focused-history
 	// preset must not hide that requested dataset again (for example --state done).
 	if len(filters.States) > 0 {
 		b.focused, b.statesOn = false, false
+		b.statesOn = true
+		for state := range b.states {
+			b.states[state] = false
+		}
+		for _, state := range filters.States {
+			if state == "paused" {
+				state = "waiting"
+			}
+			b.states[state] = true
+		}
+		b.viewFilters["lanes"], b.viewFilters["graph"] = b.currentViewFilter(), b.currentViewFilter()
+		b.filterRows()
+		b.updateStatus()
+	}
+	if len(filters.Projects) > 0 {
+		b.projectsEnabled = true
+		for _, r := range f.view.Tasks {
+			b.projectsOn[projectKey(r)] = (Filters{Projects: filters.Projects}).matches(r)
+		}
 		b.filterRows()
 		b.updateStatus()
 	}
 	if err := b.run(ctx, interval); err != nil {
 		return err
 	}
+	if settings != "" {
+		paths, e := sources()
+		if e != nil {
+			return e
+		}
+		if _, e = validateSettingsPath(settings, paths); e != nil {
+			return e
+		}
+	}
 	return b.saveSettings(settings)
 }
 
 func newCardBoard(f boardFrame, load func() (boardFrame, error)) *cardBoard {
 	tuingo.RoundedTheme()
-	b := &cardBoard{Box: tview.NewBox(), app: tview.NewApplication(),
-		header: tview.NewTextView().SetDynamicColors(true).SetWrap(false), status: tview.NewTextView().SetDynamicColors(true),
-		refresh: make(chan struct{}, 1), results: make(chan boardResult, 1), load: load}
+	b := &cardBoard{BoardScreen: tuingo.NewBoardScreen(nil), app: tview.NewApplication(),
+		refresh: make(chan struct{}, 1), results: make(chan boardResult, 1), load: load,
+		tools: DefaultBoardTools(), actionResults: make(chan toolResult, 4), actionContext: context.Background()}
+	b.viewFilters = map[string]viewFilter{}
+	b.viewMemory = map[string]tuingo.ViewState{}
+	b.settingsWrites = make(chan []byte, 1)
 	b.layout, b.cardWidth = "compact", 32
 	b.nativeRow = tuingo.NewLaneRow(30, "Needs attention")
-	b.tabs, b.nativeFooter = tuingo.NewTabs(), tuingo.NewFooter()
-	b.logResults = make(chan boardLogResult, 4)
+	b.tabs, b.nativeFooter = b.Tabs, b.Footer
 	b.laneOrder = append([]string{}, stateLanes...)
 	b.columns, b.states, b.projectsOn = map[string]int{}, map[string]bool{}, map[string]bool{}
 	for _, state := range boardStates {
@@ -193,18 +236,33 @@ func newCardBoard(f boardFrame, load func() (boardFrame, error)) *cardBoard {
 		b.projectsOn[project.key] = true
 	}
 	for _, title := range []string{"Work / pending", "Active / waiting", "Finished"} {
-		b.panes = append(b.panes, newBoardPane(title))
+		b.panes = append(b.panes, b.newPane(title, len(b.panes)))
 	}
 	b.rows = make([][]Row, len(b.panes))
+	b.configureBody()
 	b.apply(boardResult{frame: f})
-	b.host = tuingo.NewHost(b.app, b)
+	b.host = tuingo.NewHost(b.app, b).SetDialogColors(tcell.GetColor("#7aa2f7"), tcell.GetColor("#7aa2f7"))
 	b.app.SetRoot(b.host, true).SetFocus(b.panes[0]).SetInputCapture(b.key)
 	return b
 }
 
 func (b *cardBoard) run(ctx context.Context, interval time.Duration) error {
 	ctx, cancel := context.WithCancel(ctx)
-	b.logContext = ctx
+	b.actionContext = ctx
+	persistenceDone := make(chan struct{})
+	go func() {
+		defer close(persistenceDone)
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case data := <-b.settingsWrites:
+				if err := writeBoardSettings(b.settingsPath, data); err != nil {
+					b.reportTool(toolResult{notice: "Could not save board settings: " + err.Error()})
+				}
+			}
+		}
+	}()
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
@@ -229,14 +287,9 @@ func (b *cardBoard) run(ctx context.Context, interval time.Duration) error {
 	}()
 	defer func() {
 		cancel()
-		if b.logCancel != nil {
-			b.logCancel()
-		}
 		b.app.Stop()
 		<-done
-		if b.logFinished != nil {
-			<-b.logFinished
-		}
+		<-persistenceDone
 	}()
 	return b.app.Run()
 }
@@ -261,12 +314,14 @@ func (b *cardBoard) apply(result boardResult) {
 	selected := b.panes[b.focus].Selected()
 	chooserKey := ""
 	if b.mode == "projects" {
-		index := b.overlay.(*tview.List).GetCurrentItem()
-		if index > 0 && index <= len(b.frame.projects) {
-			chooserKey = b.frame.projects[index-1].key
-		}
+		chooserKey = b.overlay.(*tuingo.Selection).Selected()
 	}
 	b.frame, b.lastError = result.frame, nil
+	for _, project := range b.frame.projects {
+		if _, known := b.projectsOn[project.key]; !known {
+			b.projectsOn[project.key] = true
+		}
+	}
 	if b.project != "" {
 		found := false
 		for _, p := range b.frame.projects {
@@ -288,17 +343,28 @@ func (b *cardBoard) apply(result boardResult) {
 		}
 	}
 	if b.mode == "details" {
-		if text, ok := b.frame.detail(b.detailKey); ok {
-			b.overlay.(*tview.TextView).SetText(text)
+		if blocks, ok := b.frame.detailBlocks(b.detailKey); ok {
+			view := b.overlay.(*tuingo.TextBox)
+			keys := b.detailKeys(b.detailKey)
+			if !slices.Equal(keys, b.detailActions) {
+				view.ShowBlocks("Task details", blocks, keys, "")
+				b.detailActions = keys
+			} else {
+				view.SetBlocks(blocks)
+			}
 		} else {
 			b.closeOverlay()
 		}
 	} else if b.mode == "projects" {
 		b.chooseProjectAt(chooserKey)
+	} else if b.mode == "chats" {
+		if _, _, _, err := b.frame.selectedTask(b.detailKey); err != nil {
+			b.closeOverlay()
+		}
 	} else if b.mode == "filters" && b.refreshFilters != nil {
 		b.refreshFilters()
-	} else if b.mode == "logs" {
-		b.readLogs(b.detailKey)
+	} else if b.mode == "find" {
+		b.overlay.(*tuingo.Finder).Refresh()
 	}
 	if b.mode == "" {
 		b.app.SetFocus(b.panes[b.focus])
@@ -307,31 +373,26 @@ func (b *cardBoard) apply(result boardResult) {
 }
 
 func (b *cardBoard) filterRows() {
-	old := make([]string, len(b.panes))
-	for i, p := range b.panes {
-		old[i] = p.Selected()
-	}
 	b.rows = make([][]Row, len(b.panes))
 	for _, r := range b.frame.view.Tasks {
-		if !b.visible(r) {
-			continue
+		if b.visible(r) {
+			i := b.rowPane(r)
+			b.rows[i] = append(b.rows[i], r)
 		}
-		i := b.rowPane(r)
-		b.rows[i] = append(b.rows[i], r)
 	}
 	if b.layout != "compact" || b.grouped {
 		for i := range b.rows {
-			sortAttention(b.rows[i], b.grouped)
+			workflow := slices.ContainsFunc(b.rows[i], func(row Row) bool { return row.SpecificationState != "" })
+			if b.layout == "lanes" && (b.laneOrder[i] == "Pending" || workflow && (b.laneOrder[i] == "Needs attention" || b.laneOrder[i] == "In progress")) {
+				sortQueueRows(b.rows[i])
+			} else {
+				sortAttention(b.rows[i], b.grouped)
+			}
 		}
 	}
-	// Rebuild rectangle identities immediately so selection cannot refer to a
-	// disappeared row between an update and the next screen draw.
-	for i, p := range b.panes {
-		p.Clear()
-		for j, r := range b.rows[i] {
-			p.Place(rowKey(r), 0, j*4, 4, 3, "")
-		}
-		p.Select(old[i])
+	// Reconcile identities before the next key can reach a disappeared card.
+	for _, p := range b.panes {
+		p.Render()
 	}
 	if b.layout == "lanes" {
 		shown := b.shownPanes()
@@ -344,167 +405,13 @@ func (b *cardBoard) filterRows() {
 		if !found {
 			b.focus = shown[0]
 		}
+		b.nativeRow.Reveal(b.laneOrder[b.focus])
 	}
 }
 
-func (b *cardBoard) updateStatus() {
-	var s strings.Builder
-	if b.lastError != nil {
-		fmt.Fprintf(&s, "REFRESH ERROR (retained snapshot): %s\n", uiText(b.lastError.Error()))
-	}
-	s.WriteString("Tab panes  arrows move  Enter details  L logs  v view  f filters  d display  g grouping  w focused  p projects  / search  r refresh  ? help  q quit\n")
-	count := 0
-	for _, rows := range b.rows {
-		count += len(rows)
-	}
-	fmt.Fprintf(&s, "Search: %s | %d matching tasks | view %s | states %t | projects %t | focused %t\n", uiText(b.query), count, b.layout, b.statesOn, b.projectsEnabled, b.focused)
-	for _, st := range b.frame.view.Stores {
-		fmt.Fprintf(&s, "Source: %s | ID %s | revision %d\n", uiText(st.Path), uiText(st.StoreID), st.Revision)
-	}
-	if key := b.panes[b.focus].Selected(); key != "" {
-		for _, r := range b.rows[b.focus] {
-			if rowKey(r) == key {
-				fmt.Fprintf(&s, "Selected: %s | %s | %s / %s", uiText(r.StorePath), uiText(r.StoreID), uiText(r.ProjectID), uiText(r.TaskID))
-			}
-		}
-	}
-	b.status.SetText(s.String())
-	label := "All qualified projects"
-	for _, p := range b.frame.projects {
-		if p.key == b.project {
-			label = p.label
-		}
-	}
-	heading := "Read-only board (" + b.layout + ") | " + uiText(label)
-	if b.lastError != nil {
-		heading = "REFRESH ERROR (retained snapshot) | " + heading
-	}
-	if key := b.panes[b.focus].Selected(); key != "" {
-		for _, r := range b.rows[b.focus] {
-			if rowKey(r) != key {
-				continue
-			}
-			for i, st := range b.frame.view.Stores {
-				if st.Path == r.StorePath && st.StoreID == r.StoreID {
-					heading += fmt.Sprintf("\nID %s | revision %d | Source %d (%s) | %s / %s", uiText(st.StoreID), st.Revision, i+1, uiText(filepath.Base(st.Path)), uiText(r.ProjectID), uiText(r.TaskID))
-				}
-			}
-		}
-	}
-	b.header.SetText(heading)
-}
-
-func (b *cardBoard) HasFocus() bool {
-	if b.overlay != nil && b.overlay.HasFocus() {
-		return true
-	}
-	for _, p := range b.panes {
-		if p.HasFocus() {
-			return true
-		}
-	}
-	return b.Box.HasFocus()
-}
-
-func (b *cardBoard) Focus(delegate func(tview.Primitive)) {
-	if b.overlay != nil {
-		delegate(b.overlay)
-	} else {
-		delegate(b.panes[b.focus])
-	}
-}
-
-func (b *cardBoard) InputHandler() func(*tcell.EventKey, func(tview.Primitive)) {
-	return func(e *tcell.EventKey, focus func(tview.Primitive)) {
-		if b.overlay != nil {
-			if handler := b.overlay.InputHandler(); handler != nil {
-				handler(e, focus)
-			}
-		}
-	}
-}
-
-func (b *cardBoard) Draw(screen tcell.Screen) {
-	if b.layout != "compact" {
-		b.nativeDraw(screen)
-		return
-	}
-	x, y, w, h := b.GetRect()
-	if w <= 0 || h <= 0 {
-		return
-	}
-	b.header.SetRect(x, y, w, min(2, h))
-	b.header.Draw(screen)
-	footer := min(6, max(0, h-2))
-	bodyY, bodyH := y+min(2, h), max(0, h-2-footer)
-	left := w * 3 / 5
-	sources := make(map[string]int, len(b.frame.view.Stores))
-	for i, st := range b.frame.view.Stores {
-		sources[tuple(st.Path, st.StoreID)] = i + 1
-	}
-	for i, p := range b.panes {
-		px, py, pw, ph := x, bodyY, left, bodyH
-		if b.layout == "graph" {
-			pw = w
-		} else if b.layout == "lanes" {
-			shown := max(1, w/max(18, b.cardWidth+2))
-			start := max(1, b.focus-shown+2)
-			position := -1
-			if i == 0 {
-				position = 0
-			} else if i >= start && i < start+max(0, shown-1) {
-				position = i - start + 1
-			}
-			if shown == 1 {
-				if i == b.focus {
-					position = 0
-				} else {
-					position = -1
-				}
-			}
-			pw = max(1, w/shown)
-			px = x + position*pw
-			if position < 0 {
-				p.SetRect(x, bodyY, 0, 0)
-				continue
-			}
-		} else if i > 0 {
-			px, pw, ph = x+left, w-left, bodyH/2
-			if i == 2 {
-				py, ph = bodyY+bodyH/2, bodyH-bodyH/2
-			}
-		}
-		p.SetRect(px, py, max(0, pw), max(0, ph))
-		key := p.Selected()
-		p.Clear()
-		_, _, inner, _ := p.GetInnerRect()
-		cw := max(4, inner) // DrawCard truncation panics below four columns.
-		b.drawRows(p, i, cw, sources, key)
-		if len(b.rows[i]) == 0 {
-			p.Put(0, 0, "No tasks.", tcell.StyleDefault)
-		}
-		p.Select(key)
-		p.Reveal()
-		if pw > 0 && ph > 0 {
-			p.Draw(screen)
-		}
-	}
-	b.status.SetRect(x, y+h-footer, w, footer)
-	b.status.Draw(screen)
-	if b.overlay != nil && b.host == nil {
-		b.overlay.SetRect(x, bodyY, w, max(0, h-min(2, h)-min(footer, 2)))
-		b.overlay.Draw(screen)
-	}
-}
+func (b *cardBoard) updateStatus() { b.updateChrome(); b.requestSettings() }
 
 func (b *cardBoard) closeOverlay() {
-	if b.mode == "logs" {
-		b.logSeq++
-		b.logPendingKey = ""
-		if b.logCancel != nil {
-			b.logCancel()
-		}
-	}
 	if b.host != nil {
 		b.host.Close("overlay")
 	}
@@ -514,66 +421,70 @@ func (b *cardBoard) closeOverlay() {
 
 func (b *cardBoard) showDetails() {
 	key := b.panes[b.focus].Selected()
-	text, ok := b.frame.detail(key)
+	b.showDetailsFor(key)
+}
+
+func (b *cardBoard) showDetailsFor(key string) {
+	blocks, ok := b.frame.detailBlocks(key)
 	if !ok {
 		return
 	}
-	v := tview.NewTextView().SetDynamicColors(true).SetScrollable(true).SetWrap(true).SetText(text)
-	v.SetBorder(true).SetTitle(" Snapshot details | arrows/PgUp/PgDn scroll | Esc return ")
+	v := tuingo.NewTextBox(b.detailAction, b.closeOverlay)
+	b.detailActions = b.detailKeys(key)
+	v.ShowBlocks("Task details", blocks, b.detailActions, "")
 	b.mode, b.detailKey, b.overlay = "details", key, v
 	b.openOverlay(v)
 }
 
-func (b *cardBoard) chooseProject() {
-	b.chooseProjectAt(b.project)
-}
+func (b *cardBoard) chooseProject() { b.chooseProjectAt(b.project) }
 
 func (b *cardBoard) chooseProjectAt(highlight string) {
-	l := tview.NewList().ShowSecondaryText(false)
-	l.SetBorder(true).SetTitle(" Qualified projects | Enter select | Esc return ")
-	selectProject := func(key string) func() {
-		return func() { b.project = key; b.filterRows(); b.closeOverlay(); b.updateStatus() }
+	l := tuingo.NewSelection(func(key string) {
+		b.project = key
+		b.filterRows()
+		b.closeOverlay()
+		b.updateStatus()
+	}, b.closeOverlay)
+	options := []tuingo.Option{{Key: "", Label: "All qualified projects"}}
+	for _, p := range b.frame.projects {
+		options = append(options, tuingo.Option{Key: p.key, Label: p.label})
 	}
-	l.AddItem("All qualified projects", "", 0, selectProject(""))
-	for i, p := range b.frame.projects {
-		l.AddItem(uiText(p.label), "", 0, selectProject(p.key))
-		if p.key == highlight {
-			l.SetCurrentItem(i + 1)
-		}
-	}
+	l.Show("Qualified projects", options, highlight)
 	b.mode, b.overlay = "projects", l
 	b.openOverlay(l)
 }
 
 func (b *cardBoard) search() {
-	input := tview.NewInputField().SetLabel("ID/title: ").SetText(b.query)
-	input.SetAcceptanceFunc(func(text string, _ rune) bool { return text == clean(text) })
-	input.SetBorder(true).SetTitle(" Search | Enter apply | Esc cancel | empty clears ")
-	input.SetDoneFunc(func(key tcell.Key) {
-		if key == tcell.KeyEnter {
-			b.query = clean(input.GetText())
+	input := tuingo.Prompt("ID/title (empty clears)", func(answer string, ok bool) {
+		if ok {
+			b.query = clean(answer)
 			b.filterRows()
-			b.closeOverlay()
 			b.updateStatus()
 		}
-	})
+		b.closeOverlay()
+	}).SetAllowEmpty(true).SetText(b.query)
+	input.SetAcceptanceFunc(func(text string, _ rune) bool { return text == clean(text) })
 	b.mode, b.overlay = "search", input
 	b.openOverlay(input)
 }
-
 func (b *cardBoard) key(e *tcell.EventKey) *tcell.EventKey {
 	if e.Key() == tcell.KeyF23 {
 		select {
-		case result := <-b.logResults:
-			b.logBusy = false
-			if b.mode == "logs" && result.seq == b.logSeq && result.key == b.detailKey {
-				b.overlay.(*tview.TextView).SetText(result.text)
+		case result := <-b.actionResults:
+			b.actionNotice = result.notice
+			if result.complete {
+				b.actionBusy = false
 			}
-			pending := b.logPendingKey
-			b.logPendingKey = ""
-			if pending != "" && b.mode == "logs" {
-				b.readLogs(b.detailKey)
+			if result.chooseChat && result.key == b.detailKey {
+				b.chatMenu()
 			}
+			if result.closeKey != "" && b.detailKey == result.closeKey {
+				b.closeOverlay()
+			}
+			if result.request != nil {
+				b.applyOperatorRequest(result.key, result.row, *result.request)
+			}
+			b.updateStatus()
 		default:
 		}
 		return nil
@@ -590,90 +501,63 @@ func (b *cardBoard) key(e *tcell.EventKey) *tcell.EventKey {
 		b.app.Stop()
 		return nil
 	}
-	if e.Key() == tcell.KeyEscape && b.mode != "" {
-		b.closeOverlay()
-		return nil
-	}
-	if e.Rune() == 'L' && (b.mode == "" || b.mode == "details" || b.mode == "logs") {
-		b.showLogs()
-		return nil
-	}
-	if b.mode == "search" {
-		return e
-	}
-	if e.Rune() == 'q' {
-		b.app.Stop()
-		return nil
-	}
-	if e.Rune() == 'r' {
+	// Refresh is application work; all other modal interaction belongs to Tuingo.
+	if e.Rune() == 'r' && b.mode != "search" && b.mode != "find" && b.mode != "action-input" {
 		select {
 		case b.refresh <- struct{}{}:
 		default:
 		}
 		return nil
 	}
-	if b.mode != "" {
-		if e.Rune() == 'j' {
-			return tcell.NewEventKey(tcell.KeyDown, 0, 0)
-		}
-		if e.Rune() == 'k' {
-			return tcell.NewEventKey(tcell.KeyUp, 0, 0)
-		}
+	if b.host != nil && b.host.Modal() {
 		return e
+	}
+	if e.Rune() == 'q' {
+		b.app.Stop()
+		return nil
+	}
+	// Terminals report Ctrl+F either as a control key or as a modified rune.
+	// Handle it before rune shortcuts so it cannot open the 'f' filter dialog.
+	if e.Key() == tcell.KeyCtrlF || (e.Rune() == 'f' && e.Modifiers()&tcell.ModCtrl != 0) {
+		b.find()
+		return nil
 	}
 	if b.extraKey(e) {
 		return nil
 	}
-	if b.layout == "graph" && (e.Key() == tcell.KeyRight || e.Key() == tcell.KeyLeft || e.Rune() == 'h' || e.Rune() == 'l') {
-		direction := 1
-		if e.Key() == tcell.KeyLeft || e.Rune() == 'h' {
-			direction = -1
-		}
-		b.panes[0].Move(direction, 0)
-		b.updateStatus()
-		return nil
-	}
 	switch {
-	case e.Key() == tcell.KeyTAB || e.Key() == tcell.KeyRight || e.Rune() == 'l':
-		if b.layout == "lanes" && (e.Key() == tcell.KeyRight || e.Rune() == 'l') {
-			b.panes[b.focus].Move(1, 0)
-		} else {
-			b.focusNext(1)
-		}
-	case e.Key() == tcell.KeyBacktab || e.Key() == tcell.KeyLeft || e.Rune() == 'h':
-		if b.layout == "lanes" && (e.Key() == tcell.KeyLeft || e.Rune() == 'h') {
-			b.panes[b.focus].Move(-1, 0)
-		} else {
-			b.focusNext(-1)
-		}
-	case e.Key() == tcell.KeyUp || e.Rune() == 'k':
-		b.panes[b.focus].Move(0, -1)
-	case e.Key() == tcell.KeyDown || e.Rune() == 'j':
-		b.panes[b.focus].Move(0, 1)
-	case e.Key() == tcell.KeyEnter:
-		b.showDetails()
-		return nil
+	case e.Key() == tcell.KeyTAB:
+		b.focusNext(1)
+	case e.Key() == tcell.KeyBacktab:
+		b.focusNext(-1)
+	case b.layout == "compact" && (e.Key() == tcell.KeyRight || e.Rune() == 'l'):
+		b.focusNext(1)
+	case b.layout == "compact" && (e.Key() == tcell.KeyLeft || e.Rune() == 'h'):
+		b.focusNext(-1)
 	case e.Rune() == 'p' || e.Rune() == 'P':
 		b.chooseProject()
 		return nil
-	case e.Rune() == '/' || e.Key() == tcell.KeyCtrlF:
+	case e.Rune() == '/':
 		b.search()
 		return nil
 	case e.Rune() == '?':
-		text := "Read-only snapshot browser\nTab / ShiftTab or h / l: pane focus\nUp / Down or k / j: card selection (scrolls)\nEnter: snapshot details, arrows / PgUp / PgDn scroll\np / P: qualified project chooser\n/: ID/title search (empty clears)\nr: refresh, retaining project/state/search filters\nEsc: return to board\nq / Ctrl-C: quit\nCards and details retain Unicode; terminal font support applies.\nSource paths, IDs and revisions identify each snapshot.\n\nSource inventory (scroll with arrows/PgDn):\n"
-		for i, st := range b.frame.view.Stores {
-			text += fmt.Sprintf("Source %d: %s | ID %s | revision %d\n", i+1, uiText(st.Path), uiText(st.StoreID), st.Revision)
-		}
-		text += "\nv: lanes / dependency graph\nf: multi-select filters | d: display chooser | g: project grouping\nw: focused preset / all history | +/-: card width / lane columns\n[ / ]: reorder lane (attention stays pinned)\nGraph arrows: parent/child; +N: additional unmet dependencies\nL: selected task logs (all retained attempts; last 50 events)\n"
-		v := tview.NewTextView().SetDynamicColors(true).SetScrollable(true).SetText(text)
-		v.SetBorder(true).SetTitle(" Help | Esc return ")
-		b.mode, b.overlay = "help", v
-		b.openOverlay(v)
+		b.help()
 		return nil
 	default:
-		return e
+		return e // CardPane owns arrows, vi movement and Enter.
 	}
 	b.app.SetFocus(b.panes[b.focus])
 	b.updateStatus()
 	return nil
+}
+
+func (b *cardBoard) help() {
+	text := "Task board\nTab / ShiftTab: lane focus\nArrows / h j k l: card selection\nEnter: task details and operator actions\np: qualified projects\n/: ID/title filter\nCtrl+F: find and open a task\nf: filters | v: lanes / graph | d: graph display\nw: focused / all history\n{ / }: lane columns | < / > or Ctrl-arrows: reorder lane\n[ / ] or Alt-arrows: scroll lanes\n+ / -: card width | r: refresh | q / Ctrl-C: quit\nDetails: o worktree | c chat | s state | n note | e edit | t checklist\nLogs: use the separate aplec log command.\n\nSource inventory:\n"
+	for i, st := range b.frame.view.Stores {
+		text += fmt.Sprintf("Source %d: %s | ID %s | revision %d\n", i+1, st.Path, st.StoreID, st.Revision)
+	}
+	v := tuingo.NewTextBox(func(rune) {}, b.closeOverlay)
+	v.ShowBlocks("Help", []tuingo.Block{tuingo.Document(text)}, nil, "")
+	b.mode, b.overlay = "help", v
+	b.openOverlay(v)
 }

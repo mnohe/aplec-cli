@@ -1,11 +1,11 @@
 package agentcli
 
 import (
-	"aplec/internal/runner"
 	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/mnohe/aplec/internal/runner"
 	"io"
 	"os"
 	"os/exec"
@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 )
 
 type budget struct {
@@ -44,14 +45,17 @@ func (l boundedLog) Write(p []byte) (int, error) {
 }
 
 type events struct {
-	file      *os.File
-	budget    *budget
-	provider  string
-	retained  func(string) error
-	pending   []byte
-	final     *Outcome
-	failure   error
-	completed bool
+	measurement *UsageRecord
+	recordUsage func(int64)
+	tokens      int64
+	file        *os.File
+	budget      *budget
+	provider    string
+	retained    func(string) error
+	pending     []byte
+	final       *Outcome
+	failure     error
+	completed   bool
 }
 
 func (e *events) Write(p []byte) (int, error) {
@@ -91,7 +95,9 @@ func (e *events) line(line []byte) error {
 	if len(bytes.TrimSpace(line)) == 0 {
 		return nil
 	}
+	e.observeMeasurement(line)
 	var event struct {
+		Usage      json.RawMessage `json:"usage"`
 		Type       string          `json:"type"`
 		Subtype    string          `json:"subtype"`
 		ThreadID   string          `json:"thread_id"`
@@ -105,6 +111,7 @@ func (e *events) line(line []byte) error {
 	}
 	if e.provider == "codex" {
 		if event.Type == "turn.completed" {
+			e.observeUsage(event.Usage)
 			e.completed = true
 		}
 		if event.Type == "thread.started" {
@@ -122,6 +129,7 @@ func (e *events) line(line []byte) error {
 			}
 		}
 		if event.Type == "result" {
+			e.observeUsage(event.Usage)
 			if event.IsError || event.Subtype != "success" {
 				return fmt.Errorf("provider result is not successful (%s)", event.Subtype)
 			}
@@ -130,7 +138,7 @@ func (e *events) line(line []byte) error {
 				data = []byte(event.Result)
 			}
 			var result Outcome
-			if err := strict(data, &result); err != nil {
+			if err := decodeFreshOutcome(data, &result); err != nil {
 				return fmt.Errorf("provider structured result: %w", err)
 			}
 			e.final = &result
@@ -166,6 +174,7 @@ func providerArgs(c Config, dir, id string, resume bool, native string) []string
 		if c.Model != "" {
 			args = append(args, "--model", c.Model)
 		}
+		args = append(args, reasoningArgs(c)...)
 		if resume {
 			args = append(args, native)
 		}
@@ -180,6 +189,7 @@ func providerArgs(c Config, dir, id string, resume bool, native string) []string
 	if c.Model != "" {
 		args = append(args, "--model", c.Model)
 	}
+	args = append(args, reasoningArgs(c)...)
 	if !c.InheritMCP {
 		args = append(args, "--strict-mcp-config", "--mcp-config", `{"mcpServers":{}}`)
 	}
@@ -215,6 +225,29 @@ func invoke(ctx context.Context, c Config, w runner.WorkerContext, dir, id strin
 	defer stderr.Close()
 	budget := &budget{max: c.MaxOutputBytes}
 	events := &events{file: stdout, budget: budget, provider: c.Provider, retained: retained}
+	started := time.Now()
+	events.measurement = &UsageRecord{StoreID: w.StoreID, TaskID: w.Task.ID, Invocation: id, Provider: c.Provider, Model: c.Model, Role: w.Role, Actor: w.ExecutionKey, Session: w.SessionID, StartedAt: started.UTC().Format(time.RFC3339Nano)}
+	events.recordUsage = func(tokens int64) {
+		path := filepath.Join(w.Store+".runtime", "token-usage")
+		err := os.MkdirAll(path, 0700)
+		if err == nil {
+			err = writeJSON(filepath.Join(path, id+".json"), usageReceipt{w.StoreID, w.Task.ID, id, tokens})
+		}
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "record token usage: %v\n", err)
+		}
+		detailPath := filepath.Join(w.Store+".runtime", "usage-details")
+		events.measurement.Tokens = tokens
+		elapsed := time.Since(started).Seconds()
+		events.measurement.WallSeconds = &elapsed
+		if err := os.MkdirAll(detailPath, 0700); err == nil {
+			if err := writeJSON(filepath.Join(detailPath, id+".json"), events.measurement); err != nil {
+				fmt.Fprintf(os.Stderr, "record usage detail: %v\n", err)
+			}
+		}
+	}
+	events.recordUsage(0)
+	defer func() { events.recordUsage(events.tokens) }()
 	cmd := exec.Command(c.Executable, providerArgs(c, dir, id, resume, native)...)
 	cmd.Dir = w.Directory
 	cmd.Env = cleanEnv()
@@ -248,7 +281,7 @@ func invoke(ctx context.Context, c Config, w runner.WorkerContext, dir, id strin
 	if int64(len(data)) > c.MaxOutputBytes {
 		return zero, fmt.Errorf("provider final output exceeded limit")
 	}
-	if err = strict(data, &zero); err != nil {
+	if err = decodeFreshOutcome(data, &zero); err != nil {
 		return zero, fmt.Errorf("provider final output: %w", err)
 	}
 	return zero, nil

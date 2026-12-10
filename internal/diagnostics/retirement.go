@@ -1,8 +1,8 @@
 package diagnostics
 
 import (
-	"aplec/internal/core"
-	"aplec/internal/runner"
+	"github.com/mnohe/aplec/internal/core"
+	"github.com/mnohe/aplec/internal/runner"
 	"path/filepath"
 )
 
@@ -28,7 +28,7 @@ func retiredBinding(snapshot core.Snapshot, taskID, actorID, sessionID string) b
 
 func sessionActor(task core.Task, sessionID string) (string, string) {
 	if task.Claim != nil && task.Claim.SessionID == sessionID {
-		return task.Claim.ActorID, task.Claim.Role
+		return task.Claim.ExecutionKey, task.Claim.Role
 	}
 	for actor, sid := range task.Sessions {
 		if sid == sessionID {
@@ -49,19 +49,19 @@ func intendedMonitoredContinuation(st inspected, task core.Task, actor, role, se
 		if role != "" && role != candidateRole {
 			continue
 		}
-		for _, command := range scopeCommands(st.config, st.path, task.ProjectID, candidateRole) {
-			if command.ActorID != actor {
+		for _, command := range scopeCommands(st.config, st.path, task.Project, candidateRole) {
+			if command.ExecutionKey != actor {
 				continue
 			}
 			var context runner.WorkerContext
-			if readMetadata(filepath.Join(st.path+".runtime", sessionID+".context.json"), &context) == nil && context.StoreID == st.snap.StoreID && filepath.Clean(context.Store) == st.path && context.Task.ID == task.ID && context.Task.ProjectID == task.ProjectID && context.ActorID == actor && context.Role == candidateRole && context.SessionID == sessionID && filepath.Clean(context.Directory) == filepath.Clean(command.Directory) {
+			if readMetadata(filepath.Join(st.path+".runtime", sessionID+".context.json"), &context) == nil && context.StoreID == st.snap.StoreID && filepath.Clean(context.Store) == st.path && context.Task.ID == task.ID && context.ExecutionKey == actor && context.Role == candidateRole && context.SessionID == sessionID && filepath.Clean(context.Directory) == filepath.Clean(command.Directory) {
 				return true
 			}
 			if len(command.Args) == 0 || command.Args[0] != "worker" {
 				continue
 			}
 			var native nativeRecord
-			if readMetadata(filepath.Join(st.path+".runtime", sessionID+".agent", "native.json"), &native) == nil && native.Version == 1 && oneOf(native.Provider, "codex", "claude") && validDigest(native.ConfigDigest) && native.StoreID == st.snap.StoreID && native.TaskID == task.ID && native.ActorID == actor && native.Role == candidateRole && native.SessionID == sessionID && filepath.Clean(native.Directory) == filepath.Clean(command.Directory) {
+			if readMetadata(filepath.Join(st.path+".runtime", sessionID+".agent", "native.json"), &native) == nil && native.Version == 1 && oneOf(native.Provider, "codex", "claude") && validDigest(native.ConfigDigest) && native.StoreID == st.snap.StoreID && native.TaskID == task.ID && native.ExecutionKey == actor && native.Role == candidateRole && native.SessionID == sessionID && filepath.Clean(native.Directory) == filepath.Clean(command.Directory) {
 				return true
 			}
 		}

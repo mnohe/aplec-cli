@@ -1,7 +1,0 @@
----
-braid:
-  identifier: demo
-  name: "Example structured workflow"
-  status: ongoing
----
-= Example structured workflow

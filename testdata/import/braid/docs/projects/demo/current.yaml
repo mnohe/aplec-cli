@@ -1,6 +1,0 @@
-binding: git-yaml-asciidoc
-binding_version: "0.1.0"
-lifecycle: current
-project: demo
-tasks:
-  - tasks/DEMO-A004.adoc

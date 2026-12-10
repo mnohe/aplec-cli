@@ -3,11 +3,12 @@
 package diagnostics
 
 import (
-	"aplec/internal/core"
-	"aplec/internal/runner"
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"github.com/mnohe/aplec/internal/configfile"
+	"github.com/mnohe/aplec/internal/core"
+	"github.com/mnohe/aplec/internal/runner"
 	"io"
 	"os"
 	"path/filepath"
@@ -41,7 +42,7 @@ type Store struct {
 type Coverage struct {
 	StorePath          string   `json:"store_path"`
 	StoreID            string   `json:"store_id"`
-	ProjectID          string   `json:"project_id"`
+	Project            string   `json:"project,omitempty"`
 	Role               string   `json:"role"`
 	Required           bool     `json:"required"`
 	ConfiguredCommands []string `json:"configured_commands"`
@@ -51,10 +52,10 @@ type Coverage struct {
 type Session struct {
 	StorePath       string `json:"store_path"`
 	StoreID         string `json:"store_id"`
-	ProjectID       string `json:"project_id"`
+	Project         string `json:"project,omitempty"`
 	TaskID          string `json:"task_id"`
 	Role            string `json:"role"`
-	ActorID         string `json:"actor_id"`
+	ExecutionKey    string `json:"execution_key"`
 	SessionID       string `json:"session_id"`
 	Source          string `json:"source"`
 	Status          string `json:"status"`
@@ -66,33 +67,35 @@ type Session struct {
 	Historical      bool   `json:"historical,omitempty"`
 }
 type Dispatch struct {
-	StorePath    string   `json:"store_path"`
-	StoreID      string   `json:"store_id"`
-	ProjectID    string   `json:"project_id"`
-	TaskID       string   `json:"task_id"`
-	State        string   `json:"state"`
-	Command      string   `json:"command,omitempty"`
-	ActorID      string   `json:"actor_id,omitempty"`
-	Role         string   `json:"role"`
-	Action       string   `json:"action,omitempty"`
-	Eligible     bool     `json:"eligible"`
-	Reasons      []string `json:"reasons"`
-	ClosureGates []string `json:"closure_gates,omitempty"`
-	RetryAt      string   `json:"retry_at,omitempty"`
-	WaitReason   string   `json:"wait_reason,omitempty"`
-	Capacity     string   `json:"capacity"`
+	StorePath    string         `json:"store_path"`
+	StoreID      string         `json:"store_id"`
+	Project      string         `json:"project,omitempty"`
+	TaskID       string         `json:"task_id"`
+	State        string         `json:"state"`
+	Command      string         `json:"command,omitempty"`
+	ExecutionKey string         `json:"execution_key,omitempty"`
+	Role         string         `json:"role"`
+	Action       string         `json:"action,omitempty"`
+	Eligible     bool           `json:"eligible"`
+	Reasons      []string       `json:"reasons"`
+	ClosureGates []string       `json:"closure_gates,omitempty"`
+	RetryAt      string         `json:"retry_at,omitempty"`
+	WaitReason   string         `json:"wait_reason,omitempty"`
+	WaitGate     *core.WaitGate `json:"wait_gate,omitempty"`
+	Capacity     string         `json:"capacity"`
 }
 type Result struct {
-	Kind        string     `json:"kind"`
-	ObservedAt  string     `json:"observed_at"`
-	Platform    string     `json:"platform"`
-	ExitCode    int        `json:"exit_code"` // 0 ready; 1 missing/unproven coverage; 2 inspection/config error.
-	Stores      []Store    `json:"stores"`
-	Findings    []Finding  `json:"findings"`
-	Coverage    []Coverage `json:"coverage"`
-	Sessions    []Session  `json:"sessions"`
-	Dispatch    []Dispatch `json:"dispatch"`
-	Limitations []string   `json:"limitations"`
+	Kind             string                    `json:"kind"`
+	ObservedAt       string                    `json:"observed_at"`
+	Platform         string                    `json:"platform"`
+	ExitCode         int                       `json:"exit_code"` // 0 ready; 1 missing/unproven coverage; 2 inspection/config error.
+	Stores           []Store                   `json:"stores"`
+	Findings         []Finding                 `json:"findings"`
+	Coverage         []Coverage                `json:"coverage"`
+	Sessions         []Session                 `json:"sessions"`
+	Dispatch         []Dispatch                `json:"dispatch"`
+	ResourceActivity []runner.ResourceActivity `json:"resource_activity,omitempty"`
+	Limitations      []string                  `json:"limitations"`
 }
 
 type inspected struct {
@@ -161,6 +164,7 @@ func Inspect(kind string, opts Options) Result {
 			r.add("warning", "legacy_schema", st.path, "An older logical schema is readable; diagnostic inspection did not migrate it.")
 		}
 		st.sessions = inspectSessions(&r, *st)
+		inspectResourceActivity(&r, *st, now)
 		inspectNative(&r, *st)
 		after, err := core.ReadAuthority(st.path)
 		if err != nil || after.Snapshot.StoreID != snap.StoreID {
@@ -210,6 +214,29 @@ func Inspect(kind string, opts Options) Result {
 	return r
 }
 
+func inspectResourceActivity(r *Result, st inspected, now time.Time) {
+	directory := ""
+	if st.config != nil {
+		directory = st.config.ResourceDirectory
+		if directory == "" {
+			directory = filepath.Join(st.path+".runtime", "resources")
+		}
+	}
+	for _, activity := range runner.InspectResourceActivity(st.path, directory, st.snap, st.sessions, now) {
+		r.ResourceActivity = append(r.ResourceActivity, activity)
+		if activity.Reason != "" {
+			r.add("warning", "resource_occupancy_unconfirmed", st.path, activity.Resource+" "+activity.Reason)
+		}
+		for _, holder := range activity.Holders {
+			if holder.ActivityContradiction {
+				r.add("warning", "resource_activity_contradiction", st.path, fmt.Sprintf("%s slot %d remains occupied by %s / %s. The current probe observed the remote resource idle after its startup grace.", activity.Resource, holder.Slot, holder.TaskID, holder.SessionID))
+			} else if holder.Reason != "" {
+				r.add("warning", "resource_holder_unconfirmed", st.path, fmt.Sprintf("%s slot %d. %s", activity.Resource, holder.Slot, holder.Reason))
+			}
+		}
+	}
+}
+
 func inspectTaskProblems(r *Result, st inspected) {
 	ids := make([]string, 0, len(st.snap.TaskProblems))
 	for id := range st.snap.TaskProblems {
@@ -218,6 +245,10 @@ func inspectTaskProblems(r *Result, st inspected) {
 	sort.Strings(ids)
 	for _, id := range ids {
 		if problems := st.snap.TaskProblems[id]; len(problems) > 0 {
+			if reason := core.StaleDependencyVerification(st.snap, st.snap.Tasks[id]); reason != "" {
+				r.add("error", "task_verification_stale", st.path, "Task "+id+": "+reason+". When prerequisites are complete, a Supervisor can request fresh verification with task.reverify.")
+				continue
+			}
 			r.add("error", "task_content_changed", st.path, "Task "+id+": "+strings.Join(problems, "; ")+". Historical outcomes remain evidence; current forward progress requires correction and resubmission.")
 		}
 	}
@@ -292,9 +323,9 @@ func readDocument(path string, dest any, allowYAML bool) error {
 	if len(trimmed) == 0 {
 		return fmt.Errorf("configuration is empty")
 	}
-	if allowYAML && trimmed[0] != '{' && trimmed[0] != '[' {
-		if err := core.DecodeYAML(data, dest); err != nil {
-			return fmt.Errorf("configuration must match the documented YAML schema")
+	if allowYAML {
+		if err := configfile.Decode(data, dest, true); err != nil {
+			return fmt.Errorf("configuration must match the documented YAML or JSON schema")
 		}
 		return nil
 	}
@@ -331,12 +362,12 @@ func inspectSessions(r *Result, st inspected) map[string]runner.Session {
 			continue
 		}
 		t, taskExists := st.snap.Tasks[s.TaskID]
-		if s.StoreID == st.snap.StoreID && filepath.Base(path) == s.SessionID+".session.json" && retiredBinding(st.snap, s.TaskID, s.ActorID, s.SessionID) {
+		if s.StoreID == st.snap.StoreID && filepath.Base(path) == s.SessionID+".session.json" && retiredBinding(st.snap, s.TaskID, s.ExecutionKey, s.SessionID) {
 			r.add("info", "session_retired", path, "Explicitly retired runtime evidence is historical and inert; it does not establish current ownership or authorize continuation.")
-			r.Sessions = append(r.Sessions, Session{StorePath: st.path, StoreID: st.snap.StoreID, ProjectID: s.ProjectID, TaskID: s.TaskID, Role: s.Role, ActorID: s.ActorID, SessionID: s.SessionID, Source: path, Status: s.Status, WorkerLiveness: "unknown", MonitorLiveness: "unknown", Historical: true})
+			r.Sessions = append(r.Sessions, Session{StorePath: st.path, StoreID: st.snap.StoreID, Project: s.Project, TaskID: s.TaskID, Role: s.Role, ExecutionKey: s.ExecutionKey, SessionID: s.SessionID, Source: path, Status: s.Status, WorkerLiveness: "unknown", MonitorLiveness: "unknown", Historical: true})
 			continue
 		}
-		if s.StoreID != st.snap.StoreID || s.SessionID == "" || filepath.Base(path) != s.SessionID+".session.json" || !taskExists || t.ProjectID != s.ProjectID || st.snap.Actors[s.ActorID].ID == "" || (s.Role != "implementer" && s.Role != "verifier") || !filepath.IsAbs(s.Directory) || s.Attempt < 1 || s.ClaimRevision < 0 || s.ClaimRevision > st.snap.Revision {
+		if s.StoreID != st.snap.StoreID || s.SessionID == "" || filepath.Base(path) != s.SessionID+".session.json" || !taskExists || s.ExecutionKey == "" || (s.Role != "implementer" && s.Role != "verifier") || !filepath.IsAbs(s.Directory) || s.Attempt < 1 || s.ClaimRevision < 0 || s.ClaimRevision > st.snap.Revision {
 			r.add("error", "session_foreign", path, "Retained session does not match this store, task, actor, role, revision or runtime filename; it cannot establish ownership.")
 			continue
 		}
@@ -345,9 +376,9 @@ func inspectSessions(r *Result, st inspected) map[string]runner.Session {
 			continue
 		}
 		sessions[s.SessionID] = s
-		matches := t.Claim != nil && t.Claim.SessionID == s.SessionID && t.Claim.ActorID == s.ActorID && t.Claim.Role == s.Role
+		matches := t.Claim != nil && t.Claim.SessionID == s.SessionID && t.Claim.ExecutionKey == s.ExecutionKey && t.Claim.Role == s.Role
 		live := observeProcess(s.PID, s.ProcessIdentity, s.BootID)
-		r.Sessions = append(r.Sessions, Session{StorePath: st.path, StoreID: st.snap.StoreID, ProjectID: s.ProjectID, TaskID: s.TaskID, Role: s.Role, ActorID: s.ActorID, SessionID: s.SessionID, Source: path, Status: s.Status, ClaimMatches: matches, PID: s.PID, WorkerLiveness: live, MonitorPID: s.MonitorPID, MonitorLiveness: "unknown"})
+		r.Sessions = append(r.Sessions, Session{StorePath: st.path, StoreID: st.snap.StoreID, Project: s.Project, TaskID: s.TaskID, Role: s.Role, ExecutionKey: s.ExecutionKey, SessionID: s.SessionID, Source: path, Status: s.Status, ClaimMatches: matches, PID: s.PID, WorkerLiveness: live, MonitorPID: s.MonitorPID, MonitorLiveness: "unknown"})
 		if s.Status == "uncertain" || s.Status == "starting" {
 			r.add("error", "session_uncertain", path, "Launch/ownership is uncertain; inspect evidence and use explicit Supervisor recovery before resuming.")
 		}
@@ -390,7 +421,7 @@ func inspectSessions(r *Result, st inspected) map[string]runner.Session {
 				} else {
 					r.add("info", "session_monitoring_unknown", st.path, "Task "+t.ID+" session "+sid+" has no runner observation; manual claims are valid and monitored ownership/continuation is unknown.")
 				}
-				r.Sessions = append(r.Sessions, Session{StorePath: st.path, StoreID: st.snap.StoreID, ProjectID: t.ProjectID, TaskID: t.ID, Role: role, ActorID: actor, SessionID: sid, Source: st.path, Status: "unobserved", WorkerLiveness: "unknown", MonitorLiveness: "unknown"})
+				r.Sessions = append(r.Sessions, Session{StorePath: st.path, StoreID: st.snap.StoreID, Project: t.Project, TaskID: t.ID, Role: role, ExecutionKey: actor, SessionID: sid, Source: st.path, Status: "unobserved", WorkerLiveness: "unknown", MonitorLiveness: "unknown"})
 			}
 		}
 		var actors []string
@@ -400,12 +431,12 @@ func inspectSessions(r *Result, st inspected) map[string]runner.Session {
 		sort.Strings(actors)
 		for _, actor := range actors {
 			sid := t.Sessions[actor]
-			if s, ok := sessions[sid]; ok && (s.TaskID != t.ID || s.ProjectID != t.ProjectID || s.ActorID != actor) {
+			if s, ok := sessions[sid]; ok && (s.TaskID != t.ID || s.ExecutionKey != actor) {
 				r.add("error", "session_reference_binding", st.path, "Task "+t.ID+" references a retained session belonging to a different task, project or actor.")
 			}
 		}
 		if t.Claim != nil {
-			if s, ok := sessions[t.Claim.SessionID]; ok && (s.TaskID != t.ID || s.ProjectID != t.ProjectID || s.ActorID != t.Claim.ActorID || s.Role != t.Claim.Role) {
+			if s, ok := sessions[t.Claim.SessionID]; ok && (s.TaskID != t.ID || s.ExecutionKey != t.Claim.ExecutionKey || s.Role != t.Claim.Role) {
 				r.add("error", "session_reference_binding", st.path, "Task "+t.ID+" claim and retained session identity disagree.")
 			}
 		}
@@ -441,14 +472,20 @@ func Render(out io.Writer, r Result, format string) error {
 		fmt.Fprintf(&b, ": %s\n", clean(f.Message))
 	}
 	for _, c := range r.Coverage {
-		fmt.Fprintf(&b, "COVERAGE %s [%s] / %s / %s: required=%t configured=%s observed=%s; %s\n", clean(c.StorePath), clean(c.StoreID), clean(c.ProjectID), c.Role, c.Required, clean(strings.Join(c.ConfiguredCommands, ",")), c.Observed, c.Reason)
+		fmt.Fprintf(&b, "COVERAGE %s [%s] / %s / %s: required=%t configured=%s observed=%s; %s\n", clean(c.StorePath), clean(c.StoreID), clean(c.Project), c.Role, c.Required, clean(strings.Join(c.ConfiguredCommands, ",")), c.Observed, c.Reason)
+	}
+	for _, a := range r.ResourceActivity {
+		fmt.Fprintf(&b, "RESOURCE %s [%s] %s state=%s physical_free_slots=%d/%d\n", clean(a.StorePath), clean(a.StoreID), clean(a.Resource), a.State, a.FreeSlots, a.Capacity)
+		for _, h := range a.Holders {
+			fmt.Fprintf(&b, "  slot=%d kind=%s task=%s session=%s acquired_at=%s activity_contradiction=%t\n", h.Slot, h.Kind, clean(h.TaskID), clean(h.SessionID), clean(h.AcquiredAt), h.ActivityContradiction)
+		}
 	}
 	for _, s := range r.Sessions {
 		fmt.Fprintf(&b, "SESSION %s [%s] / %s / %s / %s: %s historical=%t worker=%s pid=%d claim_matches=%t monitor=unknown pid=%d\n", clean(s.StorePath), clean(s.StoreID), clean(s.TaskID), clean(s.Role), clean(s.SessionID), s.Status, s.Historical, s.WorkerLiveness, s.PID, s.ClaimMatches, s.MonitorPID)
 	}
 	if r.Kind == "report" {
 		for _, d := range r.Dispatch {
-			fmt.Fprintf(&b, "TASK %s [%s] / %s / %s: state=%s role=%s command=%s actor=%s eligible=%t action=%s; %s", clean(d.StorePath), clean(d.StoreID), clean(d.ProjectID), clean(d.TaskID), clean(d.State), clean(d.Role), clean(d.Command), clean(d.ActorID), d.Eligible, clean(d.Action), clean(strings.Join(d.Reasons, "; ")))
+			fmt.Fprintf(&b, "TASK %s [%s] / %s / %s: state=%s role=%s command=%s actor=%s eligible=%t action=%s; %s", clean(d.StorePath), clean(d.StoreID), clean(d.Project), clean(d.TaskID), clean(d.State), clean(d.Role), clean(d.Command), clean(d.ExecutionKey), d.Eligible, clean(d.Action), clean(strings.Join(d.Reasons, "; ")))
 			if len(d.ClosureGates) > 0 {
 				fmt.Fprintf(&b, "; closure: %s", clean(strings.Join(d.ClosureGates, "; ")))
 			}

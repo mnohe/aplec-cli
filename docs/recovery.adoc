@@ -1,0 +1,9 @@
+= Recover an Aplec datastore
+
+An Aplec datastore is a Git repository. Preserve its history with ordinary Git backup tools; the CLI has no separate backup, export or restore command. Keep a recoverable copy outside the active datastore.
+
+Before recovering an older observation, stop its store-scoped daemon with the configured daemon command and account for active claims and provider runtime custody. A Git copy does not contain daemon runtime files, configured credentials, provider sessions or resource reservation receipts. Preserve these in their configured locations and reconcile ownership before starting execution.
+
+Create an isolated backup with `git bundle create BACKUP.bundle --all` from the datastore. Restore it by cloning the bundle into a new absent destination, then inspect and validate that copy with `aplec store inspect --store PATH` and `aplec store validate --store PATH`. Do not replace an active authority or resume dispatch from a stale copy while the original authority can still accept writes.
+
+A restored copy retains its recorded history and task IDs through its backup revision. If newer state may have issued additional IDs or left execution custody unresolved, do not resume authoring or dispatch from the copy until the authorities and runtime state have been reconciled.

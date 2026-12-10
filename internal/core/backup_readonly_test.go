@@ -2,48 +2,62 @@ package core
 
 import (
 	"bytes"
-	"crypto/sha256"
-	"encoding/hex"
-	"encoding/json"
 	"os"
 	"path/filepath"
 	"testing"
 )
 
-func portableLegacy(t *testing.T) ([]byte, Snapshot, Request, Result) {
+func portableGitFixture(t *testing.T) ([]byte, Snapshot, Request, Result) {
 	t.Helper()
-	task := Task{ID: "OLD-1", ProjectID: "OLD", Title: "Historical", State: "planning", Scope: "Original multiline purpose\nwith a second line.\n"}
-	req := Request{OperationID: "legacy-note", Action: "task.note", ActorID: "owner", TaskID: task.ID, Reason: "Original receipt"}
-	event := Event{OperationID: req.OperationID, Action: req.Action, ActorID: req.ActorID, TaskID: task.ID, Reason: req.Reason, Revision: 1}
-	task.History = []Event{event}
-	s := Snapshot{SchemaVersion: 1, StoreID: "legacy-store", Revision: 1, Projects: map[string]Project{"OLD": {ID: "OLD", Title: "Legacy"}}, Stages: map[string]Stage{}, Tasks: map[string]Task{task.ID: task}, Actors: map[string]Actor{"owner": {ID: "owner", Kind: "human"}}, History: []Event{event}}
-	result := Result{OperationID: req.OperationID, StoreID: s.StoreID, Revision: s.Revision, Action: req.Action, Task: &task}
-	encoded, _ := json.Marshal(req)
-	sum := sha256.Sum256(encoded)
-	resultRaw, _ := json.Marshal(result)
-	raw, _ := json.Marshal(backup{Format: "aplec-backup/1", Snapshot: s, Receipts: []receipt{{ID: req.OperationID, Digest: hex.EncodeToString(sum[:]), Result: resultRaw}}})
-	return raw, s, req, result
+	store, path := newStore(t)
+	apply(t, store, Request{Action: "task.create", Task: &Task{ID: "PROJ-000001", Title: "Historical", Scope: "Original multiline purpose\nwith a second line.\n"}})
+	req := Request{OperationID: "original-note", Action: "task.note", TaskID: "PROJ-000001", Reason: "Original receipt"}
+	result, err := store.Apply(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	target := filepath.Join(t.TempDir(), "native.json")
+	if err := Backup(path, target); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return raw, snap(t, store), req, result
 }
-func readPortableBackup(t *testing.T, path string) backup {
+
+type inspectedBackup struct {
+	Format   string
+	Snapshot Snapshot
+	Files    map[string]canonicalFile
+}
+
+func readPortableBackup(t *testing.T, path string) inspectedBackup {
 	t.Helper()
 	raw, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	var b backup
-	if err = json.Unmarshal(raw, &b); err != nil {
+	b, err := decodeBackup(bytes.NewReader(raw))
+	if err != nil {
 		t.Fatal(err)
 	}
-	return b
+	repo := t.TempDir()
+	if err := unpackBackup(repo, b); err != nil {
+		t.Fatal(err)
+	}
+	authority, files, _ := authorityFiles(t, repo)
+	return inspectedBackup{b.Format, authority.Snapshot, files}
 }
 func TestCanonicalBackupPreservesExactBodiesResourcesAndRetry(t *testing.T) {
-	legacy, _, req, expected := portableLegacy(t)
+	legacy, _, req, expected := portableGitFixture(t)
 	source := filepath.Join(t.TempDir(), "canonical-store")
 	if err := Restore(source, bytes.NewReader(legacy)); err != nil {
 		t.Fatal(err)
 	}
 	publishTestFiles(t, source, func(files map[string]canonicalFile) {
-		name := taskRecordPath(Task{ID: "OLD-1", ProjectID: "OLD"})
+		name := taskRecordPath(Task{ID: "PROJ-000001", Project: "OLD"})
 		f := files[name]
 		f.Data = append(f.Data, []byte("\n== Human research\n\nKeep these notes byte for byte.\n")...)
 		files[name] = f
@@ -57,7 +71,7 @@ func TestCanonicalBackupPreservesExactBodiesResourcesAndRetry(t *testing.T) {
 		t.Fatal(err)
 	}
 	b := readPortableBackup(t, target)
-	if b.Format != "aplec-backup/2" || !sameSemantic(files, b.Files) {
+	if b.Format != "aplec-backup/1" || !sameSemantic(files, b.Files) {
 		t.Fatal("backup lost opaque blobs, modes or exact bodies")
 	}
 	raw, _ := os.ReadFile(target)
@@ -86,9 +100,9 @@ func TestCanonicalBackupPreservesExactBodiesResourcesAndRetry(t *testing.T) {
 }
 func TestCanonicalBackupIgnoresDirtyWorktreeAndOtherBranches(t *testing.T) {
 	store, path := newStore(t)
-	newTask(t, store, "PROJ-0001")
+	newTask(t, store, "PROJ-000001")
 	before, files, _ := authorityFiles(t, path)
-	taskPath := taskRecordPath(before.Snapshot.Tasks["PROJ-0001"])
+	taskPath := taskRecordPath(before.Snapshot.Tasks["PROJ-000001"])
 	if err := os.WriteFile(filepath.Join(path, filepath.FromSlash(taskPath)), []byte("Uncommitted human text"), 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -106,7 +120,7 @@ func TestCanonicalBackupIgnoresDirtyWorktreeAndOtherBranches(t *testing.T) {
 	}
 }
 func TestCanonicalBackupRejectsInvalidSourcesWithoutWriting(t *testing.T) {
-	for _, kind := range []string{"absent", "empty", "legacy-file", "unsupported"} {
+	for _, kind := range []string{"absent", "empty", "legacy-file", "unsupported", "development-format"} {
 		t.Run(kind, func(t *testing.T) {
 			source := filepath.Join(t.TempDir(), "source")
 			var before []byte
@@ -120,15 +134,19 @@ func TestCanonicalBackupRejectsInvalidSourcesWithoutWriting(t *testing.T) {
 				if err := os.WriteFile(source, before, 0600); err != nil {
 					t.Fatal(err)
 				}
-			case "unsupported":
-				store, err := Open(source)
+			case "unsupported", "development-format":
+				store, err := OpenProduct(source, "BACKUP")
 				if err != nil {
 					t.Fatal(err)
 				}
 				store.Close()
 				publishTestFiles(t, source, func(files map[string]canonicalFile) {
 					f := files[markerPath]
-					f.Data = bytes.Replace(f.Data, []byte("format_version: 1"), []byte("format_version: 99"), 1)
+					version := "format_version: 99"
+					if kind == "development-format" {
+						version = "format_version: 1"
+					}
+					f.Data = bytes.Replace(f.Data, []byte("format_version: 2"), []byte(version), 1)
 					files[markerPath] = f
 				})
 			}
@@ -170,7 +188,7 @@ func TestCanonicalBackupNeverOverwritesAndRestoreRefusesRace(t *testing.T) {
 	if err := Backup(path, path); err == nil {
 		t.Fatal("backup overwrote source directory")
 	}
-	legacy, _, _, _ := portableLegacy(t)
+	legacy, _, _, _ := portableGitFixture(t)
 	destination := filepath.Join(t.TempDir(), "race")
 	err := restore(destination, bytes.NewReader(legacy), func(stage string) {
 		if stage == "before_publish" {
@@ -187,22 +205,13 @@ func TestCanonicalBackupNeverOverwritesAndRestoreRefusesRace(t *testing.T) {
 		t.Fatal("concurrent destination changed")
 	}
 }
-func TestLegacyBackupWithExecutionBindingsRequiresExplicitMigration(t *testing.T) {
-	raw, snapshot, _, _ := portableLegacy(t)
-	var b backup
-	if err := json.Unmarshal(raw, &b); err != nil {
-		t.Fatal(err)
-	}
-	task := snapshot.Tasks["OLD-1"]
-	task.SessionID = "retained-native"
-	task.Sessions = map[string]string{"owner": "retained-native"}
-	b.Snapshot.Tasks[task.ID] = task
-	raw, _ = json.Marshal(b)
+func TestRestoreRejectsSnapshotEnvelopeWithoutCreatingDestination(t *testing.T) {
+	raw := []byte(`{"format":"aplec-backup/1","snapshot":{"schema_version":1}}`)
 	destination := filepath.Join(t.TempDir(), "not-created")
 	if err := Restore(destination, bytes.NewReader(raw)); err == nil {
-		t.Fatal("legacy continuation silently rebound")
+		t.Fatal("snapshot envelope accepted")
 	}
 	if _, err := os.Stat(destination); !os.IsNotExist(err) {
-		t.Fatal("refused migration created destination")
+		t.Fatal("refused backup created destination")
 	}
 }

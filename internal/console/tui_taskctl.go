@@ -3,7 +3,6 @@ package console
 import (
 	"fmt"
 
-	"github.com/gdamore/tcell/v2"
 	"github.com/mnohe/tuingo"
 )
 
@@ -13,7 +12,8 @@ func (b *cardBoard) taskctlDefaults() {
 	b.cardWidth = 26
 	b.focused = true
 	b.statesOn = true
-	b.states["planning"], b.states["done"], b.states["cancelled"] = false, false, false
+	b.states["planning"], b.states["done"], b.states["cancelled"] = false, true, false
+	b.viewFilters["lanes"], b.viewFilters["graph"] = b.currentViewFilter(), b.currentViewFilter()
 	b.setLayout("lanes")
 }
 
@@ -28,6 +28,17 @@ func (b *cardBoard) shownPanes() []int {
 }
 
 func (b *cardBoard) focusNext(step int) {
+	if b.layout == "lanes" {
+		b.configureLanes()
+		key := b.nativeRow.FocusNext(b.laneOrder[b.focus], step)
+		for i, name := range b.laneOrder {
+			if name == key {
+				b.focus = i
+				break
+			}
+		}
+		return
+	}
 	shown := b.shownPanes()
 	at := 0
 	for j, i := range shown {
@@ -39,11 +50,50 @@ func (b *cardBoard) focusNext(step int) {
 	b.focus = shown[(at+step+len(shown))%len(shown)]
 }
 
-func (b *cardBoard) nativeDraw(screen tcell.Screen) {
-	x, y, w, h := b.GetRect()
-	if w <= 0 || h <= 0 {
-		return
+func (b *cardBoard) newPane(title string, i int) *tuingo.CardPane {
+	return newBoardPane(title).SetEmptyText("None.").SetSelectedFunc(b.showDetailsFor).
+		SetChangedFunc(b.updateStatus).SetRenderFunc(func(p *tuingo.CardPane, width int) {
+		sources := map[string]int{}
+		for j, s := range b.frame.view.Stores {
+			sources[tuple(s.Path, s.StoreID)] = j + 1
+		}
+		b.drawRows(p, i, width, sources, p.Selected())
+	})
+}
+
+// Compose Tuingo primitives; all rectangles, clipping and plane layout live there.
+func (b *cardBoard) configureBody() {
+	switch b.layout {
+	case "graph":
+		b.SetBody(b.panes[0])
+	case "lanes":
+		b.nativeRow.SetOrder(b.laneOrder[1:])
+		b.nativeRow.SetLayFunc(func(int) { b.configureLanes() })
+		b.nativeRow.SetFillFunc(func(width int) {
+			b.columns["Pending"] = max(1, (width-3)/(b.cardWidth+1))
+		})
+		b.SetBody(b.nativeRow)
+	default:
+		b.SetBody(tuingo.Split(false, tuingo.Part{Item: b.panes[0], Weight: 3},
+			tuingo.Part{Item: tuingo.Split(true, tuingo.Part{Item: b.panes[1]}, tuingo.Part{Item: b.panes[2]}), Weight: 2}))
 	}
+}
+
+func (b *cardBoard) configureLanes() {
+	var lanes []tuingo.Lane
+	for _, i := range b.shownPanes() {
+		name := b.laneOrder[i]
+		cols := max(1, b.columns[name])
+		width := 4 + cols*b.cardWidth + cols - 1
+		if name == "Pending" {
+			width = 0
+		}
+		lanes = append(lanes, tuingo.Lane{Key: name, Item: b.panes[i], Width: width})
+	}
+	b.nativeRow.SetLanes(lanes...)
+}
+
+func (b *cardBoard) updateChrome() {
 	active := 0
 	if b.layout == "graph" {
 		active = 1
@@ -54,94 +104,53 @@ func (b *cardBoard) nativeDraw(screen tcell.Screen) {
 		total += len(rows)
 	}
 	b.tabs.SetStamp(fmt.Sprintf("%d tasks", total))
-	b.tabs.SetRect(x, y, w, 1)
-	b.tabs.Draw(screen)
-	bodyH := max(0, h-3)
-	sources := map[string]int{}
-	for i, s := range b.frame.view.Stores {
-		sources[tuple(s.Path, s.StoreID)] = i + 1
-	}
-	render := func(i int) {
-		p := b.panes[i]
-		key := p.Selected()
-		p.Clear()
-		b.drawRows(p, i, b.cardWidth*max(1, b.columns[b.laneOrder[min(i, len(b.laneOrder)-1)]]), sources, key)
-		if len(b.rows[i]) == 0 {
-			p.Put(1, 0, "None.", tcell.StyleDefault.Dim(true))
-		}
-		p.Select(key)
-		p.Reveal()
-	}
-	if b.layout == "graph" {
-		render(0)
-		b.panes[0].SetRect(x, y+1, w, bodyH)
-		if bodyH > 0 {
-			b.panes[0].Draw(screen)
-		}
-	} else {
-		b.nativeRow.SetOrder(b.laneOrder[1:])
-		b.nativeRow.SetLayFunc(func(width int) {
-			var lanes []tuingo.Lane
-			for _, i := range b.shownPanes() {
-				name := b.laneOrder[i]
-				cols := max(1, b.columns[name])
-				width := 4 + cols*b.cardWidth + (cols - 1)
-				if name == "Pending" {
-					width = 0
-				}
-				render(i)
-				lanes = append(lanes, tuingo.Lane{Key: name, Item: b.panes[i], Width: width})
-			}
-			b.nativeRow.SetLanes(lanes...)
-			b.nativeRow.Reveal(b.laneOrder[b.focus])
-		})
-		b.nativeRow.SetFillFunc(func(width int) {
-			for i, name := range b.laneOrder {
-				if name == "Pending" {
-					cols := max(1, (width-4+1)/(b.cardWidth+1))
-					b.columns[name] = cols
-					render(i)
-					break
-				}
-			}
-		})
-		b.nativeRow.SetRect(x, y+1, w, bodyH)
-		if bodyH > 0 {
-			b.nativeRow.Draw(screen)
-		}
-	}
 	notice := fmt.Sprintf("%d matching tasks", total)
-	if len(b.frame.view.Stores) == 1 && b.frame.view.Stores[0].Commit != "" {
-		notice += " | " + b.frame.view.Stores[0].Commit[:min(12, len(b.frame.view.Stores[0].Commit))]
-	}
+	selected := false
 	if b.lastError != nil {
 		notice = "REFRESH ERROR (retained snapshot): " + uiText(b.lastError.Error())
 	} else {
 		for _, r := range b.rows[b.focus] {
 			if rowKey(r) == b.panes[b.focus].Selected() {
-				notice += fmt.Sprintf(" | S%d | %s | %s", sources[tuple(r.StorePath, r.StoreID)], uiText(r.TaskID), uiText(r.Status))
-				for _, s := range b.frame.view.Stores {
+				selected = true
+				notice += fmt.Sprintf(" | %s | %s", uiText(r.displayID()), uiText(r.Status))
+				for i, s := range b.frame.view.Stores {
 					if s.Path == r.StorePath && s.StoreID == r.StoreID {
-						notice += fmt.Sprintf(" | revision %d", s.Revision)
+						notice += fmt.Sprintf(" | S%d | revision %d | %s", i+1, s.Revision, uiText(s.StoreID))
+						if s.QueueFocus {
+							notice += " | Queue focus: automatic refill off"
+						}
+						break
 					}
 				}
 				break
 			}
 		}
 	}
-	b.header.SetText(notice).SetRect(x, y+max(0, h-2), w, min(1, h))
-	b.header.Draw(screen)
+	if !selected && b.lastError == nil && len(b.frame.view.Stores) > 0 {
+		notice += fmt.Sprintf(" | revision %d", b.frame.view.Stores[0].Revision)
+		if b.frame.view.Stores[0].QueueFocus {
+			notice += " | Queue focus: automatic refill off"
+		}
+	}
+	b.Status.SetText(notice)
+	if b.actionNotice != "" {
+		b.Status.SetText(uiText(b.actionNotice) + " | " + notice)
+	}
 	keys := []string{"tab", "lane", "←↑↓→", "move", "enter", "details", "ctrl+f", "find", "v", "view", "f", "filter"}
 	if b.layout == "lanes" {
-		keys = append(keys, "{}", "width")
+		keys = append(keys, "{}", "columns", "<>", "order", "[]", "scroll")
 	} else {
 		keys = append(keys, "d", "display")
 	}
-	keys = append(keys, "L", "logs", "w", "all/focused", "q", "quit")
+	keys = append(keys, "w", "all/focused", "q", "quit")
 	b.nativeFooter.Set(keys...)
-	if b.statesOn || b.projectsEnabled {
+	lanesFiltered := false
+	if b.layout == "lanes" {
+		for _, hidden := range b.hiddenLanes {
+			lanesFiltered = lanesFiltered || hidden
+		}
+	}
+	if b.statesOn || b.projectsEnabled || lanesFiltered {
 		b.nativeFooter.SetText(b.nativeFooter.GetText(false) + " [#ff9800]filtered[-]")
 	}
-	b.nativeFooter.SetRect(x, y+max(0, h-1), w, min(1, h))
-	b.nativeFooter.Draw(screen)
 }

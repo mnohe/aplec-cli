@@ -25,7 +25,7 @@ func prepareProcess(cmd *exec.Cmd) (*processTree, error) {
 		return nil, err
 	}
 	// The worker cannot execute instructions before assignment to its job.
-	cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: windows.CREATE_SUSPENDED}
+	cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: windows.CREATE_SUSPENDED, HideWindow: true}
 	return &processTree{job: job}, nil
 }
 func (tree *processTree) started(cmd *exec.Cmd) error {
