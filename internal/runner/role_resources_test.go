@@ -131,7 +131,7 @@ func TestCapacityLeasesRetainTheExactRecoverySlot(t *testing.T) {
 		t.Fatal(err)
 	}
 	apply(t, store, core.Request{Action: "resource.define", ExecutionKey: "operator", Resource: &core.Resource{Name: "pool", Capacity: 2}, ExpectedRevision: &snapshot.Revision, ExpectedCommit: snapshot.AuthorityCommit, Reason: "Two disposable slots"})
-	runtime := &storeRun{store: store, stateDir: path + ".runtime", sessions: map[string]*Session{"retained": {SessionID: "retained", Status: "uncertain", Resources: []string{"pool"}, ResourceSlots: map[string]int{"pool": 1}, ResourceDirectory: config.ResourceDirectory}}}
+	runtime := &storeRun{path: path, store: store, stateDir: path + ".runtime", sessions: map[string]*Session{"retained": {SessionID: "retained", Status: "uncertain", Resources: []string{"pool"}, ResourceSlots: map[string]int{"pool": 1}, ResourceDirectory: config.ResourceDirectory}}}
 	initial, _, busy, err := acquireTaskLeases(config, runtime, core.Task{RequiredResources: []string{"pool"}})
 	if err != nil || busy != "" {
 		t.Fatalf("initialize capacity contract: %s %v", busy, err)
