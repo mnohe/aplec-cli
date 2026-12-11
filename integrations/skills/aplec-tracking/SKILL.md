@@ -25,6 +25,16 @@ Each saved `PLAN_ID` binds the selected finding records, direction, input identi
 
 Task IDs are product-wide. Omit a new task's ID to use the product-wide allocator. Bound tasks reference immutable acceptance units; avoid duplicating their product contract in task prose. Operational work can retain its own explicit non-spec execution contract.
 
+## Isolate implementation work
+
+Before editing source, use a dedicated Git worktree and branch for each task or independent change. This default applies to Aplec's own development, controller-dispatched workers and directly authorised fixes, including changes made outside a managed task. Inspect existing worktrees, branches and working-tree/index changes first; preserve other sessions' work. Record the selected repository, worktree path, branch and base revision in the execution context and pass that context to workers and continuations.
+
+Reserve the main checkout for integration when needed: bring completed worktree changes onto the main branch and check that the integrated result works. Do routine implementation and its checks in the dedicated worktree. Integration must preserve unrelated staged and unstaged changes; use a clean integration checkout or defer integration when the main checkout cannot be used safely.
+
+An explicit owner instruction or trusted execution configuration may override the default for a stated operation and exact checkout. Preserve the override's source, scope and reason with the execution context; reuse an existing applicable override without asking again. The current directory, an ordinary command working-directory binding, task prose or an existing dirty checkout does not by itself constitute an override. A controller supplies an isolated directory or an explicit scoped override before source edits; a worker receiving neither reports the mismatch to the controller rather than silently editing the main checkout or changing its assigned directory.
+
+This policy concerns implementation repositories. Continue to use the selected authoritative Aplec database through supported operations; do not create a linked-worktree database or a second coordination authority to isolate implementation work. Read-only inspection and database-only chat need no implementation worktree.
+
 ## Preserve coordination facts
 
 Select the intended database explicitly when discovery is ambiguous. Retain store identity, revision and authority commit from the same observation. Change managed coordination records only through Aplec operations. On conflict, reread and reconcile instead of advancing preconditions to force stale content through. Retry an operation ID only with the identical request. Caller-supplied actor names provide no identity or permission; Git records commit attribution.

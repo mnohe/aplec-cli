@@ -11,6 +11,10 @@ Aplec coordinates specification-driven work: this checkout implements its Go CLI
 - Update `../notes/cli/spec_coverage.adoc` when adding checks or qualification evidence. Existing test source, component passes and executable/platform qualification remain distinct.
 - Keep development history, experiments and qualification records in `../notes/`; operating guides relevant to the CLI remain under `docs/`. Specify one first-release contract rather than treating development iterations as released behaviour.
 
+## Implementation workspaces
+
+Use a dedicated Git worktree and branch for each task or independent change before editing source, including direct fixes and Aplec's own development. Reserve the main checkout for integration when needed: bring completed worktree changes onto main and check the integrated result. An explicit owner instruction or trusted execution configuration may override this default for an exact checkout and scope; the current directory alone is not an override. Preserve concurrent staged and unstaged work. Follow the [execution workspace policy](../aplec-db/specs/provider_execution.adoc#implementation-workspaces) and the [maintained tracking skill](integrations/skills/aplec-tracking/SKILL.md#isolate-implementation-work) for dispatch, retained context and database boundaries.
+
 ## Coordination
 
 Aplec's own development may be coordinated through Aplec in the dedicated datastore repository `../aplec-db`. When the owner requests product implementation through Aplec, use the actual managed workflow: inspect the selected database and relevant tasks, reconcile specifications, review and explicitly schedule the authorised work, then retain execution and evidence through supported operations. Do not treat this direct redesign as requiring managed implementation tasks.
