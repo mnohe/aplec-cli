@@ -415,7 +415,7 @@ func (s *Store) Apply(req Request) (Result, error) {
 		if advanceTag {
 			publication.Reconciled = req.ExpectedReconciled
 		}
-		commit, err := publishGitTree(s.path, authority.Commit, rendered, "chore(store): "+req.Action+"\n\nOperation-ID: "+req.OperationID, publication)
+		commit, err := publishGitTree(s.path, authority.Commit, rendered, storeCommitMessage(req.Action, result), publication)
 		release()
 		if errors.Is(err, ErrStale) {
 			if req.ExpectedRevision != nil || req.ExpectedCommit != "" {

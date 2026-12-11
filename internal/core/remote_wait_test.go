@@ -64,7 +64,7 @@ func TestCompetingSchedulerWaitRetainsCommitAndFollowsWinner(t *testing.T) {
 		t.Fatal(err)
 	}
 	files["operator-note.txt"] = canonicalFile{Mode: "100644", Data: []byte("preserve me")}
-	foreign, err := publishTree(edited, base.AuthorityCommit, files, "chore(store): task.wait", "test")
+	foreign, err := publishTree(edited, base.AuthorityCommit, files, "task.wait(APLEC-000001): foreign", "test")
 	if err != nil {
 		t.Fatal(err)
 	}

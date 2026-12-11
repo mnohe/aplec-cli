@@ -92,7 +92,7 @@ func TestCompetingProbeObservationRetainsCommitAndFollowsClaim(t *testing.T) {
 		t.Fatal(err)
 	}
 	files["operator-note.txt"] = canonicalFile{Mode: "100644", Data: []byte("preserve me")}
-	foreign, err := publishTree(editedPath, base.AuthorityCommit, files, "chore(store): resource.observe", "test")
+	foreign, err := publishTree(editedPath, base.AuthorityCommit, files, "resource.observe(foreign)", "test")
 	if err != nil {
 		t.Fatal(err)
 	}

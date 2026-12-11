@@ -68,14 +68,14 @@ func (s *Store) Sync(ctx context.Context) error {
 		if _, e = gitRun(s.path, nil, nil, "merge-base", "--is-ancestor", local+"^", tip); e != nil {
 			return fmt.Errorf("push pending at %s: %w", local, err)
 		}
-		switch subject {
-		case "chore(store): task.claim", "chore(store): task.resume":
+		switch storeCommitAction(subject) {
+		case "task.claim", "task.resume":
 			rejectedRef = "refs/aplec/rejected-claims/" + local
-		case "chore(store): task.wait":
+		case "task.wait":
 			if exactDispatchWait(ctx, s.path, local) {
 				rejectedRef = "refs/aplec/rejected-schedules/" + local
 			}
-		case "chore(store): resource.observe":
+		case "resource.observe":
 			if exactProbeObservation(ctx, s.path, local) {
 				rejectedRef = "refs/aplec/rejected-observations/" + local
 			}
