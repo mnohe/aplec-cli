@@ -13,26 +13,26 @@ func semanticFixture(t *testing.T) (*Store, AssessmentRecord, string) {
 	t.Helper()
 	st := gitSpecificationStore(t)
 	writeGitSpecification(t, st, "= Feature\nReturn 42 for API and UI.\n")
-	if _, e := gitText(st.path, "add", "specs"); e != nil {
+	if _, e := gitText(context.Background(), st.path, "add", "specs"); e != nil {
 		t.Fatal(e)
 	}
-	if _, e := gitText(st.path, "-c", "user.name=Acceptance", "-c", "user.email=acceptance@example.invalid", "commit", "-qm", "Specify feature"); e != nil {
+	if _, e := gitText(context.Background(), st.path, "-c", "user.name=Acceptance", "-c", "user.email=acceptance@example.invalid", "commit", "-qm", "Specify feature"); e != nil {
 		t.Fatal(e)
 	}
 	product := filepath.Join(t.TempDir(), "product")
 	if e := os.MkdirAll(product, 0700); e != nil {
 		t.Fatal(e)
 	}
-	if _, e := gitText(product, "init", "-q"); e != nil {
+	if _, e := gitText(context.Background(), product, "init", "-q"); e != nil {
 		t.Fatal(e)
 	}
 	if e := os.WriteFile(filepath.Join(product, "value.txt"), []byte("41\n"), 0600); e != nil {
 		t.Fatal(e)
 	}
-	if _, e := gitText(product, "add", "."); e != nil {
+	if _, e := gitText(context.Background(), product, "add", "."); e != nil {
 		t.Fatal(e)
 	}
-	if _, e := gitText(product, "-c", "user.name=Acceptance", "-c", "user.email=acceptance@example.invalid", "commit", "-qm", "Fixture"); e != nil {
+	if _, e := gitText(context.Background(), product, "-c", "user.name=Acceptance", "-c", "user.email=acceptance@example.invalid", "commit", "-qm", "Fixture"); e != nil {
 		t.Fatal(e)
 	}
 	input, e := CaptureProduct(context.Background(), "product", product, "")

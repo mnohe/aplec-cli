@@ -2,6 +2,7 @@ package core
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -136,13 +137,13 @@ func TestReassessmentUsesSubmissionChecksWithoutAnIdentityWorkflow(t *testing.T)
 func TestGitAttributionAndActorFreeRequests(t *testing.T) {
 	s := productModelStore(t)
 	for _, args := range [][]string{{"config", "user.name", "Configured Operator"}, {"config", "user.email", "operator@example.test"}} {
-		if _, err := gitText(s.path, args...); err != nil {
+		if _, err := gitText(context.Background(), s.path, args...); err != nil {
 			t.Fatal(err)
 		}
 	}
 	r := specFixture()
 	recordSpecification(t, s, r)
-	got, err := gitText(s.path, "show", "-s", "--format=%an <%ae>|%cn <%ce>", AuthorityRef)
+	got, err := gitText(context.Background(), s.path, "show", "-s", "--format=%an <%ae>|%cn <%ce>", AuthorityRef)
 	if err != nil || got != "Configured Operator <operator@example.test>|Configured Operator <operator@example.test>" {
 		t.Fatal("Git attribution was overridden", got, err)
 	}

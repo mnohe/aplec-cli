@@ -30,14 +30,13 @@ The 2026-12-11 baseline was measured on Windows against a store with 553 task fi
 
 == Reading the store
 
-`core.ReadSnapshot` is the entry point for read-only views. In the 2026-12-11 measurement each call:
+`core.ReadSnapshot` is the entry point for read-only views. It loads the authority commit without a lock, then takes the checkout lock only to confirm with one `git for-each-ref` that the authority and reconciliation refs have not moved, and to observe authored edits. It loads again only when a publication moved the refs in between. `Store.Apply` follows the same pattern before evaluating a request.
 
-* loaded the authority twice: once before acquiring the checkout lock and once under it;
-* started 28 Git processes, 14 per load, costing 25–85 ms each on Windows and about 2.5 s in total;
-* read every blob at the authority commit with `git cat-file --batch`, including receipts that list views do not display;
-* read specification history with `git log` while decoding specifications.
+On the reference store, a load reads every blob at the authority commit with `git cat-file --batch` (about 1.4 s in total), including receipts that list views do not display, and reads specification history with `git log` while decoding specifications. These are the next costs to remove from read-only views: load only the records a view displays.
 
-New read paths should not copy this pattern. Load only the records a view displays, confirm that `refs/heads/aplec` has not moved instead of reading the tree again, and combine repository topology checks into as few Git invocations as possible.
+`TestReadSnapshotBoundsGitProcesses` limits one `ReadSnapshot` to 8 Git processes on a small store. Raise that limit only deliberately.
+
+Before 2026-12-11, `ReadSnapshot` loaded the authority twice, the second time under the checkout lock, and started 28 Git processes. Record measurements of the current path in the notes rather than here.
 
 == Locks
 
@@ -54,11 +53,13 @@ New read paths should not copy this pattern. Load only the records a view displa
 |Publication in `Store.Apply`.
 |===
 
-Every open board takes the checkout lock on each refresh, so boards and interactive commands contend for it: a `queue list` run on 2026-12-11 waited 7.6 s for it while three boards watched the same store. Keep the work done under this lock to the observation it protects, and report waits instead of blocking silently.
+Every open board takes the checkout lock on each refresh, every 2 seconds by default, so boards and interactive commands contend for it. When boards held it across a full load, three boards on one store kept it busy almost continuously, and a `queue list` waited up to 17 s. Keep the work done under this lock to the observation it protects. Waits are bounded at 30 s, and the timeout error names the lock file; reporting shorter waits as they happen still needs a way to surface them in the board.
+
+Boards still reload the whole snapshot on every refresh. Detecting an unchanged store cheaply, from its refs and checkout, before reloading is outstanding work.
 
 == Git invocations
 
-All Git processes start through `gitOutput` in `internal/core/git_store.go`. It removes inherited `GIT_*` variables apart from identity settings, which also removes `GIT_TRACE2` and similar diagnostics. Until the CLI has its own diagnostic switch, measuring an operation requires an instrumented build, for example with `go build -overlay`.
+All Git processes start through `gitRun` in `internal/core/git_store.go`, which counts them for tests. It removes inherited `GIT_*` variables apart from identity and tracing settings, so `GIT_TRACE2_EVENT` and `GIT_TRACE2_PERF` show every Git process an operation starts and how long each took. Phase timing for Aplec's own work, such as lock waits and decoding, still requires an instrumented build, for example with `go build -overlay`.
 
 == Measuring
 

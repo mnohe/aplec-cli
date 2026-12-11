@@ -7,7 +7,7 @@ import (
 )
 
 func remoteReconciliationTag(ctx context.Context, root, remote string, env []string) (string, error) {
-	raw, err := gitRunContext(ctx, root, nil, env, "ls-remote", "--refs", remote, ReconciliationRef)
+	raw, err := gitRun(ctx, root, gitOptions{Env: env}, "ls-remote", "--refs", remote, ReconciliationRef)
 	if err != nil {
 		return "", err
 	}
@@ -32,11 +32,11 @@ func pushSpecificationRefs(ctx context.Context, root, remote, target, commit, ta
 		return fmt.Errorf("fetch the upstream reconciliation tag before publishing")
 	}
 	if tag != "" {
-		if _, err = gitRun(root, nil, nil, "merge-base", "--is-ancestor", tag, commit); err != nil {
+		if _, err = gitRun(context.Background(), root, gitOptions{}, "merge-base", "--is-ancestor", tag, commit); err != nil {
 			return fmt.Errorf("local reconciliation tag is outside authority history")
 		}
 		if upstream != "" && upstream != tag {
-			if _, err = gitRun(root, nil, nil, "merge-base", "--is-ancestor", upstream, tag); err != nil {
+			if _, err = gitRun(context.Background(), root, gitOptions{}, "merge-base", "--is-ancestor", upstream, tag); err != nil {
 				return fmt.Errorf("upstream reconciliation tag cannot be moved backwards or across histories")
 			}
 		}
@@ -49,7 +49,7 @@ func pushSpecificationRefs(ctx context.Context, root, remote, target, commit, ta
 	if tag != "" {
 		args = append(args, tag+":"+ReconciliationRef)
 	}
-	_, err = gitRunContext(ctx, root, nil, env, args...)
+	_, err = gitRun(ctx, root, gitOptions{Env: env}, args...)
 	return err
 }
 
@@ -62,19 +62,19 @@ func fetchSpecificationRefs(ctx context.Context, root, remote, target, ref strin
 	if tag != "" {
 		args = append(args, ReconciliationRef+":"+ref+"-reconciled")
 	}
-	if _, err = gitRunContext(ctx, root, nil, env, args...); err != nil {
+	if _, err = gitRun(ctx, root, gitOptions{Env: env}, args...); err != nil {
 		return "", err
 	}
 	if tag != "" {
-		tag, err = gitText(root, "rev-parse", "--verify", ref+"-reconciled")
+		tag, err = gitText(context.Background(), root, "rev-parse", "--verify", ref+"-reconciled")
 		if err != nil {
 			return "", err
 		}
-		kind, e := gitText(root, "cat-file", "-t", tag)
+		kind, e := gitText(context.Background(), root, "cat-file", "-t", tag)
 		if e != nil || kind != "commit" {
 			return "", fmt.Errorf("remote reconciliation tag must be lightweight and point to a commit")
 		}
-		if _, e = gitRun(root, nil, nil, "merge-base", "--is-ancestor", tag, ref); e != nil {
+		if _, e = gitRun(context.Background(), root, gitOptions{}, "merge-base", "--is-ancestor", tag, ref); e != nil {
 			return "", fmt.Errorf("remote reconciliation tag is outside its authority history")
 		}
 	}
@@ -86,7 +86,7 @@ func publishSyncedRefs(root, tip, local, tag, oldTag string) error {
 		return fmt.Errorf("upstream removed an existing reconciliation tag; explicit review required")
 	}
 	if oldTag != "" && tag != oldTag {
-		if _, err := gitRun(root, nil, nil, "merge-base", "--is-ancestor", oldTag, tag); err != nil {
+		if _, err := gitRun(context.Background(), root, gitOptions{}, "merge-base", "--is-ancestor", oldTag, tag); err != nil {
 			return fmt.Errorf("upstream reconciliation tag cannot move local accounting backwards or across histories")
 		}
 	}
@@ -99,6 +99,6 @@ func publishSyncedRefs(root, tip, local, tag, oldTag string) error {
 		transaction += "update " + ReconciliationRef + " " + tag + " " + previous + "\n"
 	}
 	transaction += "prepare\ncommit\n"
-	_, err := gitRun(root, []byte(transaction), nil, "update-ref", "--no-deref", "--stdin")
+	_, err := gitRun(context.Background(), root, gitOptions{Input: []byte(transaction)}, "update-ref", "--no-deref", "--stdin")
 	return err
 }

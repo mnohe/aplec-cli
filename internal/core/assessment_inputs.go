@@ -54,7 +54,7 @@ func CaptureProduct(ctx context.Context, component, directory, destination strin
 	if err != nil {
 		return zero, err
 	}
-	top, err := gitTextContext(ctx, directory, "rev-parse", "--show-toplevel")
+	top, err := gitText(ctx, directory, "rev-parse", "--show-toplevel")
 	if err != nil {
 		return zero, err
 	}
@@ -66,15 +66,15 @@ func CaptureProduct(ctx context.Context, component, directory, destination strin
 	if !isRoot {
 		return zero, fmt.Errorf("assessment repository %q must be its Git root (%s)", directory, top)
 	}
-	head, err := gitTextContext(ctx, directory, "rev-parse", "--verify", "HEAD")
+	head, err := gitText(ctx, directory, "rev-parse", "--verify", "HEAD")
 	if err != nil {
 		return zero, err
 	}
-	index, err := gitOutput(ctx, directory, nil, nil, nil, 32<<20, "ls-files", "-z", "--cached", "--others", "--exclude-standard")
+	index, err := gitRun(ctx, directory, gitOptions{Limit: 32 << 20}, "ls-files", "-z", "--cached", "--others", "--exclude-standard")
 	if err != nil {
 		return zero, err
 	}
-	prior, err := gitOutput(ctx, directory, nil, nil, nil, 32<<20, "ls-tree", "-rz", "--name-only", head)
+	prior, err := gitRun(ctx, directory, gitOptions{Limit: 32 << 20}, "ls-tree", "-rz", "--name-only", head)
 	if err != nil {
 		return zero, err
 	}
@@ -173,11 +173,11 @@ func captureProductFile(root *os.Root, name, destination string) (productFile, e
 // CurrentAssessmentSpecTree returns the exact committed specification tree.
 // The working tree must agree so that authored changes cannot slip past a plan.
 func CurrentAssessmentSpecTree(path string) (string, error) {
-	root, err := dedicatedRoot(path)
+	root, err := dedicatedRoot(context.Background(), path)
 	if err != nil {
 		return "", err
 	}
-	commit, err := gitText(root, "rev-parse", "--verify", AuthorityRef+"^{commit}")
+	commit, err := gitText(context.Background(), root, "rev-parse", "--verify", AuthorityRef+"^{commit}")
 	if err != nil {
 		return "", err
 	}
@@ -185,14 +185,14 @@ func CurrentAssessmentSpecTree(path string) (string, error) {
 }
 
 func assessmentSpecTree(root, commit string) (string, error) {
-	out, err := gitText(root, "rev-parse", "--verify", commit+":"+SpecificationDirectory)
+	out, err := gitText(context.Background(), root, "rev-parse", "--verify", commit+":"+SpecificationDirectory)
 	if err != nil {
 		return "", err
 	}
-	if _, err := gitText(root, "diff", "--quiet", "--no-ext-diff", commit, "--", SpecificationDirectory); err != nil {
+	if _, err := gitText(context.Background(), root, "diff", "--quiet", "--no-ext-diff", commit, "--", SpecificationDirectory); err != nil {
 		return "", fmt.Errorf("%w: commit or restore authored specification changes before assessing or reconciling", ErrStale)
 	}
-	untracked, err := gitText(root, "ls-files", "--others", "--exclude-standard", "--", SpecificationDirectory)
+	untracked, err := gitText(context.Background(), root, "ls-files", "--others", "--exclude-standard", "--", SpecificationDirectory)
 	if err != nil {
 		return "", err
 	}

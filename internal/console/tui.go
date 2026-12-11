@@ -56,9 +56,13 @@ func (f boardFrame) detailBlocks(key string) ([]tuingo.Block, bool) {
 }
 
 func readBoardFrame(paths []string, filters Filters) (boardFrame, error) {
+	return readBoardFrameFrom(core.ReadSnapshot, paths, filters)
+}
+
+func readBoardFrameFrom(read func(string) (core.Snapshot, error), paths []string, filters Filters) (boardFrame, error) {
 	f := boardFrame{snapshots: map[string]core.Snapshot{}}
 	source := 0
-	v, err := snapshotFiltered(paths, filters, func(path string, snap core.Snapshot) {
+	v, err := snapshotFiltered(read, paths, filters, func(path string, snap core.Snapshot) {
 		source++
 		f.snapshots[tuple(path, snap.StoreID)] = snap
 		for group := range snap.Groupings() {
@@ -146,6 +150,8 @@ func RunBoardSourcesWithTools(ctx context.Context, sources func() ([]string, err
 	if interval <= 0 {
 		return fmt.Errorf("interval must be a positive duration")
 	}
+	// Each refresh reloads only the stores whose stamp changed.
+	cache := &snapshotCache{}
 	load := func() (boardFrame, error) {
 		paths, e := sources()
 		if e != nil {
@@ -156,7 +162,7 @@ func RunBoardSourcesWithTools(ctx context.Context, sources func() ([]string, err
 				return boardFrame{}, e
 			}
 		}
-		return readBoardFrame(paths, Filters{})
+		return readBoardFrameFrom(cache.read, paths, Filters{})
 	}
 	f, err := load()
 	if err != nil {

@@ -2,6 +2,7 @@ package core
 
 import (
 	"bytes"
+	"context"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
@@ -89,17 +90,17 @@ func OpenProduct(path, product string) (*Store, error) {
 		if len(entries) > 0 {
 			return nil, fmt.Errorf("nonempty non-Git directory cannot be initialized implicitly")
 		}
-		if _, err = gitRun(absolute, nil, nil, "init", "-q", "--initial-branch=aplec"); err != nil {
+		if _, err = gitRun(context.Background(), absolute, gitOptions{}, "init", "-q", "--initial-branch=aplec"); err != nil {
 			return nil, err
 		}
 	}
-	root, err := dedicatedRoot(absolute)
+	root, err := dedicatedRoot(context.Background(), absolute)
 	if err != nil {
 		return nil, err
 	}
 	s := &Store{path: root, taskIDRandom: rand.Reader}
-	if _, err = gitText(root, "rev-parse", "--verify", AuthorityRef+"^{commit}"); err == nil {
-		authority, _, _, loadErr := loadAuthority(root)
+	if _, err = gitText(context.Background(), root, "rev-parse", "--verify", AuthorityRef+"^{commit}"); err == nil {
+		authority, _, _, loadErr := loadAuthority(context.Background(), root)
 		if loadErr != nil {
 			return nil, loadErr
 		}
@@ -119,10 +120,10 @@ func OpenProduct(path, product string) (*Store, error) {
 	if product == "" {
 		return nil, fmt.Errorf("a product identifier is required to initialise a datastore")
 	}
-	parent, _ := gitText(root, "rev-parse", "--verify", "HEAD^{commit}")
+	parent, _ := gitText(context.Background(), root, "rev-parse", "--verify", "HEAD^{commit}")
 	existing := map[string]canonicalFile{}
 	if parent != "" {
-		existing, err = readTree(root, parent)
+		existing, err = readTree(context.Background(), root, parent)
 		if err != nil {
 			return nil, err
 		}
@@ -168,7 +169,7 @@ func (s *Store) LookupReceipt(req Request) (Result, bool, error) {
 	if err != nil {
 		return Result{}, false, err
 	}
-	authority, _, receipts, err := loadAuthority(s.path)
+	authority, _, receipts, err := loadAuthority(context.Background(), s.path)
 	if err != nil {
 		return Result{}, false, err
 	}
@@ -187,19 +188,36 @@ func (s *Store) Snapshot() (Snapshot, error) {
 	}
 	return snapshot, err
 }
+
+// ReadSnapshot returns the store's committed authority overlaid with authored
+// edits in its checkout.
+//
+// The committed records are read without a lock: a commit never changes. The
+// editable checkout lock is held only to confirm that no publication moved the
+// authority meanwhile and to observe the checkout, because a publisher
+// materializes its files under that lock. Other readers and publishers
+// therefore wait for that observation rather than for a full load. When the
+// authority has moved, the snapshot is loaded again under the lock.
 func ReadSnapshot(path string) (Snapshot, error) {
-	authority, files, receipts, err := loadAuthority(path)
-	if err == nil {
-		lock, lockErr := lockEditableCheckout(authority.Path)
-		if lockErr != nil {
-			return Snapshot{}, lockErr
+	authority, files, receipts, err := loadAuthority(context.Background(), path)
+	if err != nil {
+		return Snapshot{}, err
+	}
+	lock, err := lockEditableCheckout(authority.Path)
+	if err != nil {
+		return Snapshot{}, err
+	}
+	defer lock.Close()
+	unchanged, err := authorityUnchanged(authority.Path, authority.Snapshot)
+	if err != nil {
+		return Snapshot{}, err
+	}
+	if !unchanged {
+		if authority, files, receipts, err = loadAuthority(context.Background(), path); err != nil {
+			return Snapshot{}, err
 		}
-		defer lock.Close()
-		authority, files, receipts, err = loadAuthority(path)
 	}
-	if err == nil {
-		err = observeEditableTasks(authority.Path, &authority.Snapshot, files, receipts)
-	}
+	err = observeEditableTasks(authority.Path, &authority.Snapshot, files, receipts)
 	return authority.Snapshot, err
 }
 func (s *Store) Export(w io.Writer) error {
@@ -239,7 +257,7 @@ func (s *Store) Apply(req Request) (Result, error) {
 	// ceiling smaller than ordinary monitor concurrency. Explicit observations
 	// still fail on their first lost CAS below.
 	for attempt := 0; attempt < 64; attempt++ {
-		authority, files, receipts, err := loadAuthority(s.path)
+		authority, files, receipts, err := loadAuthority(context.Background(), s.path)
 		if err != nil {
 			return zero, err
 		}
@@ -251,11 +269,19 @@ func (s *Store) Apply(req Request) (Result, error) {
 			if err != nil {
 				return zero, err
 			}
-			continue // Reobserve after the preceding publisher materializes.
+			// A publisher that finished while this operation waited has moved
+			// the authority and materialized its files; observe its result.
+			unchanged, err := authorityUnchanged(authority.Path, authority.Snapshot)
+			if err != nil {
+				return zero, err
+			}
+			if !unchanged {
+				continue
+			}
 		}
 		if result, found, replayErr := replayReceipt(receipts, req.OperationID, digest); found || replayErr != nil {
 			if found && replayErr == nil {
-				if warning := checkoutWarning(s.path, authority.Commit); warning != "" {
+				if warning := checkoutWarning(context.Background(), s.path, authority.Commit); warning != "" {
 					result.Warnings = []string{warning}
 				}
 			}
@@ -507,7 +533,7 @@ func (s *Store) Replay(req Request) (Result, bool, error) {
 	if err != nil {
 		return Result{}, false, err
 	}
-	authority, _, receipts, err := loadAuthority(s.path)
+	authority, _, receipts, err := loadAuthority(context.Background(), s.path)
 	if err != nil {
 		return Result{}, false, err
 	}
@@ -516,7 +542,7 @@ func (s *Store) Replay(req Request) (Result, bool, error) {
 	}
 	result, found, err := replayReceipt(receipts, req.OperationID, digest)
 	if found && err == nil {
-		if warning := checkoutWarning(s.path, authority.Commit); warning != "" {
+		if warning := checkoutWarning(context.Background(), s.path, authority.Commit); warning != "" {
 			result.Warnings = []string{warning}
 		}
 	}
@@ -1003,7 +1029,7 @@ func restore(path string, r io.Reader, checkpoint func(string)) error {
 	if checkpoint != nil {
 		checkpoint("initialized")
 	}
-	authority, files, _, err := loadAuthority(temporary)
+	authority, files, _, err := loadAuthority(context.Background(), temporary)
 	if err != nil {
 		return err
 	}
@@ -1024,7 +1050,7 @@ func restore(path string, r io.Reader, checkpoint func(string)) error {
 	if warning := materialize(temporary, "", commit); warning != "" {
 		return fmt.Errorf("restored checkout could not be materialized: %s", warning)
 	}
-	if _, _, _, err = loadAuthority(temporary); err != nil {
+	if _, _, _, err = loadAuthority(context.Background(), temporary); err != nil {
 		return err
 	}
 	if checkpoint != nil {

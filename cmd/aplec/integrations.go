@@ -13,6 +13,7 @@ import (
 
 	"github.com/mnohe/aplec/internal/agentcli"
 	"github.com/mnohe/aplec/internal/console"
+	"github.com/mnohe/aplec/internal/core"
 	"github.com/mnohe/aplec/internal/storepaths"
 )
 
@@ -75,6 +76,10 @@ func board(opts options, out io.Writer) error {
 		}
 		ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt)
 		defer cancel()
+		// The board and the watch view own the screen: a lock-wait report written
+		// to the terminal would corrupt it. Their reads stay bounded by the lock
+		// timeout, which fails visibly.
+		core.SetLockWaitReporter(nil)
 		if opts.get("tui") == "true" {
 			tools, err := console.LoadBoardTools(opts.get("config"), paths)
 			if err != nil {

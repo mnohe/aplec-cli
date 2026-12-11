@@ -2,6 +2,7 @@ package core
 
 import (
 	"bytes"
+	"context"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -12,7 +13,7 @@ func selectedInspectionFixture(t *testing.T, format int) (string, Task) {
 	t.Helper()
 	root := t.TempDir()
 	for _, args := range [][]string{{"init", "-q"}, {"symbolic-ref", "HEAD", AuthorityRef}} {
-		if _, err := gitRun(root, nil, nil, args...); err != nil {
+		if _, err := gitRun(context.Background(), root, gitOptions{}, args...); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -42,10 +43,10 @@ func selectedInspectionFixture(t *testing.T, format int) (string, Task) {
 }
 func selectedFixtureCommit(t *testing.T, root string) {
 	t.Helper()
-	if _, err := gitRun(root, nil, nil, "add", "--all"); err != nil {
+	if _, err := gitRun(context.Background(), root, gitOptions{}, "add", "--all"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := gitRun(root, nil, nil, "-c", "user.name=Selected inspection test", "-c", "user.email=test@example.invalid", "-c", "commit.gpgSign=false", "commit", "-qm", "Record inspection fixture"); err != nil {
+	if _, err := gitRun(context.Background(), root, gitOptions{}, "-c", "user.name=Selected inspection test", "-c", "user.email=test@example.invalid", "-c", "commit.gpgSign=false", "commit", "-qm", "Record inspection fixture"); err != nil {
 		t.Fatal(err)
 	}
 }

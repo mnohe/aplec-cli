@@ -112,10 +112,12 @@ func Snapshot(paths []string) (View, error) {
 
 // SnapshotFiltered validates selections before reading any store and retains all store metadata.
 func SnapshotFiltered(paths []string, filters Filters) (View, error) {
-	return snapshotFiltered(paths, filters, nil)
+	return snapshotFiltered(core.ReadSnapshot, paths, filters, nil)
 }
 
-func snapshotFiltered(paths []string, filters Filters, retain func(string, core.Snapshot)) (View, error) {
+// snapshotFiltered builds the view from each store as read by read, which lets
+// a repeatedly refreshed view reuse snapshots of unchanged stores.
+func snapshotFiltered(read func(string) (core.Snapshot, error), paths []string, filters Filters, retain func(string, core.Snapshot)) (View, error) {
 	v := View{Stores: []StoreView{}, Tasks: []Row{}}
 	if err := filters.Validate(); err != nil {
 		return v, err
@@ -145,7 +147,7 @@ func snapshotFiltered(paths []string, filters Filters, retain func(string, core.
 		if !st.IsDir() {
 			return v, fmt.Errorf("%s is not a dedicated datastore repository", p)
 		}
-		snap, err := core.ReadSnapshot(p)
+		snap, err := read(p)
 		if err != nil {
 			return v, fmt.Errorf("%s: %w", p, err)
 		}
@@ -495,12 +497,13 @@ func WatchSources(ctx context.Context, sources func() ([]string, error), interva
 	}
 	timer := time.NewTicker(interval)
 	defer timer.Stop()
+	cache := &snapshotCache{}
 	for {
 		paths, e := sources()
 		if e != nil {
 			return e
 		}
-		v, err := SnapshotFiltered(paths, filters)
+		v, err := snapshotFiltered(cache.read, paths, filters, nil)
 		if err != nil {
 			return err
 		}

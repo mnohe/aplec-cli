@@ -1,6 +1,7 @@
 package core
 
 import (
+	"context"
 	"encoding/json"
 	"strings"
 	"testing"
@@ -90,7 +91,7 @@ func TestDecisionReceiptsRejectForgedInputsAndDefinitionEdits(t *testing.T) {
 	apply(t, store, decisionRequest(t, store, "task.decide", "A"))
 	snapshot := snap(t, store)
 	find := submissionResults(func() []receipt {
-		_, _, receipts, err := loadAuthority(store.path)
+		_, _, receipts, err := loadAuthority(context.Background(), store.path)
 		if err != nil {
 			t.Fatal(err)
 		}

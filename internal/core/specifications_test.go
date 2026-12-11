@@ -2,6 +2,7 @@ package core
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -363,15 +364,15 @@ func recordSpecification(t *testing.T, s *Store, r SpecRevision) Result {
 	token := writeFixtureSpecification(t, s, r)
 	result := specRequest(t, s, Request{Action: "spec.commit", SpecCommit: &SpecCommit{ExpectedContent: token}})
 	// These fixtures deliberately need durable references for manually bound tasks.
-	tree, err := gitText(s.path, "rev-parse", AuthorityRef+":specs")
+	tree, err := gitText(context.Background(), s.path, "rev-parse", AuthorityRef+":specs")
 	if err != nil {
 		t.Fatal(err)
 	}
-	message, err := gitText(s.path, "show", "-s", "--format=%B", AuthorityRef)
+	message, err := gitText(context.Background(), s.path, "show", "-s", "--format=%B", AuthorityRef)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err = gitText(s.path, "commit", "--amend", "-m", message+"\n\nSpec-Revision-ID: "+newID()+"\nSpec-Tree: "+tree); err != nil {
+	if _, err = gitText(context.Background(), s.path, "commit", "--amend", "-m", message+"\n\nSpec-Revision-ID: "+newID()+"\nSpec-Tree: "+tree); err != nil {
 		t.Fatal(err)
 	}
 	return result

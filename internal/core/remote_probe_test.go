@@ -24,7 +24,7 @@ func TestCompetingProbeObservationRetainsCommitAndFollowsClaim(t *testing.T) {
 	editedPath := filepath.Join(dir, "edited")
 	run := func(where string, args ...string) string {
 		t.Helper()
-		out, err := gitText(where, args...)
+		out, err := gitText(context.Background(), where, args...)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -87,7 +87,7 @@ func TestCompetingProbeObservationRetainsCommitAndFollowsClaim(t *testing.T) {
 	if err := manual.Sync(ctx); err == nil || errors.Is(err, ErrStale) || snap(t, manual).AuthorityCommit != manualTip {
 		t.Fatalf("manual observation was not retained: %v", err)
 	}
-	files, err := readTree(path, loserTip)
+	files, err := readTree(context.Background(), path, loserTip)
 	if err != nil {
 		t.Fatal(err)
 	}

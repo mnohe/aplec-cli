@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/mnohe/aplec/internal/configfile"
 	"github.com/mnohe/aplec/internal/core"
@@ -22,6 +23,9 @@ const version = "0.1.0"
 const defaultStorePath = "aplec-db"
 
 func main() {
+	core.SetLockWaitReporter(func(path string, waited time.Duration) {
+		fmt.Fprintf(os.Stderr, "aplec: waiting for another Aplec process to release %s\n", path)
+	})
 	if err := runObservedCLI(os.Args[1:], os.Stdin, os.Stdout); err != nil {
 		var external *externalExitError
 		if errors.As(err, &external) {

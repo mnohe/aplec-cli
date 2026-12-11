@@ -14,22 +14,22 @@ import (
 // Sync pushes the observed revision without force. If another clone is ahead,
 // adopt its validated snapshot only when local history is a direct ancestor.
 func (s *Store) Sync(ctx context.Context) error {
-	local, err := gitText(s.path, "rev-parse", "--verify", AuthorityRef)
+	local, err := gitText(context.Background(), s.path, "rev-parse", "--verify", AuthorityRef)
 	if err != nil {
 		return err
 	}
-	remote, _ := gitText(s.path, "config", "--get", "branch.aplec.remote")
+	remote, _ := gitText(context.Background(), s.path, "config", "--get", "branch.aplec.remote")
 	if remote == "" {
 		remote = "origin"
 	}
-	target, _ := gitText(s.path, "config", "--get", "branch.aplec.merge")
+	target, _ := gitText(context.Background(), s.path, "config", "--get", "branch.aplec.merge")
 	if target == "" {
 		target = AuthorityRef
 	}
 	if remote == "." || strings.HasPrefix(remote, "-") || !strings.HasPrefix(target, "refs/heads/") {
 		return fmt.Errorf("invalid datastore upstream")
 	}
-	if _, err = gitText(s.path, "remote", "get-url", remote); err != nil {
+	if _, err = gitText(context.Background(), s.path, "remote", "get-url", remote); err != nil {
 		return fmt.Errorf("no configured datastore upstream")
 	}
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
@@ -48,9 +48,9 @@ func (s *Store) Sync(ctx context.Context) error {
 	if fetchErr != nil {
 		return err
 	}
-	defer gitRun(s.path, nil, nil, "update-ref", "-d", ref)
-	defer gitRun(s.path, nil, nil, "update-ref", "-d", ref+"-reconciled")
-	tip, readErr := gitText(s.path, "rev-parse", ref)
+	defer gitRun(context.Background(), s.path, gitOptions{}, "update-ref", "-d", ref)
+	defer gitRun(context.Background(), s.path, gitOptions{}, "update-ref", "-d", ref+"-reconciled")
+	tip, readErr := gitText(context.Background(), s.path, "rev-parse", ref)
 	if readErr != nil {
 		return readErr
 	}
@@ -60,12 +60,12 @@ func (s *Store) Sync(ctx context.Context) error {
 	// Isolated dispatch proposals can lose a race without losing work. Preserve
 	// their commits before following the winner; worker handoffs remain durable.
 	rejectedRef := ""
-	if _, e := gitRun(s.path, nil, nil, "merge-base", "--is-ancestor", local, tip); e != nil {
-		if _, ahead := gitRun(s.path, nil, nil, "merge-base", "--is-ancestor", tip, local); ahead == nil {
+	if _, e := gitRun(context.Background(), s.path, gitOptions{}, "merge-base", "--is-ancestor", local, tip); e != nil {
+		if _, ahead := gitRun(context.Background(), s.path, gitOptions{}, "merge-base", "--is-ancestor", tip, local); ahead == nil {
 			return err
 		}
-		subject, _ := gitText(s.path, "log", "-1", "--format=%s", local)
-		if _, e = gitRun(s.path, nil, nil, "merge-base", "--is-ancestor", local+"^", tip); e != nil {
+		subject, _ := gitText(context.Background(), s.path, "log", "-1", "--format=%s", local)
+		if _, e = gitRun(context.Background(), s.path, gitOptions{}, "merge-base", "--is-ancestor", local+"^", tip); e != nil {
 			return fmt.Errorf("push pending at %s: %w", local, err)
 		}
 		switch storeCommitAction(subject) {
@@ -84,7 +84,7 @@ func (s *Store) Sync(ctx context.Context) error {
 			return fmt.Errorf("push pending at %s: %w", local, err)
 		}
 	}
-	files, readErr := readTree(s.path, tip)
+	files, readErr := readTree(context.Background(), s.path, tip)
 	if readErr != nil {
 		return readErr
 	}
@@ -105,12 +105,12 @@ func (s *Store) Sync(ctx context.Context) error {
 		defer lock.Close()
 		// A remote fast-forward cannot silently turn untouched parts of a
 		// dirty authored file into reversions of the remote specification.
-		if _, e := gitRun(s.path, nil, nil, "diff", "--quiet", local, "--"); e != nil {
+		if _, e := gitRun(context.Background(), s.path, gitOptions{}, "diff", "--quiet", local, "--"); e != nil {
 			return fmt.Errorf("remote update conflicts with editable checkout; preserve and reconcile authored changes before following upstream")
 		}
 	}
 	if rejectedRef != "" {
-		if _, e := gitRun(s.path, nil, nil, "update-ref", rejectedRef, local); e != nil {
+		if _, e := gitRun(context.Background(), s.path, gitOptions{}, "update-ref", rejectedRef, local); e != nil {
 			return e
 		}
 	}
@@ -131,13 +131,13 @@ func (s *Store) Sync(ctx context.Context) error {
 // renewable observation, with the original probe marker proven by its receipt.
 // It must reproduce the complete Git tree, including opaque files and receipts.
 func exactProbeObservation(ctx context.Context, root, commit string) bool {
-	line, err := gitTextContext(ctx, root, "rev-list", "--parents", "-n1", commit)
+	line, err := gitText(ctx, root, "rev-list", "--parents", "-n1", commit)
 	parents := strings.Fields(line)
 	if err != nil || len(parents) != 2 {
 		return false
 	}
 	parent := parents[1]
-	currentFiles, err := readTreeContext(ctx, root, commit)
+	currentFiles, err := readTree(ctx, root, commit)
 	if err != nil {
 		return false
 	}
@@ -151,7 +151,7 @@ func exactProbeObservation(ctx context.Context, root, commit string) bool {
 	if event.Action != "resource.observe" || event.Revision != current.Revision {
 		return false
 	}
-	parentFiles, err := readTreeContext(ctx, root, parent)
+	parentFiles, err := readTree(ctx, root, parent)
 	if err != nil {
 		return false
 	}
@@ -216,13 +216,13 @@ func exactDispatchWait(ctx context.Context, root, commit string) bool {
 }
 
 func exactScheduledProposal(ctx context.Context, root, commit, action string) bool {
-	line, err := gitTextContext(ctx, root, "rev-list", "--parents", "-n1", commit)
+	line, err := gitText(ctx, root, "rev-list", "--parents", "-n1", commit)
 	parents := strings.Fields(line)
 	if err != nil || len(parents) != 2 {
 		return false
 	}
 	parent := parents[1]
-	currentFiles, err := readTreeContext(ctx, root, commit)
+	currentFiles, err := readTree(ctx, root, commit)
 	if err != nil {
 		return false
 	}
@@ -236,7 +236,7 @@ func exactScheduledProposal(ctx context.Context, root, commit, action string) bo
 	if event.Action != action || event.Revision != current.Revision {
 		return false
 	}
-	parentFiles, err := readTreeContext(ctx, root, parent)
+	parentFiles, err := readTree(ctx, root, parent)
 	if err != nil {
 		return false
 	}
@@ -296,7 +296,7 @@ func exactScheduledProposal(ctx context.Context, root, commit, action string) bo
 // upstream. A local Git authority needs no remote; a configured remote must be
 // confirmed before dispatch, including when credentials or connectivity fail.
 func (s *Store) RequiresPublication() bool {
-	names, err := gitText(s.path, "remote")
+	names, err := gitText(context.Background(), s.path, "remote")
 	return err != nil || names != ""
 }
 

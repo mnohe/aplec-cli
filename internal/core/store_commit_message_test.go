@@ -1,6 +1,9 @@
 package core
 
-import "testing"
+import (
+	"context"
+	"testing"
+)
 
 func TestStoreCommitMessage(t *testing.T) {
 	for _, c := range []struct {
@@ -37,7 +40,7 @@ func TestStoreCommitAction(t *testing.T) {
 func TestStoreCommitSubjectPublished(t *testing.T) {
 	s, path := newStore(t)
 	apply(t, s, Request{Action: "task.create", Task: &Task{ID: "PROJ-000091", Project: "PROJ", Title: "Name the operation"}})
-	subject, err := gitText(path, "log", "-1", "--format=%s", "HEAD")
+	subject, err := gitText(context.Background(), path, "log", "-1", "--format=%s", "HEAD")
 	if err != nil {
 		t.Fatal(err)
 	}

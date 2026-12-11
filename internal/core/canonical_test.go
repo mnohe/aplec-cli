@@ -15,7 +15,7 @@ import (
 
 func authorityFiles(t *testing.T, path string) (Authority, map[string]canonicalFile, []receipt) {
 	t.Helper()
-	a, f, r, err := loadAuthority(path)
+	a, f, r, err := loadAuthority(context.Background(), path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -182,10 +182,10 @@ func TestCanonicalReservedTaskRecordsRequireTaskHistory(t *testing.T) {
 
 func TestCanonicalGitOutputBoundEnforcedDuringSubprocessRead(t *testing.T) {
 	root := t.TempDir()
-	if _, err := gitRunContextBound(context.Background(), root, []byte("blob data"), nil, 8, "hash-object", "--stdin"); err == nil || !strings.Contains(err.Error(), "output size bound") {
+	if _, err := gitRun(context.Background(), root, gitOptions{Input: []byte("blob data"), Limit: 8}, "hash-object", "--stdin"); err == nil || !strings.Contains(err.Error(), "output size bound") {
 		t.Fatalf("oversized subprocess stdout accepted: %v", err)
 	}
-	if result, err := gitRun(root, []byte("blob data"), nil, "hash-object", "--stdin"); err != nil || len(bytes.TrimSpace(result)) != 40 {
+	if result, err := gitRun(context.Background(), root, gitOptions{Input: []byte("blob data")}, "hash-object", "--stdin"); err != nil || len(bytes.TrimSpace(result)) != 40 {
 		t.Fatalf("ordinary bounded subprocess failed: %q %v", result, err)
 	}
 }
@@ -360,16 +360,16 @@ func TestReadCommittedAuthorityFromSeparateDirectory(t *testing.T) {
 	if _, err := ReadCommittedAuthorityFrom(ctx, path, other); !errors.Is(err, context.Canceled) {
 		t.Fatalf("cancelled read: %v", err)
 	}
-	if _, err := gitText(path, "config", "core.worktree", other); err != nil {
+	if _, err := gitText(context.Background(), path, "config", "core.worktree", other); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := ReadCommittedAuthorityFrom(context.Background(), path, other); err == nil {
 		t.Fatal("explicit Git flags masked a redirected worktree")
 	}
-	if _, err := gitText(path, "config", "--unset", "core.worktree"); err != nil {
+	if _, err := gitText(context.Background(), path, "config", "--unset", "core.worktree"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := gitText(path, "config", "core.bare", "true"); err != nil {
+	if _, err := gitText(context.Background(), path, "config", "core.bare", "true"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := ReadCommittedAuthorityFrom(context.Background(), path, other); err == nil {
@@ -391,14 +391,14 @@ func TestCanonicalRejectsDeclarationCorruptionWithoutWrites(t *testing.T) {
 		file.Data = bytes.Replace(file.Data, []byte("format_version: 2"), []byte("format_version: 99"), 1)
 		files[markerPath] = file
 	})
-	before, _ := gitText(path, "rev-parse", AuthorityRef)
+	before, _ := gitText(context.Background(), path, "rev-parse", AuthorityRef)
 	if _, err := store.Snapshot(); err == nil || !strings.Contains(err.Error(), "unsupported") {
 		t.Fatalf("unknown format accepted: %v", err)
 	}
 	if _, err := Open(path); err == nil {
 		t.Fatal("write open repaired unknown format")
 	}
-	after, _ := gitText(path, "rev-parse", AuthorityRef)
+	after, _ := gitText(context.Background(), path, "rev-parse", AuthorityRef)
 	if before != after {
 		t.Fatal("rejected read/open mutated authority")
 	}
@@ -447,7 +447,7 @@ func TestCanonicalExplicitRevisionRacePublishesNoStaleReceipt(t *testing.T) {
 
 func TestCanonicalInitExistingDedicatedRepositoryPreservesResourcesAndHEAD(t *testing.T) {
 	root := t.TempDir()
-	if _, err := gitRun(root, nil, nil, "init", "-q", "--initial-branch=main"); err != nil {
+	if _, err := gitRun(context.Background(), root, gitOptions{}, "init", "-q", "--initial-branch=main"); err != nil {
 		t.Fatal(err)
 	}
 	files := map[string]canonicalFile{"research/direction.adoc": {"100644", []byte("= Direction\n\nUnmanaged project research.\n")}, "research/tool": {"100755", []byte("#!/bin/sh\necho research\n")}}
@@ -455,13 +455,13 @@ func TestCanonicalInitExistingDedicatedRepositoryPreservesResourcesAndHEAD(t *te
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err = gitRun(root, nil, nil, "update-ref", "refs/heads/main", base); err != nil {
+	if _, err = gitRun(context.Background(), root, gitOptions{}, "update-ref", "refs/heads/main", base); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = gitRun(root, nil, nil, "update-ref", "-d", AuthorityRef, base); err != nil {
+	if _, err = gitRun(context.Background(), root, gitOptions{}, "update-ref", "-d", AuthorityRef, base); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = gitRun(root, nil, nil, "read-tree", "-m", "-u", base); err != nil {
+	if _, err = gitRun(context.Background(), root, gitOptions{}, "read-tree", "-m", "-u", base); err != nil {
 		t.Fatal(err)
 	}
 	originalIndex, _ := os.ReadFile(filepath.Join(root, ".git", "index"))
@@ -474,9 +474,9 @@ func TestCanonicalInitExistingDedicatedRepositoryPreservesResourcesAndHEAD(t *te
 	if !bytes.Equal(committed["research/direction.adoc"].Data, files["research/direction.adoc"].Data) || committed["research/tool"].Mode != "100755" {
 		t.Fatal("initialization lost committed resource or mode")
 	}
-	head, _ := gitText(root, "symbolic-ref", "HEAD")
-	main, _ := gitText(root, "rev-parse", "refs/heads/main")
-	parent, _ := gitText(root, "rev-parse", authority.Commit+"^")
+	head, _ := gitText(context.Background(), root, "symbolic-ref", "HEAD")
+	main, _ := gitText(context.Background(), root, "rev-parse", "refs/heads/main")
+	parent, _ := gitText(context.Background(), root, "rev-parse", authority.Commit+"^")
 	indexAfter, _ := os.ReadFile(filepath.Join(root, ".git", "index"))
 	if head != "refs/heads/main" || main != base || parent != base || !bytes.Equal(originalIndex, indexAfter) {
 		t.Fatal("initialization changed unrelated HEAD/index/history")
@@ -579,7 +579,7 @@ func TestCanonicalRacingReplacementDoesNotRetryAgainstHumanEdit(t *testing.T) {
 func TestCanonicalMissingRefAndSharedCommonDirectoryFailClosed(t *testing.T) {
 	s, path := newStore(t)
 	authority, _, _ := authorityFiles(t, path)
-	if _, err := gitRun(path, nil, nil, "update-ref", "--no-deref", "-d", AuthorityRef, authority.Commit); err != nil {
+	if _, err := gitRun(context.Background(), path, gitOptions{}, "update-ref", "--no-deref", "-d", AuthorityRef, authority.Commit); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := Open(path); err == nil {
@@ -589,7 +589,7 @@ func TestCanonicalMissingRefAndSharedCommonDirectoryFailClosed(t *testing.T) {
 		t.Fatal("missing designated ref accepted")
 	}
 	other := t.TempDir()
-	if _, err := gitRun(other, nil, nil, "init", "-q"); err != nil {
+	if _, err := gitRun(context.Background(), other, gitOptions{}, "init", "-q"); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(path, ".git", "commondir"), []byte(filepath.Join(other, ".git")+"\n"), 0600); err != nil {
@@ -609,10 +609,10 @@ func TestCanonicalReplaceAndSymbolicRefsCannotSelectOtherAuthority(t *testing.T)
 		file.Data = bytes.Replace(file.Data, []byte("Deliver a checked result"), []byte("Replacement object text"), 1)
 		files[name] = file
 	})
-	if _, err := gitRun(path, nil, nil, "update-ref", "--no-deref", AuthorityRef, original.Commit, replacement); err != nil {
+	if _, err := gitRun(context.Background(), path, gitOptions{}, "update-ref", "--no-deref", AuthorityRef, original.Commit, replacement); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := gitRun(path, nil, nil, "replace", original.Commit, replacement); err != nil {
+	if _, err := gitRun(context.Background(), path, gitOptions{}, "replace", original.Commit, replacement); err != nil {
 		t.Fatal(err)
 	}
 	observed, err := ReadAuthority(path)
@@ -622,10 +622,10 @@ func TestCanonicalReplaceAndSymbolicRefsCannotSelectOtherAuthority(t *testing.T)
 	if observed.Snapshot.Tasks["PROJ-000001"].Scope != "Deliver a checked result" {
 		t.Fatal("replace ref changed immutable observation")
 	}
-	if _, err := gitRun(path, nil, nil, "update-ref", "refs/heads/unrelated", original.Commit); err != nil {
+	if _, err := gitRun(context.Background(), path, gitOptions{}, "update-ref", "refs/heads/unrelated", original.Commit); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := gitRun(path, nil, nil, "symbolic-ref", AuthorityRef, "refs/heads/unrelated"); err != nil {
+	if _, err := gitRun(context.Background(), path, gitOptions{}, "symbolic-ref", AuthorityRef, "refs/heads/unrelated"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := ReadSnapshot(path); err == nil {
@@ -634,7 +634,7 @@ func TestCanonicalReplaceAndSymbolicRefsCannotSelectOtherAuthority(t *testing.T)
 	if _, err := s.Apply(Request{OperationID: "no-symbolic-write", ExecutionKey: "human", Action: "task.note", TaskID: "PROJ-000001", Reason: "Must fail closed"}); err == nil {
 		t.Fatal("publication followed symbolic ref")
 	}
-	unrelated, _ := gitText(path, "rev-parse", "refs/heads/unrelated")
+	unrelated, _ := gitText(context.Background(), path, "rev-parse", "refs/heads/unrelated")
 	if unrelated != original.Commit {
 		t.Fatal("unrelated branch changed")
 	}

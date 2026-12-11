@@ -69,7 +69,7 @@ func TestGitSpecificationsSingleCopyAndPartialReconciliationTag(t *testing.T) {
 	s := gitSpecificationStore(t)
 	writeGitSpecification(t, s, "= Feature\nReturn the declared result.\n")
 	commitGitSpecification(t, s, "spec-edit")
-	message, err := gitText(s.path, "show", "-s", "--format=%B", AuthorityRef)
+	message, err := gitText(context.Background(), s.path, "show", "-s", "--format=%B", AuthorityRef)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -104,7 +104,7 @@ func TestGitSpecificationsSingleCopyAndPartialReconciliationTag(t *testing.T) {
 	if err != nil || diff != "" {
 		t.Fatal("reconciled spec diff is not empty", diff, err)
 	}
-	_, files, _, err := loadAuthority(s.path)
+	_, files, _, err := loadAuthority(context.Background(), s.path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -124,7 +124,7 @@ func TestGitSpecificationsSingleCopyAndPartialReconciliationTag(t *testing.T) {
 	}
 	// An invalid marker is not an absent marker. Diff must refuse it rather
 	// than silently peeling an annotated tag or falling back to an empty tree.
-	if _, err := gitText(s.path, "tag", "--force", "--annotate", "aplec/spec-reconciled", "--message=invalid marker", AuthorityRef); err != nil {
+	if _, err := gitText(context.Background(), s.path, "tag", "--force", "--annotate", "aplec/spec-reconciled", "--message=invalid marker", AuthorityRef); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := SpecGitDiff(s.path, "", ""); err == nil {
@@ -286,18 +286,18 @@ func TestGitSpecificationMissingReferencedHistoryFailsClosed(t *testing.T) {
 	commitGitSpecification(t, s, "intent")
 	reconcileGitSpecification(t, s, "work", nil)
 	current := snap(t, s)
-	tree, err := gitText(s.path, "rev-parse", AuthorityRef+"^{tree}")
+	tree, err := gitText(context.Background(), s.path, "rev-parse", AuthorityRef+"^{tree}")
 	if err != nil {
 		t.Fatal(err)
 	}
-	rewritten, err := gitText(s.path, "commit-tree", tree, "-p", initial, "-m", "A rewrite that lost the required message identity")
+	rewritten, err := gitText(context.Background(), s.path, "commit-tree", tree, "-p", initial, "-m", "A rewrite that lost the required message identity")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err = gitText(s.path, "update-ref", AuthorityRef, rewritten, current.AuthorityCommit); err != nil {
+	if _, err = gitText(context.Background(), s.path, "update-ref", AuthorityRef, rewritten, current.AuthorityCommit); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = gitText(s.path, "update-ref", "-d", ReconciliationRef, current.ReconciledCommit); err != nil {
+	if _, err = gitText(context.Background(), s.path, "update-ref", "-d", ReconciliationRef, current.ReconciledCommit); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := ReadSnapshot(s.path); err == nil || !strings.Contains(err.Error(), "missing from Git history") {
@@ -312,14 +312,14 @@ func TestGitSpecificationCurrentIdentityIsReachableFromPublishedAuthority(t *tes
 	intent := snap(t, s).AuthorityCommit
 	proposal := reconcileGitSpecification(t, s, "proposal", nil)
 	proposed := snap(t, s)
-	if _, err := gitText(s.path, "update-ref", "refs/heads/unpublished-proposal", proposed.AuthorityCommit); err != nil {
+	if _, err := gitText(context.Background(), s.path, "update-ref", "refs/heads/unpublished-proposal", proposed.AuthorityCommit); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := gitText(s.path, "update-ref", "-d", ReconciliationRef, proposed.ReconciledCommit); err != nil {
+	if _, err := gitText(context.Background(), s.path, "update-ref", "-d", ReconciliationRef, proposed.ReconciledCommit); err != nil {
 		t.Fatal(err)
 	}
 	// This isolated fixture models an unpublished proposal on another branch.
-	if _, err := gitText(s.path, "reset", "--hard", intent); err != nil {
+	if _, err := gitText(context.Background(), s.path, "reset", "--hard", intent); err != nil {
 		t.Fatal(err)
 	}
 	if current := snap(t, s); validSpecRevisionID(current.specificationRevision) {
@@ -330,7 +330,7 @@ func TestGitSpecificationCurrentIdentityIsReachableFromPublishedAuthority(t *tes
 		t.Fatal("authority did not publish its own durable reference")
 	}
 	clone := filepath.Join(t.TempDir(), "clone")
-	if _, err := gitText(filepath.Dir(clone), "clone", "--no-local", "--single-branch", "--branch", "aplec", "--no-tags", s.path, clone); err != nil {
+	if _, err := gitText(context.Background(), filepath.Dir(clone), "clone", "--no-local", "--single-branch", "--branch", "aplec", "--no-tags", s.path, clone); err != nil {
 		t.Fatal(err)
 	}
 	if copied, err := ReadSnapshot(clone); err != nil || len(copied.Tasks) != 2 {
@@ -346,11 +346,11 @@ func TestGitSpecificationRemoteSynchronisesAuthorityAndTagAtomically(t *testing.
 	upstream := filepath.Join(directory, "upstream.git")
 	followerPath := filepath.Join(directory, "follower")
 	for _, args := range [][]string{{"clone", "--bare", "--no-hardlinks", s.path, upstream}, {"clone", "--branch", "aplec", "--no-hardlinks", upstream, followerPath}} {
-		if _, err := gitText(directory, args...); err != nil {
+		if _, err := gitText(context.Background(), directory, args...); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if _, err := gitText(s.path, "remote", "add", "origin", upstream); err != nil {
+	if _, err := gitText(context.Background(), s.path, "remote", "add", "origin", upstream); err != nil {
 		t.Fatal(err)
 	}
 	first := reconcileGitSpecification(t, s, "remote-work", nil)
@@ -370,7 +370,7 @@ func TestGitSpecificationRemoteSynchronisesAuthorityAndTagAtomically(t *testing.
 	if observed.AuthorityCommit != before.AuthorityCommit || observed.ReconciledCommit != before.ReconciledCommit || len(observed.Tasks) != 2 {
 		t.Fatal("follower lost Git inputs, tasks or tag")
 	}
-	remoteTip, err := gitText(upstream, "rev-parse", AuthorityRef)
+	remoteTip, err := gitText(context.Background(), upstream, "rev-parse", AuthorityRef)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -382,7 +382,7 @@ func TestGitSpecificationRemoteSynchronisesAuthorityAndTagAtomically(t *testing.
 	if !blocked.PushPending {
 		t.Fatal("remote tag lock did not block publication")
 	}
-	afterRemote, err := gitText(upstream, "rev-parse", AuthorityRef)
+	afterRemote, err := gitText(context.Background(), upstream, "rev-parse", AuthorityRef)
 	if err != nil || afterRemote != remoteTip {
 		t.Fatal("failed tag publication partially advanced authority", err)
 	}
@@ -432,19 +432,19 @@ func TestGitSpecificationRevisionSurvivesPureRebaseAndRejectsChangedContent(t *t
 	commitGitSpecification(t, s, "spec-edit")
 	result := reconcileGitSpecification(t, s, "account", nil)
 	before := snap(t, s)
-	message, err := gitText(s.path, "show", "-s", "--format=%B", AuthorityRef)
+	message, err := gitText(context.Background(), s.path, "show", "-s", "--format=%B", AuthorityRef)
 	if err != nil {
 		t.Fatal(err)
 	}
-	tree, err := gitText(s.path, "rev-parse", AuthorityRef+"^{tree}")
+	tree, err := gitText(context.Background(), s.path, "rev-parse", AuthorityRef+"^{tree}")
 	if err != nil {
 		t.Fatal(err)
 	}
-	parent, err := gitText(s.path, "rev-parse", AuthorityRef+"~2")
+	parent, err := gitText(context.Background(), s.path, "rev-parse", AuthorityRef+"~2")
 	if err != nil {
 		t.Fatal(err)
 	}
-	rewritten, err := gitRun(s.path, []byte(message+"\n"), nil, "commit-tree", tree, "-p", parent)
+	rewritten, err := gitRun(context.Background(), s.path, gitOptions{Input: []byte(message + "\n")}, "commit-tree", tree, "-p", parent)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -453,7 +453,7 @@ func TestGitSpecificationRevisionSurvivesPureRebaseAndRejectsChangedContent(t *t
 		t.Fatal("fixture did not rewrite the commit")
 	}
 	for _, ref := range []string{AuthorityRef, ReconciliationRef} {
-		if _, err := gitText(s.path, "update-ref", "--no-deref", ref, commit, before.AuthorityCommit); err != nil {
+		if _, err := gitText(context.Background(), s.path, "update-ref", "--no-deref", ref, commit, before.AuthorityCommit); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -463,7 +463,7 @@ func TestGitSpecificationRevisionSurvivesPureRebaseAndRejectsChangedContent(t *t
 			t.Fatal("pure rebase invalidated the durable reference")
 		}
 	}
-	_, files, _, err := loadAuthority(s.path)
+	_, files, _, err := loadAuthority(context.Background(), s.path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -473,7 +473,7 @@ func TestGitSpecificationRevisionSurvivesPureRebaseAndRejectsChangedContent(t *t
 	if _, err := publishTree(s.path, after.AuthorityCommit, files, message, ""); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, _, err := loadAuthority(s.path); err == nil || !strings.Contains(err.Error(), "changed its declared Git tree") {
+	if _, _, _, err := loadAuthority(context.Background(), s.path); err == nil || !strings.Contains(err.Error(), "changed its declared Git tree") {
 		t.Fatal("changed content reused an immutable revision identity", err)
 	}
 }

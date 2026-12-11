@@ -1,6 +1,7 @@
 package core
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -20,7 +21,7 @@ func TestRecoverRetainedSubmissionFromStoppedOriginalAttempt(t *testing.T) {
 	settleFixture(t, s, id)
 	now := snap(t, s)
 	r := Request{Action: "task.submit", OperationID: "recover-original", ExecutionKey: "human", TaskID: id, ExpectedRevision: &now.Revision, ExpectedCommit: now.AuthorityCommit, GateID: wait.OperationID, Reason: "Integrate the stopped worker's saved closeout", Evidence: []Evidence{{Summary: "Reviewed original worker closeout"}}, Recovery: &SubmissionRecovery{ClaimID: c.OperationID, SessionID: c.SessionID, ExecutionKey: c.ExecutionKey, Artifact: OutputReference{Kind: "git_commit", Value: strings.Repeat("a", 40)}}}
-	auth, _, receipts, err := loadAuthority(path)
+	auth, _, receipts, err := loadAuthority(context.Background(), path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -106,7 +107,7 @@ func TestRecoverRetainedSubmissionFromStoppedOriginalAttempt(t *testing.T) {
 	if !got.Submitted || got.SubmissionOrigin != r.OperationID || got.WaitGate != nil || got.Claim != nil || got.RetryAt != "" || got.Verification != "pending" || got.VerificationFailures != 0 || got.Output != nil || result.Recovery == nil || *result.Recovery != *r.Recovery || RetainedTaskSession(*got, c.ExecutionKey, "implementer") != c.SessionID {
 		t.Fatal("recovery lost original custody or asserted a different outcome", result)
 	}
-	recovered, _, history, err := loadAuthority(path)
+	recovered, _, history, err := loadAuthority(context.Background(), path)
 	if err != nil {
 		t.Fatal(err)
 	}

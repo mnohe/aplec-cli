@@ -1,6 +1,9 @@
 package core
 
-import "testing"
+import (
+	"context"
+	"testing"
+)
 
 func TestWithheldHandoffFencesUnpublishedAttempts(t *testing.T) {
 	s, _ := newStore(t)
@@ -40,7 +43,7 @@ func TestWithheldHandoffFencesUnpublishedAttempts(t *testing.T) {
 	if !held.Task.Submitted || held.Task.SubmissionOrigin != original || ClaimDependencyProblem(now, now.Tasks[child]) == "" || len(DependencyReasonsForRole(now, now.Tasks[middle], "implementer")) == 0 {
 		t.Fatal("hold lost custody or allowed dependent progress")
 	}
-	auth, _, receipts, err := loadAuthority(s.path)
+	auth, _, receipts, err := loadAuthority(context.Background(), s.path)
 	if err != nil {
 		t.Fatal(err)
 	}

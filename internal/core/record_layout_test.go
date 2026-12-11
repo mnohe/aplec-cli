@@ -2,6 +2,7 @@ package core
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"maps"
@@ -205,7 +206,7 @@ func TestRecordLayoutCommitBackupAndReceiptPreservation(t *testing.T) {
 	if current.Snapshot.FormatVersion != 2 || !bytes.Equal(files[receiptPath].Data, original.Data) {
 		t.Fatal("guarded mutation lost format or immutable receipt")
 	}
-	oldFiles, err := readTree(path, oldCommit)
+	oldFiles, err := readTree(context.Background(), path, oldCommit)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -50,11 +50,11 @@ type GitSpecifications struct {
 }
 
 func ReadGitSpecifications(path, at string) (GitSpecifications, error) {
-	root, err := dedicatedRoot(path)
+	root, err := dedicatedRoot(context.Background(), path)
 	if err != nil {
 		return GitSpecifications{}, err
 	}
-	authority, _, _, err := loadAuthority(root)
+	authority, _, _, err := loadAuthority(context.Background(), root)
 	if err != nil {
 		return GitSpecifications{}, err
 	}
@@ -71,7 +71,7 @@ func ReadGitSpecifications(path, at string) (GitSpecifications, error) {
 		return view, nil
 	}
 	reader := authorityReader{}
-	index, err := reader.specRevisions(context.Background(), root)
+	index, err := reader.specRevisions(context.Background(), root, nil)
 	if err != nil {
 		return view, err
 	}
@@ -82,11 +82,11 @@ func ReadGitSpecifications(path, at string) (GitSpecifications, error) {
 		}
 		view.Commit, view.RevisionID = where.Commit, at
 	} else {
-		view.Commit, err = gitText(root, "rev-parse", "--verify", "--end-of-options", at+"^{commit}")
+		view.Commit, err = gitText(context.Background(), root, "rev-parse", "--verify", "--end-of-options", at+"^{commit}")
 		if err != nil {
 			return view, err
 		}
-		body, e := gitText(root, "show", "-s", "--format=%B", view.Commit)
+		body, e := gitText(context.Background(), root, "show", "-s", "--format=%B", view.Commit)
 		if e != nil {
 			return view, e
 		}
@@ -206,7 +206,13 @@ func specRevisionTrailer(body string) (string, string, error) {
 
 // Git object IDs are used only while resolving a reference. Durable callers use
 // the message ID; equivalent rebase occurrences must have identical spec trees.
-func (r authorityReader) specRevisions(ctx context.Context, root string, history ...string) (map[string]gitSpecRevision, error) {
+//
+// Each revision's declared tree is verified against its commit. All commits are
+// resolved in one Git process rather than one per revision, which would make
+// the cost grow with the specification history. trees remembers resolved
+// commits so that a caller reading several histories verifies each only once;
+// it may be nil.
+func (r authorityReader) specRevisions(ctx context.Context, root string, trees map[string]string, history ...string) (map[string]gitSpecRevision, error) {
 	if len(history) == 0 {
 		history = []string{"--all"}
 	}
@@ -225,28 +231,69 @@ func (r authorityReader) specRevisions(ctx context.Context, root string, history
 	if len(parts)%2 != 0 || len(parts) > 20000 {
 		return nil, fmt.Errorf("invalid or excessive specification revision history")
 	}
-	result := map[string]gitSpecRevision{}
+	type declared struct{ commit, id, tree string }
+	var entries []declared
 	for i := 0; i < len(parts); i += 2 {
 		commit := strings.TrimSpace(string(parts[i]))
 		id, tree, e := specRevisionTrailer(string(parts[i+1]))
 		if e != nil {
 			return nil, e
 		}
-		if id == "" {
-			continue
+		if id != "" {
+			entries = append(entries, declared{commit, id, tree})
 		}
-		actual, e := r.text(ctx, root, "rev-parse", "--verify", commit+":"+SpecificationDirectory)
-		if e != nil || actual != tree {
-			return nil, fmt.Errorf("specification revision %s changed its declared Git tree; assign a new revision ID", id)
+	}
+	if trees == nil {
+		trees = map[string]string{}
+	}
+	var unresolved []string
+	for _, entry := range entries {
+		if _, ok := trees[entry.commit]; !ok {
+			unresolved = append(unresolved, entry.commit)
 		}
-		if previous, ok := result[id]; ok && previous.Tree != tree {
-			return nil, fmt.Errorf("ambiguous specification revision %s", id)
+	}
+	r.resolveSpecTrees(ctx, root, unresolved, trees)
+	result := map[string]gitSpecRevision{}
+	for _, entry := range entries {
+		if actual, ok := trees[entry.commit]; !ok || actual != entry.tree {
+			return nil, fmt.Errorf("specification revision %s changed its declared Git tree; assign a new revision ID", entry.id)
 		}
-		if _, ok := result[id]; !ok {
-			result[id] = gitSpecRevision{Commit: commit, Tree: tree}
+		if previous, ok := result[entry.id]; ok && previous.Tree != entry.tree {
+			return nil, fmt.Errorf("ambiguous specification revision %s", entry.id)
+		}
+		if _, ok := result[entry.id]; !ok {
+			result[entry.id] = gitSpecRevision{Commit: entry.commit, Tree: entry.tree}
 		}
 	}
 	return result, nil
+}
+
+// resolveSpecTrees records the specification tree of each commit in trees. It
+// asks Git once for all of them; if that fails because some commit has no
+// specification tree, it resolves them one at a time so only those commits are
+// left unresolved, which the caller reports against the revision that declared
+// them.
+func (r authorityReader) resolveSpecTrees(ctx context.Context, root string, commits []string, trees map[string]string) {
+	if len(commits) == 0 {
+		return
+	}
+	batch := []string{"rev-parse"}
+	for _, commit := range commits {
+		batch = append(batch, commit+":"+SpecificationDirectory)
+	}
+	if out, err := r.text(ctx, root, batch...); err == nil {
+		if lines := strings.Fields(out); len(lines) == len(commits) {
+			for i, commit := range commits {
+				trees[commit] = lines[i]
+			}
+			return
+		}
+	}
+	for _, commit := range commits {
+		if tree, err := r.text(ctx, root, "rev-parse", "--verify", commit+":"+SpecificationDirectory); err == nil {
+			trees[commit] = tree
+		}
+	}
 }
 
 func specificationFiles(files map[string]canonicalFile) map[string]canonicalFile {
@@ -394,7 +441,8 @@ func referencedSpecRevisions(s Snapshot) map[string]bool {
 }
 
 func (r authorityReader) hydrateSpecifications(ctx context.Context, root, commit string, files map[string]canonicalFile, s *Snapshot) error {
-	index, err := r.specRevisions(ctx, root)
+	trees := map[string]string{}
+	index, err := r.specRevisions(ctx, root, trees)
 	if err != nil {
 		return err
 	}
@@ -405,7 +453,7 @@ func (r authorityReader) hydrateSpecifications(ctx context.Context, root, commit
 	current := "git:" + tree
 	// Reusing a current identity must not depend on an unpublished side branch.
 	// Historical lookup still considers all retained refs for rebase recovery.
-	published, err := r.specRevisions(ctx, root, commit)
+	published, err := r.specRevisions(ctx, root, trees, commit)
 	if err != nil {
 		return err
 	}
@@ -463,7 +511,7 @@ func (r authorityReader) hydrateSpecifications(ctx context.Context, root, commit
 // ReadWorkingSpecifications validates authored files without publishing Git refs
 // or modifying the real index. Its token fences a later explicit spec commit.
 func ReadWorkingSpecifications(path string) (map[string]SpecRevision, string, error) {
-	root, err := dedicatedRoot(path)
+	root, err := dedicatedRoot(context.Background(), path)
 	if err != nil {
 		return nil, "", err
 	}
@@ -570,12 +618,12 @@ func assignSpecRevision(s *Snapshot, id string) {
 // SpecGitDiff compares committed specification paths. The returned object IDs
 // are immediate observations, never durable task or evidence identities.
 func SpecGitDiff(path, from, to string) (string, error) {
-	root, err := dedicatedRoot(path)
+	root, err := dedicatedRoot(context.Background(), path)
 	if err != nil {
 		return "", err
 	}
 	resolve := func(value string) (string, error) {
-		return gitText(root, "rev-parse", "--verify", "--end-of-options", value+"^{commit}")
+		return gitText(context.Background(), root, "rev-parse", "--verify", "--end-of-options", value+"^{commit}")
 	}
 	if to == "" {
 		to = AuthorityRef
@@ -590,7 +638,7 @@ func SpecGitDiff(path, from, to string) (string, error) {
 			return "", err
 		}
 		if from == "" {
-			from, err = gitText(root, "hash-object", "-t", "tree", "--stdin")
+			from, err = gitText(context.Background(), root, "hash-object", "-t", "tree", "--stdin")
 			if err != nil {
 				return "", err
 			}
@@ -601,7 +649,7 @@ func SpecGitDiff(path, from, to string) (string, error) {
 			return "", err
 		}
 	}
-	return gitText(root, "diff", "--no-ext-diff", "--no-textconv", from, to, "--", SpecificationDirectory)
+	return gitText(context.Background(), root, "diff", "--no-ext-diff", "--no-textconv", from, to, "--", SpecificationDirectory)
 }
 
 func replaceSpecFiles(files, authored map[string]canonicalFile) map[string]canonicalFile {

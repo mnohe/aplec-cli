@@ -33,7 +33,7 @@ type StoreIdentity struct {
 // ReadStoreIdentity checks the dedicated store and its declaration without
 // decoding task records. Commands apply their own record or whole-store checks.
 func ReadStoreIdentity(path string) (StoreIdentity, error) {
-	root, err := dedicatedRoot(path)
+	root, err := dedicatedRoot(context.Background(), path)
 	if err != nil {
 		return StoreIdentity{}, err
 	}
@@ -176,7 +176,7 @@ func ValidateTaskFile(root, id string) (Task, error) {
 // ValidateStoreFiles audits the current editable records together, including
 // graph, queue, history and receipt consistency. It never writes or commits.
 func ValidateStoreFiles(path string) (Snapshot, error) {
-	root, err := dedicatedRoot(path)
+	root, err := dedicatedRoot(context.Background(), path)
 	if err != nil {
 		return Snapshot{}, err
 	}
@@ -184,11 +184,11 @@ func ValidateStoreFiles(path string) (Snapshot, error) {
 	if err != nil {
 		return Snapshot{}, err
 	}
-	commit, err := gitText(root, "rev-parse", "--verify", AuthorityRef+"^{commit}")
+	commit, err := gitText(context.Background(), root, "rev-parse", "--verify", AuthorityRef+"^{commit}")
 	if err != nil {
 		return Snapshot{}, err
 	}
-	files, err := readTree(root, commit)
+	files, err := readTree(context.Background(), root, commit)
 	if err != nil {
 		return Snapshot{}, err
 	}

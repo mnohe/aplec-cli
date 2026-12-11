@@ -36,7 +36,7 @@ type options struct {
 	stores                                          []string
 	task, store, before, after, format, operationID string
 	expectedRevision, expectedCommit                string
-	dependents, help                                bool
+	help                                            bool
 }
 
 func parse(args []string) (options, error) {
@@ -97,9 +97,6 @@ func parse(args []string) (options, error) {
 			}
 			continue
 		}
-		if name == "dependents" {
-			return opts, fmt.Errorf("unknown option --dependents")
-		}
 		dest, ok := values[name]
 		if !ok && name != "store" {
 			return opts, fmt.Errorf("unknown option --%s", name)
@@ -139,11 +136,11 @@ func parse(args []string) (options, error) {
 		if opts.operation != "list" && !opts.stdin {
 			return opts, fmt.Errorf("queue %s requires TASK-ID", opts.operation)
 		}
-		if !opts.stdin && (opts.before != "" || opts.after != "" || opts.first || opts.last || opts.dependents || opts.operationID != "" || opts.expectedRevision != "") {
+		if !opts.stdin && (opts.before != "" || opts.after != "" || opts.first || opts.last || opts.operationID != "" || opts.expectedRevision != "") {
 			return opts, fmt.Errorf("queue placement options require a task")
 		}
 	}
-	if opts.operation == "remove" && (opts.first || opts.last || opts.before != "" || opts.after != "" || opts.dependents) {
+	if opts.operation == "remove" && (opts.first || opts.last || opts.before != "" || opts.after != "") {
 		return opts, fmt.Errorf("queue remove does not accept placement options")
 	}
 	return opts, nil
@@ -242,10 +239,7 @@ func readQueue(path string) (queueView, error) {
 	}
 	for i, id := range ids {
 		task := snapshot.Tasks[id]
-		state := task.State
-		{
-			state = core.CalculateExecutionStatus(snapshot, task, task.ExecutionState != "stalled")
-		}
+		state := core.CalculateExecutionStatus(snapshot, task, task.ExecutionState != "stalled")
 		view.Tasks = append(view.Tasks, row{
 			Position: i + 1, TaskID: id, TaskReference: snapshot.TaskReference(task),
 			State: state, Title: task.Title,
@@ -275,25 +269,14 @@ func writeQueue(out io.Writer, view queueView) error {
 func place(opts options, out io.Writer) error {
 	req := core.Request{
 		Action: "queue.place", TaskID: opts.task, Before: opts.before, After: opts.after,
-		Dependents: opts.dependents, OperationID: opts.operationID, ExpectedCommit: opts.expectedCommit,
+		OperationID: opts.operationID, ExpectedCommit: opts.expectedCommit,
 	}
 	if opts.operation != "" {
 		req.Action = "queue." + opts.operation
 	}
 	req.First, req.Last = opts.first, opts.last
-	if opts.expectedRevision != "" {
-		revision, err := strconv.ParseInt(opts.expectedRevision, 10, 64)
-		if err != nil || revision < 0 {
-			return fmt.Errorf("expected revision must be a nonnegative integer")
-		}
-		req.ExpectedRevision = &revision
-	}
-	if req.OperationID == "" {
-		var id [16]byte
-		if _, err := rand.Read(id[:]); err != nil {
-			return err
-		}
-		req.OperationID = hex.EncodeToString(id[:])
+	if err := completeRequest(&req, opts.expectedRevision); err != nil {
+		return err
 	}
 	// Refuse a missing datastore before calling Open, which can initialize it.
 	// Apply observes and publishes placement against one authority revision.
@@ -361,7 +344,7 @@ func selectPlacement(opts options, in io.Reader, out io.Writer) error {
 	if opts.stdin && (opts.operation != "add" || opts.task != "") {
 		return fmt.Errorf("--stdin requires queue add without a selector")
 	}
-	if opts.before != "" || opts.after != "" || opts.first || opts.last || opts.dependents {
+	if opts.before != "" || opts.after != "" || opts.first || opts.last {
 		return fmt.Errorf("use queue move for placement")
 	}
 	path, err := storepaths.One(opts.stores)
@@ -408,19 +391,8 @@ func selectPlacement(opts options, in io.Reader, out io.Writer) error {
 		}
 		r.TaskSelector = opts.task
 	}
-	if opts.expectedRevision != "" {
-		revision, e := strconv.ParseInt(opts.expectedRevision, 10, 64)
-		if e != nil {
-			return e
-		}
-		r.ExpectedRevision = &revision
-	}
-	if r.OperationID == "" {
-		var id [16]byte
-		if _, err = rand.Read(id[:]); err != nil {
-			return err
-		}
-		r.OperationID = hex.EncodeToString(id[:])
+	if err = completeRequest(&r, opts.expectedRevision); err != nil {
+		return err
 	}
 	store, err := core.Open(path)
 	if err != nil {
@@ -435,4 +407,24 @@ func selectPlacement(opts options, in io.Reader, out io.Writer) error {
 		return writePlacement(out, result)
 	}
 	return encode(out, result)
+}
+
+// completeRequest sets the revision guard from its command-line form and
+// generates an operation ID when the caller did not supply one for a retry.
+func completeRequest(req *core.Request, expectedRevision string) error {
+	if expectedRevision != "" {
+		revision, err := strconv.ParseInt(expectedRevision, 10, 64)
+		if err != nil || revision < 0 {
+			return fmt.Errorf("expected revision must be a nonnegative integer, got %q", expectedRevision)
+		}
+		req.ExpectedRevision = &revision
+	}
+	if req.OperationID == "" {
+		var id [16]byte
+		if _, err := rand.Read(id[:]); err != nil {
+			return fmt.Errorf("generate operation ID: %w", err)
+		}
+		req.OperationID = hex.EncodeToString(id[:])
+	}
+	return nil
 }

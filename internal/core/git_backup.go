@@ -11,7 +11,7 @@ import (
 )
 
 func backupGit(source, target, storeID, productID string) error {
-	root, err := dedicatedRoot(source)
+	root, err := dedicatedRoot(context.Background(), source)
 	if err != nil {
 		return err
 	}
@@ -20,18 +20,18 @@ func backupGit(source, target, storeID, productID string) error {
 		return err
 	}
 	defer lock.Close()
-	authority, _, _, err := loadAuthority(root)
+	authority, _, _, err := loadAuthority(context.Background(), root)
 	if err != nil {
 		return err
 	}
 	if storeID != "" && (authority.Snapshot.StoreID != storeID || authority.Snapshot.ProductID != productID) {
 		return fmt.Errorf("store identity changed")
 	}
-	format, err := gitText(root, "rev-parse", "--show-object-format")
+	format, err := gitText(context.Background(), root, "rev-parse", "--show-object-format")
 	if err != nil {
 		return err
 	}
-	data, err := gitRunContextBound(context.Background(), root, nil, nil, maxPortableBackupBytes*3/4, "bundle", "create", "-", "--all")
+	data, err := gitRun(context.Background(), root, gitOptions{Limit: maxPortableBackupBytes * 3 / 4}, "bundle", "create", "-", "--all")
 	if err != nil {
 		return err
 	}
@@ -45,7 +45,7 @@ func unpackBackup(root string, b backup) error {
 	if b.ObjectFormat != "sha1" && b.ObjectFormat != "sha256" {
 		return fmt.Errorf("unsupported Git object format")
 	}
-	if _, err := gitRun(root, nil, nil, "init", "-q", "--initial-branch=aplec", "--object-format="+b.ObjectFormat); err != nil {
+	if _, err := gitRun(context.Background(), root, gitOptions{}, "init", "-q", "--initial-branch=aplec", "--object-format="+b.ObjectFormat); err != nil {
 		return err
 	}
 	file, err := os.CreateTemp(filepath.Join(root, ".git"), "aplec-backup-*.bundle")
@@ -61,10 +61,10 @@ func unpackBackup(root string, b backup) error {
 	if err = file.Close(); err != nil {
 		return err
 	}
-	if _, err = gitRun(root, nil, nil, "bundle", "verify", name); err != nil {
+	if _, err = gitRun(context.Background(), root, gitOptions{}, "bundle", "verify", name); err != nil {
 		return err
 	}
-	refs, err := gitText(root, "bundle", "list-heads", name)
+	refs, err := gitText(context.Background(), root, "bundle", "list-heads", name)
 	if err != nil {
 		return err
 	}
@@ -82,7 +82,7 @@ func unpackBackup(root string, b backup) error {
 		if !strings.HasPrefix(ref, "refs/") {
 			return fmt.Errorf("invalid bundle reference namespace")
 		}
-		if _, err := gitText(root, "check-ref-format", ref); err != nil {
+		if _, err := gitText(context.Background(), root, "check-ref-format", ref); err != nil {
 			return err
 		}
 		if len(oid) != 40 && len(oid) != 64 {
@@ -99,13 +99,13 @@ func unpackBackup(root string, b backup) error {
 	if !foundAuthority {
 		return fmt.Errorf("backup has no Aplec authority ref")
 	}
-	if _, err = gitRun(root, nil, nil, "bundle", "unbundle", name); err != nil {
+	if _, err = gitRun(context.Background(), root, gitOptions{}, "bundle", "unbundle", name); err != nil {
 		return err
 	}
-	if _, err = gitRun(root, []byte(updates.String()), nil, "update-ref", "--no-deref", "--stdin"); err != nil {
+	if _, err = gitRun(context.Background(), root, gitOptions{Input: []byte(updates.String())}, "update-ref", "--no-deref", "--stdin"); err != nil {
 		return err
 	}
-	if _, err = gitRun(root, nil, nil, "symbolic-ref", "HEAD", AuthorityRef); err != nil {
+	if _, err = gitRun(context.Background(), root, gitOptions{}, "symbolic-ref", "HEAD", AuthorityRef); err != nil {
 		return err
 	}
 	return writeInitializationGuard(root)
@@ -120,6 +120,6 @@ func inspectGitBackup(b backup) (Snapshot, error) {
 	if err := unpackBackup(temporary, b); err != nil {
 		return Snapshot{}, err
 	}
-	authority, _, _, err := loadAuthority(temporary)
+	authority, _, _, err := loadAuthority(context.Background(), temporary)
 	return authority.Snapshot, err
 }

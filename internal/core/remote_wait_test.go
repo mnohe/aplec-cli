@@ -18,7 +18,7 @@ func TestCompetingSchedulerWaitRetainsCommitAndFollowsWinner(t *testing.T) {
 	other := filepath.Join(dir, "other")
 	run := func(where string, args ...string) string {
 		t.Helper()
-		out, err := gitText(where, args...)
+		out, err := gitText(context.Background(), where, args...)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -59,7 +59,7 @@ func TestCompetingSchedulerWaitRetainsCommitAndFollowsWinner(t *testing.T) {
 	}
 	// Authored changes in either managed prose or opaque files must defeat the
 	// tree comparison even when the genuine receipt and commit subject survive.
-	files, err := readTree(path, loserTip)
+	files, err := readTree(context.Background(), path, loserTip)
 	if err != nil {
 		t.Fatal(err)
 	}

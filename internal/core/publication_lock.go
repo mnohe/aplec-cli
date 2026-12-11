@@ -1,6 +1,7 @@
 package core
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -35,7 +36,7 @@ func lockPublicationWithin(root string, timeout time.Duration) (*os.File, error)
 
 // Empty means an absent ref. Other lookup failures never prove contention.
 func authorityRefValue(root string) (string, error) {
-	value, err := gitText(root, "rev-parse", "--verify", "--quiet", AuthorityRef)
+	value, err := gitText(context.Background(), root, "rev-parse", "--verify", "--quiet", AuthorityRef)
 	if err != nil {
 		var exit *exec.ExitError
 		if errors.As(err, &exit) && exit.ExitCode() == 1 {

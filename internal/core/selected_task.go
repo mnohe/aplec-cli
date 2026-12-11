@@ -36,11 +36,11 @@ func InspectSelectedTasks(store, selector string, raw bool) (SelectedTaskInspect
 	if _, err := SelectIDs(selector, []string{selector}); err != nil {
 		return result, err
 	}
-	root, err := dedicatedRoot(store)
+	root, err := dedicatedRoot(context.Background(), store)
 	if err != nil {
 		return result, err
 	}
-	commit, err := gitText(root, "rev-parse", "--verify", AuthorityRef+"^{commit}")
+	commit, err := gitText(context.Background(), root, "rev-parse", "--verify", AuthorityRef+"^{commit}")
 	if err != nil {
 		return result, err
 	}

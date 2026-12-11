@@ -2,30 +2,69 @@ package core
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"maps"
 	"os"
 	"path/filepath"
 	"slices"
+	"sync/atomic"
 	"time"
 )
 
 // Checkout observation and publication share a local lock in the editable
 // model. Otherwise another writer could mistake an unmaterialized parent file
 // for a fresh authored edit. Git CAS still guards independent repositories.
+//
+// Readers hold the lock only while confirming their observation, so a wait is
+// normally brief. A wait that passes lockWaitNotice is reported once to the
+// reporter set with SetLockWaitReporter, so an operator sees why a command is
+// pausing. A lock still held after the deadline belongs to a stuck or unusually
+// slow Aplec process, which the error names so it can be found.
 func lockEditableCheckout(root string) (*os.File, error) {
-	deadline := time.Now().Add(30 * time.Second)
+	const timeout = 30 * time.Second
+	path := filepath.Join(root, ".git", "aplec-checkout.lock")
+	start := time.Now()
+	deadline := start.Add(timeout)
+	reported := false
 	for {
-		lock, err := migrationLock(filepath.Join(root, ".git", "aplec-checkout.lock"))
+		lock, err := migrationLock(path)
 		if err == nil {
 			return lock, nil
 		}
-		if !publicationLockBusy(err) || time.Now().After(deadline) {
+		if !publicationLockBusy(err) {
 			return nil, fmt.Errorf("editable checkout lock: %w", err)
+		}
+		if time.Now().After(deadline) {
+			return nil, fmt.Errorf("editable checkout lock %s is still held by another Aplec process after %s: %w", path, timeout, err)
+		}
+		if !reported && time.Since(start) >= lockWaitNotice {
+			reported = true
+			if report := lockWaitReporter.Load(); report != nil {
+				(*report)(path, time.Since(start))
+			}
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
+}
+
+// lockWaitNotice is how long a lock wait lasts before it is reported.
+const lockWaitNotice = time.Second
+
+var lockWaitReporter atomic.Pointer[func(path string, waited time.Duration)]
+
+// SetLockWaitReporter sets where waits for the editable checkout lock are
+// reported once they pass a second, or removes the reporter when report is nil.
+// A command-line program points it at its error output. A program that owns the
+// screen, such as the board, leaves it unset so a report cannot corrupt its
+// display. The function may be called from any goroutine and must not block.
+func SetLockWaitReporter(report func(path string, waited time.Duration)) {
+	if report == nil {
+		lockWaitReporter.Store(nil)
+		return
+	}
+	lockWaitReporter.Store(&report)
 }
 
 // authoredEdits copies authoring and inspection fields only. Editing a cached
@@ -81,12 +120,12 @@ func observeCheckout(root string, files map[string]canonicalFile, snapshot Snaps
 // committed; a checkout failure is a warning, never a second domain operation.
 func materializeObserved(root, parent, commit string, old, next map[string]canonicalFile, observed map[string][]byte) string {
 	warning := "committed authority " + commit + "; concurrent checkout edits were preserved"
-	ref, _ := gitText(root, "symbolic-ref", "-q", "HEAD")
-	current, err := gitText(root, "rev-parse", "--verify", AuthorityRef)
+	ref, _ := gitText(context.Background(), root, "symbolic-ref", "-q", "HEAD")
+	current, err := gitText(context.Background(), root, "rev-parse", "--verify", AuthorityRef)
 	if err != nil || current != commit || ref != AuthorityRef {
 		return warning
 	}
-	if _, err := gitRun(root, nil, nil, "diff", "--cached", "--quiet", parent, "--"); err != nil {
+	if _, err := gitRun(context.Background(), root, gitOptions{}, "diff", "--cached", "--quiet", parent, "--"); err != nil {
 		return warning
 	}
 	preserved := false
@@ -143,11 +182,11 @@ func materializeObserved(root, parent, commit string, old, next map[string]canon
 			preserved = true
 		}
 	}
-	current, err = gitText(root, "rev-parse", "--verify", AuthorityRef)
+	current, err = gitText(context.Background(), root, "rev-parse", "--verify", AuthorityRef)
 	if err != nil || current != commit {
 		return warning
 	}
-	if _, err := gitRun(root, nil, nil, "read-tree", commit); err != nil {
+	if _, err := gitRun(context.Background(), root, gitOptions{}, "read-tree", commit); err != nil {
 		return warning
 	}
 	if preserved {
