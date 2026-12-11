@@ -27,6 +27,8 @@ commands:
       - "{context_path}"
 ----
 
+A daemon may omit `commands` or use `commands: []`. It still coordinates exactly its configured store and supports status, drain, stop and restart. Without commands, it launches no agent and leaves queued work pending; installed harnesses or external workers are not startup prerequisites.
+
 The board creates `aplec/board-tools.yaml` under the operating system's user configuration directory. Its presentation preferences use `aplec/board.yaml`. When a canonical YAML preference is absent, opening the interactive board can migrate its sibling `board-tools.json` or `board.json`. Migration preserves the original JSON bytes, verifies a separate `.json.bak` backup and the decoded values, and publishes the new YAML without replacing an existing file. A conflicting backup requires reconciliation. An existing YAML file takes precedence. Malformed tool configuration refuses to open; malformed presentation preferences warn and open the board with defaults and automatic saving disabled, preserving the bad file until it is repaired or a valid file is selected. Neither silently falls back to JSON.
 
 An explicitly selected legacy `.json` preference path keeps that path and JSON format when saved. Choose `.yaml` for new files. Read-only status, log and datastore inspection does not migrate preferences. Configuration files belong outside product datastores and their runtime evidence directories.

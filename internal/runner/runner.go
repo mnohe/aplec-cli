@@ -197,9 +197,6 @@ func validate(c *Config) error {
 	if len(c.Stores) == 0 && c.RegisteredStores == nil {
 		return fmt.Errorf("at least one datastore is required")
 	}
-	if len(c.Commands) == 0 && c.RegisteredStores == nil && c.CoordinatorKey == "" {
-		return fmt.Errorf("explicit runner commands are required")
-	}
 	if c.MaxWorkers == 0 {
 		c.MaxWorkers = 1
 	}
@@ -855,7 +852,8 @@ func launch(ctx context.Context, c Config, st *storeRun, snap core.Snapshot, t c
 	return w, nil
 }
 
-// Run drains currently eligible work when once is true, including a verification phase
+// Run coordinates selected stores without dispatch when no commands are configured.
+// Once mode drains currently eligible work, including a verification phase
 // following a recorded submission. Watch mode polls until cancellation. Pauses without
 // retry_at require a deliberate ready/resume operation; future timed waits are not awaited
 // in once mode. Startup adopts known live PIDs and never redispatches their task/directory.

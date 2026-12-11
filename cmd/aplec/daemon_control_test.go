@@ -30,7 +30,7 @@ func TestManagedDaemonsAreStoreScopedAndDrain(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			cfg := runner.Config{Stores: []string{store}, CoordinatorKey: "owner", IntervalSeconds: 0.01}
+			cfg := runner.Config{Stores: []string{store}, IntervalSeconds: 0.01}
 			config := filepath.Join(t.TempDir(), "daemon.json")
 			data, _ := json.Marshal(cfg)
 			if err := os.WriteFile(config, data, 0600); err != nil {
