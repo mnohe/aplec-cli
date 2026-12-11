@@ -18,7 +18,10 @@ import (
 func (b *cardBoard) detailKeys(key string) []tuingo.Key {
 	keys := []tuingo.Key{{Rune: 'o', Label: "Open worktree", Kind: tuingo.KeyStays}, {Rune: 'c', Label: "Open chat", Kind: tuingo.KeyStays},
 		{Rune: 's', Label: "Change state", Kind: tuingo.KeyStays}, {Rune: 'n', Label: "Note", Kind: tuingo.KeyStays},
-		{Rune: 'e', Label: "Edit details", Kind: tuingo.KeyStays}, {Rune: 't', Label: "Checklist", Kind: tuingo.KeyStays}, {Rune: 'u', Label: "Task tools", Kind: tuingo.KeyStays}}
+		{Rune: 'e', Label: "Edit details", Kind: tuingo.KeyStays}, {Rune: 't', Label: "Checklist", Kind: tuingo.KeyStays}}
+	if len(b.tools.Tools) > 0 {
+		keys = append(keys, tuingo.Key{Rune: 'u', Label: "Task tools", Kind: tuingo.KeyStays})
+	}
 	_, snap, task, err := b.frame.selectedTask(key)
 	if err != nil {
 		return keys

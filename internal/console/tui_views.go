@@ -464,6 +464,14 @@ func (b *cardBoard) displayDialog() {
 }
 
 func (b *cardBoard) openOverlay(p tview.Primitive) {
+	if list, ok := p.(interface {
+		SetSelectedTextColor(tcell.Color) *tview.List
+		SetSelectedBackgroundColor(tcell.Color) *tview.List
+	}); ok {
+		// The terminal's default foreground may be white, like the list highlight.
+		// Set both colours so selection stays readable on light and dark terminals.
+		list.SetSelectedTextColor(tcell.ColorBlack).SetSelectedBackgroundColor(tcell.ColorWhite)
+	}
 	if b.host != nil {
 		// Aplec chooses the opening action; Tuingo owns sizing and placement.
 		key := map[string]string{"find": "ctrl+f", "filters": "f", "display": "d"}[b.mode]
