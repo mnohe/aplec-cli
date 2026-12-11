@@ -1171,7 +1171,7 @@ func Run(ctx context.Context, c Config, once bool) (runErr error) {
 					continue
 				}
 				candidate := snap.Tasks[taskID]
-				if !completionCandidate(candidate) {
+				if !completionCandidate(snap, candidate) {
 					continue
 				}
 				if len(core.CompletionReasons(snap, candidate)) > 0 {
@@ -1215,21 +1215,6 @@ func Run(ctx context.Context, c Config, once bool) (runErr error) {
 			} else if changed {
 				snap, err = st.store.Snapshot()
 				if err != nil {
-					return err
-				}
-			}
-			// Imported or explicitly removed ready records must explain why the
-			// scheduler cannot take them. The board remains a read-only view.
-			for _, taskID := range ids {
-				candidate := snap.Tasks[taskID]
-				if snap.Queue == nil || candidate.State != "ready" || candidate.Claim != nil || core.QueuePosition(snap, taskID) > 0 {
-					continue
-				}
-				snap, err = st.store.Snapshot()
-				if err != nil {
-					return err
-				}
-				if err := waitOutsideQueue(c, st, snap, snap.Tasks[taskID]); err != nil {
 					return err
 				}
 			}
@@ -1460,7 +1445,7 @@ func Run(ctx context.Context, c Config, once bool) (runErr error) {
 // expensive dependency and policy audit. CompletionReasons reports this same
 // gate, so skipping impossible candidates preserves the result while keeping a
 // large imported store's scheduler loop responsive.
-func completionCandidate(task core.Task) bool {
-	return task.Submitted && task.Claim == nil && task.WaitGate == nil &&
+func completionCandidate(snapshot core.Snapshot, task core.Task) bool {
+	return task.Submitted && task.Claim == nil && task.WaitGate == nil && len(snapshot.TaskProblems[task.ID]) == 0 &&
 		(task.State == "ready" || task.State == "waiting")
 }

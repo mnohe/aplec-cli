@@ -39,10 +39,3 @@ func refillQueue(c Config, st *storeRun, snap core.Snapshot) (changed, pending b
 	}
 	return err == nil, result.PushPending, err
 }
-
-func waitOutsideQueue(c Config, st *storeRun, snap core.Snapshot, task core.Task) error {
-	{
-		return nil
-	}
-
-}

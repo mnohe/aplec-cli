@@ -247,7 +247,7 @@ func startDaemon(config, dir string, out io.Writer) error {
 	go func() { done <- command.Wait() }()
 	ticker := time.NewTicker(50 * time.Millisecond)
 	defer ticker.Stop()
-	deadline := time.NewTimer(30 * time.Second)
+	deadline := time.NewTimer(90 * time.Second)
 	defer deadline.Stop()
 	for {
 		owner, err := readDaemonOwner(filepath.Join(dir, "daemon.json"))
