@@ -2,6 +2,7 @@ package console
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -216,6 +217,15 @@ func (f boardFrame) selectedTask(key string) (Row, core.Snapshot, core.Task, err
 }
 
 func (c BoardTools) directory(r Row) (string, error) {
+	return c.resolveDirectory(r, false)
+}
+
+// chatDirectory permits database-only discussion when no local checkout exists.
+func (c BoardTools) chatDirectory(r Row) (string, error) {
+	return c.resolveDirectory(r, true)
+}
+
+func (c BoardTools) resolveDirectory(r Row, chat bool) (string, error) {
 	store, err := filepath.Abs(r.StorePath)
 	if err != nil {
 		return "", err
@@ -235,8 +245,15 @@ func (c BoardTools) directory(r Row) (string, error) {
 			return existingDirectory(matches[0])
 		}
 	}
+	localDirectory := func(path string) (string, error) {
+		directory, err := existingDirectory(path)
+		if chat && errors.Is(err, os.ErrNotExist) {
+			return existingDirectory(store)
+		}
+		return directory, err
+	}
 	if r.Worktree != "" {
-		return existingDirectory(r.Worktree)
+		return localDirectory(r.Worktree)
 	}
 	// Runtime sessions record the directory actually used by this task's worker.
 	files, err := filepath.Glob(filepath.Join(store+".runtime", "*.session.json"))
@@ -271,9 +288,12 @@ func (c BoardTools) directory(r Row) (string, error) {
 		}
 	}
 	if directory == "" {
+		if chat {
+			return existingDirectory(store)
+		}
 		return "", fmt.Errorf("%s has no local worktree; add a workspace binding to board-tools.yaml", r.TaskID)
 	}
-	return existingDirectory(directory)
+	return localDirectory(directory)
 }
 
 func sameLocalPath(a, b string) bool {

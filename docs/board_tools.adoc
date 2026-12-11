@@ -4,4 +4,6 @@ The authoritative link:../../aplec-db/specs/cli/board_tools.adoc[board, Answer, 
 
 Keep machine-specific executable paths and workspace bindings in the external board-tools configuration. Run `aplec status --tui --store STORE --config FILE` to select it; use `--settings FILE` for separate presentation settings.
 
+Task chat works without a local checkout or worker history. It uses an available task checkout and otherwise starts in the selected database directory with the task context. Explicit workspace bindings select a particular checkout and must be valid. The worktree viewer requires an existing checkout.
+
 The ordinary chat menu and Answer collector use the link:agent_harnesses.adoc[shared agent harness registry] when configured. An explicitly selected legacy board-tools file remains an operation override; set its harness_config to opt into the shared registry. The registry defines executables once for interactive and LLM-operation use.

@@ -147,14 +147,20 @@ func prepareBoardLaunch(ctx context.Context, cfg BoardTools, tool BoardTool, pur
 	if err = os.MkdirAll(runDir, 0700); err != nil {
 		return launch, err
 	}
-	directory, dirErr := cfg.directory(r)
-	if dirErr != nil && purpose != "answer" {
+	var directory string
+	var dirErr error
+	switch purpose {
+	case "answer":
+		directory = runDir
+	case "chat":
+		directory, dirErr = cfg.chatDirectory(r)
+	default:
+		directory, dirErr = cfg.directory(r)
+	}
+	if dirErr != nil {
 		return launch, dirErr
 	}
 	launch.Directory = directory
-	if purpose == "answer" {
-		launch.Directory = runDir
-	}
 	launch.Resume = purpose == "chat" && session.Interactive && session.NativeSessionID != "" && len(tool.ResumeArgs) > 0 && sameLocalPath(session.Directory, directory)
 	if purpose == "chat" && session.Provider == "codex" {
 		if session.NativeSessionID != "" {
@@ -204,7 +210,7 @@ func prepareBoardLaunch(ctx context.Context, cfg BoardTools, tool BoardTool, pur
 	if err = RenderTask(&rendered, r.StorePath, snap, task); err != nil {
 		return launch, err
 	}
-	prompt := "[Aplec " + session.SessionID + "]\nDiscuss this Aplec task with the user, including any review feedback. Do not implement changes or change task state unless the user asks.\n\n" + rendered.String()
+	prompt := "[Aplec " + session.SessionID + "]\nDatabase: " + r.StorePath + "\nDiscuss this Aplec task with the user, including any review feedback. Do not implement changes or change task state unless the user asks.\n\n" + rendered.String()
 	if purpose == "answer" {
 		if task.WaitGate == nil || task.WaitGate.Kind != "question" {
 			return launch, fmt.Errorf("task has no current question")

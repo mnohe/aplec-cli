@@ -275,3 +275,58 @@ func TestOpenChatMenuResumesChosenInteractiveSession(t *testing.T) {
 	h.cancel()
 	h.finish(t)
 }
+
+func TestChatWithoutWorktreeUsesDatabaseAndRetainsContinuity(t *testing.T) {
+	f := toolBoardFrame(t, 1)
+	r := f.view.Tasks[0]
+	r.Worktree = ""
+	r.SessionID = ""
+	snap := f.snapshots[tuple(r.StorePath, r.StoreID)]
+	cfg := DefaultBoardTools()
+	tool := cfg.Chats[1]
+	launch, err := prepareBoardLaunch(context.Background(), cfg, tool, "chat", r, snap, snap.Tasks[r.TaskID], "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !sameLocalPath(launch.Directory, r.StorePath) || launch.Resume {
+		t.Fatalf("database chat: %+v", launch)
+	}
+	prompt, err := os.ReadFile(launch.Values["prompt_file"])
+	if err != nil || !strings.Contains(string(prompt), r.TaskID) || !strings.Contains(string(prompt), r.StorePath) {
+		t.Fatalf("missing database/task context: %s %v", prompt, err)
+	}
+	launch.Session.Interactive = true
+	if err := writeBoardJSON(boardSessionPath(r), launch.Session); err != nil {
+		t.Fatal(err)
+	}
+	resumed, err := prepareBoardLaunch(context.Background(), cfg, tool, "chat", r, snap, snap.Tasks[r.TaskID], "", "")
+	if err != nil || !resumed.Resume || resumed.Session.NativeSessionID != launch.Session.NativeSessionID {
+		t.Fatalf("database chat continuity: %+v %v", resumed, err)
+	}
+	if _, err := cfg.directory(r); err == nil {
+		t.Fatal("viewer accepted absent worktree")
+	}
+}
+
+func TestChatDirectoryFallbackAndConfigurationErrors(t *testing.T) {
+	root := t.TempDir()
+	r := Row{StorePath: root, StoreID: "store", Project: "demo", TaskID: "DEMO-000001"}
+	cfg := DefaultBoardTools()
+	r.Worktree = filepath.Join(root, "removed-checkout")
+	if got, err := cfg.chatDirectory(r); err != nil || got != root {
+		t.Fatalf("removed checkout: %q %v", got, err)
+	}
+	r.Worktree = t.TempDir()
+	if got, err := cfg.chatDirectory(r); err != nil || got != r.Worktree {
+		t.Fatalf("available checkout: %q %v", got, err)
+	}
+	cfg.Workspaces = []BoardWorkspace{{Store: root, Project: r.Project, Directory: filepath.Join(root, "bad-binding")}}
+	if _, err := cfg.chatDirectory(r); err == nil {
+		t.Fatal("invalid explicit binding hidden")
+	}
+	cfg.Workspaces[0].Directory = root
+	cfg.Workspaces = append(cfg.Workspaces, cfg.Workspaces[0])
+	if _, err := cfg.chatDirectory(r); err == nil {
+		t.Fatal("ambiguous binding hidden")
+	}
+}

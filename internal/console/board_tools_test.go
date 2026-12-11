@@ -307,3 +307,42 @@ func TestChatRunsInWorktreeWithTaskContextAndRestoresDetails(t *testing.T) {
 	h.cancel()
 	h.finish(t)
 }
+
+func TestChatRunsWithoutWorktreeAndRestoresDetails(t *testing.T) {
+	f := toolBoardFrame(t, 1)
+	for i := range f.view.Tasks {
+		f.view.Tasks[i].Worktree = ""
+		f.view.Tasks[i].SessionID = ""
+	}
+	h := startBoard(t, f, func() (boardFrame, error) { return f, nil }, time.Hour)
+	output := filepath.Join(t.TempDir(), "chat.json")
+	program, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.b.app.QueueUpdateDraw(func() {
+		h.b.tools.Workspaces = nil
+		h.b.tools.Chats = []BoardTool{{Name: "Database chat", Executable: program, Args: []string{"-test.run=^TestChatRunsInWorktreeWithTaskContextAndRestoresDetails$", "--", "board-chat-helper", output, "{prompt}"}}}
+	})
+	h.key(t, tcell.KeyEnter, 0)
+	openBoardChatMenu(t, h)
+	h.rune(t, '1')
+	o := h.next(t, func(o boardObservation) bool { return strings.Contains(o.screen, "Database chat chat ended") })
+	if o.mode != "details" {
+		t.Fatalf("chat did not restore details: %s", o.mode)
+	}
+	data, err := os.ReadFile(output)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var observed []string
+	if err := json.Unmarshal(data, &observed); err != nil {
+		t.Fatal(err)
+	}
+	r := f.view.Tasks[0]
+	if len(observed) != 2 || !sameLocalPath(observed[0], r.StorePath) || !strings.Contains(observed[1], r.TaskID) || !strings.Contains(observed[1], r.StorePath) {
+		t.Fatalf("database chat cwd/context: %s", data)
+	}
+	h.cancel()
+	h.finish(t)
+}
