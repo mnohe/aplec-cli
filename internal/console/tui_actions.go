@@ -76,7 +76,7 @@ func (b *cardBoard) operatorAction(key rune) {
 		}
 		switch key {
 		case 'a':
-			b.startBoardCommand(b.tools.Answer, "answer", actor, "")
+			b.showAnswer(identity, r, task, req)
 			return
 		case 'y':
 			if task.Action != nil && !task.Action.Performed {
@@ -311,7 +311,7 @@ func (b *cardBoard) stateMenu(key string, r Row, snap core.Snapshot, task core.T
 		if req.Action == "task.answer" {
 			b.closeOverlay()
 			b.showDetailsFor(key)
-			b.startBoardCommand(b.tools.Answer, "answer", req.ExecutionKey, req.ResumeState)
+			b.showAnswer(key, r, task, req)
 			return
 		}
 		b.actionReason(key, r, req)
@@ -382,6 +382,9 @@ func (b *cardBoard) applyOperatorRequest(key string, row Row, req core.Request) 
 		if err != nil {
 			result.notice = "Action failed: " + err.Error()
 		} else {
+			if req.Action == "task.answer" {
+				result.answerDraftKey = tuple(key, req.GateID)
+			}
 			if req.Action == "task.complete" || req.Action == "task.cancel" || req.Action == "task.answer" || req.Action == "task.decide.close" {
 				result.closeKey = key
 			}

@@ -114,6 +114,7 @@ type cardBoard struct {
 	tools                           BoardTools
 	actionResults                   chan toolResult
 	actionNotice                    string
+	answerDrafts                    map[string]string
 	actionBusy                      bool
 	actionContext                   context.Context
 	viewFilters                     map[string]viewFilter
@@ -215,7 +216,7 @@ func RunBoardSourcesWithTools(ctx context.Context, sources func() ([]string, err
 
 func newCardBoard(f boardFrame, load func() (boardFrame, error)) *cardBoard {
 	tuingo.RoundedTheme()
-	b := &cardBoard{BoardScreen: tuingo.NewBoardScreen(nil), app: tview.NewApplication(),
+	b := &cardBoard{BoardScreen: tuingo.NewBoardScreen(nil), app: tview.NewApplication().EnablePaste(true),
 		refresh: make(chan struct{}, 1), results: make(chan boardResult, 1), load: load,
 		tools: DefaultBoardTools(), actionResults: make(chan toolResult, 4), actionContext: context.Background()}
 	b.viewFilters = map[string]viewFilter{}
@@ -472,6 +473,9 @@ func (b *cardBoard) key(e *tcell.EventKey) *tcell.EventKey {
 		select {
 		case result := <-b.actionResults:
 			b.actionNotice = result.notice
+			if result.answerDraftKey != "" {
+				delete(b.answerDrafts, result.answerDraftKey)
+			}
 			if result.complete {
 				b.actionBusy = false
 			}
@@ -502,7 +506,7 @@ func (b *cardBoard) key(e *tcell.EventKey) *tcell.EventKey {
 		return nil
 	}
 	// Refresh is application work; all other modal interaction belongs to Tuingo.
-	if e.Rune() == 'r' && b.mode != "search" && b.mode != "find" && b.mode != "action-input" {
+	if e.Rune() == 'r' && b.mode != "search" && b.mode != "find" && b.mode != "action-input" && b.mode != "answer" {
 		select {
 		case b.refresh <- struct{}{}:
 		default:

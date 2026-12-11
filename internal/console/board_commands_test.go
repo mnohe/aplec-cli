@@ -94,43 +94,7 @@ func TestAnswerCommandPersistsHumanWordsWithoutImplementingTask(t *testing.T) {
 		}
 		return
 	}
-	path := filepath.Join(t.TempDir(), "store")
-	store(t, path, "Question collector test")
-	s, err := core.Open(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	snap, err := s.Snapshot()
-	if err != nil {
-		t.Fatal(err)
-	}
-	task := snap.Tasks["DEMO-000001"]
-	task.Scope = "Keep the implementation unchanged until the next session."
-	task.AcceptanceCriteria = []string{"Human answer recorded"}
-	for i, req := range []core.Request{
-		{Action: "task.update", TaskID: task.ID, Task: &task, ExpectedRevision: &snap.Revision, ExpectedCommit: snap.AuthorityCommit},
-		{Action: "task.planned", TaskID: task.ID},
-		{Action: "queue.add", TaskID: task.ID},
-		{Action: "task.wait", TaskID: task.ID, WaitGate: &core.WaitGate{ID: "question-1", Kind: "question", Value: "Choose A (change behavior) or B (retain behavior)."}},
-	} {
-		req.ExecutionKey = "operator"
-		req.OperationID = "answer-fixture-" + string(rune('a'+i))
-		if req.Action == "task.wait" {
-			req.WaitGate.ID = req.OperationID
-		}
-		if _, err = s.Apply(req); err != nil {
-			t.Fatal(err)
-		}
-	}
-	_ = s.Close()
-	load := func() (boardFrame, error) { return readBoardFrame([]string{path}, Filters{}) }
-	f, err := load()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(f.view.Tasks) != 1 || f.view.Tasks[0].WaitGate == nil || f.view.Tasks[0].WaitGate.Kind != "question" {
-		t.Fatalf("question fixture did not retain its exact gate: %+v", f.view.Tasks)
-	}
+	path, task, f, load := answerBoardFixture(t)
 	h := startBoard(t, f, load, time.Hour)
 	program, _ := os.Executable()
 	h.b.app.QueueUpdateDraw(func() {
@@ -141,7 +105,9 @@ func TestAnswerCommandPersistsHumanWordsWithoutImplementingTask(t *testing.T) {
 	if opened.mode != "details" || !strings.Contains(opened.screen, "Answer") {
 		t.Fatalf("question details did not offer Answer: %+v", opened)
 	}
-	h.rune(t, 'a')
+	h.b.app.QueueUpdateDraw(func() {
+		h.b.startBoardCommand(h.b.tools.Answer, "answer", "", "")
+	})
 	// The real collector must stop its contained process and publish a guarded
 	// Git operation before the board can acknowledge success.
 	o := h.nextWithin(t, time.Minute, func(o boardObservation) bool {

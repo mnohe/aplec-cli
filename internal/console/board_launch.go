@@ -28,25 +28,6 @@ func (b *cardBoard) openChat() {
 
 var errChooseBoardChat = errors.New("choose an initial chat provider")
 
-func (b *cardBoard) answerQuestion() {
-	key := b.detailKey
-	r, snap, task, err := b.frame.selectedTask(key)
-	if err != nil || task.WaitGate == nil || task.WaitGate.Kind != "question" {
-		return
-	}
-	answerTool, err := b.tools.answerTool(snap, task)
-	if err != nil {
-		b.actionNotice = "Could not open Answer: " + err.Error()
-		b.updateStatus()
-		return
-	}
-	b.chooseOperator(key, snap, func(actor string) {
-		b.closeOverlay()
-		b.showDetailsFor(rowKey(r))
-		b.startBoardCommand(answerTool, "answer", actor, "")
-	})
-}
-
 type boardLaunch struct {
 	Tool          BoardTool
 	Values        boardValues

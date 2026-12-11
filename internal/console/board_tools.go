@@ -58,13 +58,14 @@ type BoardTools struct {
 }
 
 type toolResult struct {
-	chooseChat bool
-	notice     string
-	complete   bool
-	closeKey   string
-	request    *core.Request
-	row        Row
-	key        string
+	answerDraftKey string
+	chooseChat     bool
+	notice         string
+	complete       bool
+	closeKey       string
+	request        *core.Request
+	row            Row
+	key            string
 }
 
 // DefaultBoardTools uses the system file explorer and installed provider CLIs.
