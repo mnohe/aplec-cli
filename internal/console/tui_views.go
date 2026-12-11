@@ -753,9 +753,24 @@ func (b *cardBoard) extraKey(e *tcell.EventKey) bool {
 }
 
 func (b *cardBoard) moveLane(step int) {
-	if b.nativeRow.Move(b.laneOrder[b.focus], step) {
+	lane := b.laneOrder[b.focus]
+	if b.nativeRow.Move(lane, step) {
+		// Capture before changing the names that identify the existing panes.
+		memory := tuingo.CaptureViewState(b.viewPanes(), lane)
 		b.laneOrder = append([]string{"Needs attention"}, b.nativeRow.Order()...)
 		b.setLayout("lanes")
+		b.viewMemory["lanes"] = memory
+		memory.Restore(b.viewPanes())
+		for i, name := range b.laneOrder {
+			if name == lane {
+				b.focus = i
+				break
+			}
+		}
+		b.configureLanes()
+		b.nativeRow.Reveal(lane)
+		b.app.SetFocus(b.panes[b.focus])
+		b.updateStatus()
 	}
 }
 
