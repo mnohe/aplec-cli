@@ -18,7 +18,7 @@ import (
 	"github.com/mnohe/aplec/internal/storepaths"
 )
 
-const version = "0.1.0"
+const version = "0.1.1"
 
 const defaultStorePath = "aplec-db"
 
