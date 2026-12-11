@@ -1171,6 +1171,9 @@ func Run(ctx context.Context, c Config, once bool) (runErr error) {
 					continue
 				}
 				candidate := snap.Tasks[taskID]
+				if !completionCandidate(candidate) {
+					continue
+				}
 				if len(core.CompletionReasons(snap, candidate)) > 0 {
 					continue
 				}
@@ -1451,4 +1454,13 @@ func Run(ctx context.Context, c Config, once bool) (runErr error) {
 		case <-tick.C:
 		}
 	}
+}
+
+// completionCandidate applies the structural completion gate before the more
+// expensive dependency and policy audit. CompletionReasons reports this same
+// gate, so skipping impossible candidates preserves the result while keeping a
+// large imported store's scheduler loop responsive.
+func completionCandidate(task core.Task) bool {
+	return task.Submitted && task.Claim == nil && task.WaitGate == nil &&
+		(task.State == "ready" || task.State == "waiting")
 }

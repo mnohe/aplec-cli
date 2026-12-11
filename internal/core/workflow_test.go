@@ -78,6 +78,22 @@ func TestWorkflowMultipleBlockersAndOwnedAttempt(t *testing.T) {
 	}
 }
 
+func TestImportedPlanningQueueIntentCanBeRestoredAfterClear(t *testing.T) {
+	const id = "PROJ-000002"
+	task := Task{ID: id, IDProfile: "imported-v1", SpecificationState: "planning", State: "planning"}
+	s := Snapshot{SchemaVersion: SchemaVersion, Queue: &TaskQueue{Tasks: []string{id}}, Tasks: map[string]Task{id: task}}
+
+	if err := transition(&s, Request{Action: "queue.clear"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := transition(&s, Request{Action: "queue.add", TaskID: id}); err != nil {
+		t.Fatal(err)
+	}
+	if got := QueueTaskIDs(s); len(got) != 1 || got[0] != id {
+		t.Fatalf("restored queue = %v, want [%s]", got, id)
+	}
+}
+
 func TestWorkflowMigrationPreservesOnlyExplicitSelection(t *testing.T) {
 	s, _ := newStore(t)
 	newTask(t, s, "PROJ-000011")
