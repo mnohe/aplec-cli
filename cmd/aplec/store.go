@@ -13,7 +13,10 @@ func storeCommand(words []string, o options, in io.Reader, out io.Writer) error 
 		return productCommand([]string{"add", words[1]}, out)
 	}
 	if len(words) != 1 {
-		return fmt.Errorf("use store init, register PATH, inspect or validate")
+		return fmt.Errorf("use store init, register PATH, inspect, validate or configure")
+	}
+	if words[0] == "configure" {
+		return configureStore(o, in, out)
 	}
 	if words[0] == "init" {
 		if len(o["store"]) > 1 {
@@ -81,5 +84,5 @@ func storeObservation(s core.Snapshot) (map[string]any, error) {
 		}
 		tasks[id] = record
 	}
-	return map[string]any{"store_id": s.StoreID, "product_id": s.ProductID, "schema_version": core.SchemaVersion, "store_format": core.CanonicalFormat, "store_format_version": format, "revision": s.Revision, "authority_commit": s.AuthorityCommit, "tasks": tasks, "resources": s.Resources, "queue": s.Queue, "queue_focus": s.QueueFocus, "assessments": s.Assessments, "finding_dispositions": s.FindingDispositions, "remediation_plans": s.RemediationPlans, "specifications": s.Specifications, "guidance": ".agents/skills/aplec-tracking/SKILL.md"}, nil
+	return map[string]any{"agent_harness": s.AgentHarness, "store_id": s.StoreID, "product_id": s.ProductID, "schema_version": core.SchemaVersion, "store_format": core.CanonicalFormat, "store_format_version": format, "revision": s.Revision, "authority_commit": s.AuthorityCommit, "tasks": tasks, "resources": s.Resources, "queue": s.Queue, "queue_focus": s.QueueFocus, "assessments": s.Assessments, "finding_dispositions": s.FindingDispositions, "remediation_plans": s.RemediationPlans, "specifications": s.Specifications, "guidance": ".agents/skills/aplec-tracking/SKILL.md"}, nil
 }

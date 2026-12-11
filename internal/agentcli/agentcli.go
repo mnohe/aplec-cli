@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/mnohe/aplec/internal/agentharness"
 	"github.com/mnohe/aplec/internal/core"
 	"github.com/mnohe/aplec/internal/runner"
 	"io"
@@ -233,9 +234,7 @@ func emit(out io.Writer, v any) error {
 // Run starts or resumes a provider conversation for one exact core claim. Provider
 // output can express outcomes only; this adapter owns all coordination transitions.
 func Run(ctx context.Context, c Config, contextPath string, out io.Writer) error {
-	if e := config(&c); e != nil {
-		return fmt.Errorf("worker config: %w", e)
-	}
+
 	if !filepath.IsAbs(contextPath) {
 		return fmt.Errorf("worker context path must be absolute")
 	}
@@ -263,6 +262,13 @@ func Run(ctx context.Context, c Config, contextPath string, out io.Writer) error
 	authority, e := core.ReadSnapshot(w.Store)
 	if e != nil {
 		return fmt.Errorf("read coordination store: %w", e)
+	}
+	c, e = agentharness.Resolve(c, authority.Tasks[w.Task.ID].AgentHarness, authority.AgentHarness, w.Store)
+	if e != nil {
+		return fmt.Errorf("worker harness: %w", e)
+	}
+	if e = config(&c); e != nil {
+		return fmt.Errorf("worker config: %w", e)
 	}
 	if authority.StoreID != w.StoreID {
 		return fmt.Errorf("worker context belongs to a different datastore identity")

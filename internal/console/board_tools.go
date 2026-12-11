@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/gdamore/tcell/v2"
+	"github.com/mnohe/aplec/internal/agentharness"
 	"github.com/mnohe/aplec/internal/configfile"
 	"github.com/mnohe/aplec/internal/core"
 	"github.com/mnohe/aplec/internal/tasktools"
@@ -21,14 +22,17 @@ import (
 // BoardTool is an executable and argument vector, never a shell command string.
 // Executable, arguments and environment support the board's {{name}} placeholders.
 type BoardTool struct {
-	Name       string            `json:"name"`
-	Executable string            `json:"executable"`
-	Args       []string          `json:"args,omitempty"`
-	ResumeArgs []string          `json:"resume_args,omitempty"`
-	Provider   string            `json:"provider,omitempty"`
-	Model      string            `json:"model,omitempty"`
-	Reasoning  string            `json:"reasoning,omitempty"`
-	Env        map[string]string `json:"env,omitempty"`
+	ExecutableArgs []string          `json:"-"`
+	Harness        string            `json:"-"`
+	HarnessDigest  string            `json:"-"`
+	Name           string            `json:"name"`
+	Executable     string            `json:"executable,omitempty"`
+	Args           []string          `json:"args,omitempty"`
+	ResumeArgs     []string          `json:"resume_args,omitempty"`
+	Provider       string            `json:"provider,omitempty"`
+	Model          string            `json:"model,omitempty"`
+	Reasoning      string            `json:"reasoning,omitempty"`
+	Env            map[string]string `json:"env,omitempty"`
 }
 
 // BoardWorkspace associates local directories with qualified task identities.
@@ -42,12 +46,14 @@ type BoardWorkspace struct {
 
 // BoardTools holds machine-local inspection and interactive chat configuration.
 type BoardTools struct {
-	Tools      []tasktools.Spec `json:"tools,omitempty"`
-	Worktree   BoardTool        `json:"worktree"`
-	Answer     BoardTool        `json:"answer"`
-	Chat       *BoardTool       `json:"chat,omitempty"`
-	Chats      []BoardTool      `json:"chats"`
-	Workspaces []BoardWorkspace `json:"workspaces,omitempty"`
+	HarnessConfig string                 `json:"harness_config,omitempty"`
+	Registry      *agentharness.Registry `json:"-"`
+	Tools         []tasktools.Spec       `json:"tools,omitempty"`
+	Worktree      BoardTool              `json:"worktree"`
+	Answer        BoardTool              `json:"answer"`
+	Chat          *BoardTool             `json:"chat,omitempty"`
+	Chats         []BoardTool            `json:"chats,omitempty"`
+	Workspaces    []BoardWorkspace       `json:"workspaces,omitempty"`
 }
 
 type toolResult struct {
@@ -103,12 +109,23 @@ func LoadBoardTools(path string, stores []string) (BoardTools, error) {
 	data, err := configfile.Read(path)
 	if os.IsNotExist(err) && create {
 		defaults := DefaultBoardTools()
+		registry, registryErr := agentharness.LoadOptional("")
+		if registryErr != nil {
+			return BoardTools{}, registryErr
+		}
+		if registry != nil {
+			if err := agentharness.ValidateLocation(registry.Path, stores); err != nil {
+				return BoardTools{}, err
+			}
+			defaults.Chats = nil
+			defaults.Answer = BoardTool{Name: defaults.Answer.Name, Provider: defaults.Answer.Provider, Model: defaults.Answer.Model, Reasoning: defaults.Answer.Reasoning}
+		}
 		data, err = configfile.Encode(defaults)
 		if err != nil {
 			return BoardTools{}, err
 		}
 		if err = configfile.Create(path, data); os.IsExist(err) {
-			return LoadBoardTools(path, stores)
+			return LoadBoardTools("", stores)
 		}
 	}
 	if err != nil {
@@ -117,12 +134,33 @@ func LoadBoardTools(path string, stores []string) (BoardTools, error) {
 	if err = configfile.Decode(data, &cfg, true); err != nil {
 		return cfg, fmt.Errorf("board tools %s: %w", path, err)
 	}
+	if create || cfg.HarnessConfig != "" || cfg.Chat == nil && cfg.Chats == nil && cfg.Answer.Executable == "" {
+		if err := cfg.loadHarnesses(stores); err != nil {
+			return cfg, err
+		}
+	}
 	return validateBoardTools(cfg)
 }
 
 func validateBoardTools(cfg BoardTools) (BoardTools, error) {
-	if cfg.Answer.Executable == "" {
+	if cfg.Registry == nil && cfg.Answer.Executable == "" {
 		cfg.Answer = DefaultBoardTools().Answer
+	} else if cfg.Registry != nil {
+		defaults := DefaultBoardTools().Answer
+		if cfg.Answer.Name == "" {
+			cfg.Answer.Name = defaults.Name
+		}
+		if cfg.Answer.Provider == "" {
+			cfg.Answer.Provider = defaults.Provider
+		}
+		if cfg.Answer.Provider == "codex" {
+			if cfg.Answer.Model == "" {
+				cfg.Answer.Model = defaults.Model
+			}
+			if cfg.Answer.Reasoning == "" {
+				cfg.Answer.Reasoning = defaults.Reasoning
+			}
+		}
 	}
 	if cfg.Worktree.Executable == "" {
 		cfg.Worktree = DefaultBoardTools().Worktree
@@ -130,7 +168,10 @@ func validateBoardTools(cfg BoardTools) (BoardTools, error) {
 	if cfg.Chats == nil && cfg.Chat == nil {
 		cfg.Chats = DefaultBoardTools().Chats
 	}
-	all := append([]BoardTool{cfg.Worktree, cfg.Answer}, cfg.Chats...)
+	all := append([]BoardTool{cfg.Worktree}, cfg.Chats...)
+	if cfg.Registry == nil {
+		all = append(all, cfg.Answer)
+	}
 	if cfg.Chat != nil {
 		all = append(all, *cfg.Chat)
 	}
@@ -298,7 +339,25 @@ func (b *cardBoard) chatMenu() {
 	if len(options) == 0 {
 		title = "No chat commands configured | Esc returns"
 	}
-	menu.Show(title, options, "0")
+	selected := "0"
+	if b.tools.Registry != nil {
+		if _, snap, task, err := b.frame.selectedTask(key); err == nil {
+			name := core.SelectedAgentHarness(snap, task)
+			if name == "" {
+				name = b.tools.Registry.DefaultAgentHarness
+			}
+			found := name == ""
+			for i, tool := range b.tools.Chats {
+				if tool.Harness == name {
+					selected, found = strconv.Itoa(i), true
+				}
+			}
+			if !found {
+				title = "Configured harness " + name + " unavailable | choose a launcher | Esc returns"
+			}
+		}
+	}
+	menu.Show(title, options, selected)
 	menu.SetShortcuts("123456789")
 	b.mode, b.overlay = "chats", menu
 	b.openOverlay(menu)

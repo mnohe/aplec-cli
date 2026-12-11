@@ -218,7 +218,7 @@ func writeTasks(out io.Writer, s core.Snapshot, ids []string, o options, inspect
 	if o.get("fields") != "" {
 		fields = strings.Split(o.get("fields"), ",")
 		for _, f := range fields {
-			if !strings.Contains(" id title tags state specification_state execution_state outcome specifications dependencies component scope planning claim inspection ", " "+f+" ") {
+			if !strings.Contains(" id title tags state specification_state execution_state outcome specifications dependencies component scope planning claim inspection agent_harness ", " "+f+" ") {
 				return fmt.Errorf("unknown task field %q", f)
 			}
 		}

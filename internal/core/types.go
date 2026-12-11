@@ -81,6 +81,7 @@ type WaitGate struct {
 	Value              string `json:"value"`
 }
 type Task struct {
+	AgentHarness             string                       `json:"agent_harness,omitempty"`
 	Remediation              *RemediationReference        `json:"remediation,omitempty"`
 	Component                string                       `json:"component,omitempty"`
 	Specifications           []SpecBinding                `json:"specifications,omitempty"`
@@ -162,6 +163,7 @@ type IDMigrationPlan struct {
 	RetireContinuations bool              `json:"retire_continuations,omitempty"`
 }
 type Snapshot struct {
+	AgentHarness          string                               `json:"agent_harness,omitempty"`
 	Assessments           map[string]AssessmentRecord          `json:"assessments,omitempty"`
 	FindingDispositions   map[string]FindingDisposition        `json:"finding_dispositions,omitempty"`
 	RemediationPlans      map[string]RemediationPlan           `json:"remediation_plans,omitempty"`
@@ -193,6 +195,7 @@ type Snapshot struct {
 	AgentCLIs             []string            `json:"agent_clis,omitempty"`
 }
 type Request struct {
+	AgentHarness          *string                 `json:"agent_harness,omitempty"`
 	CompletionAssessments []AssessmentRecord      `json:"completion_assessments,omitempty"`
 	TaskSelector          string                  `json:"task_selector,omitempty"`
 	TaskIDs               []string                `json:"task_ids,omitempty"`

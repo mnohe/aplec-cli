@@ -20,7 +20,7 @@ func authoredTaskProjection(t Task) Task {
 		Specifications: slices.Clone(t.Specifications),
 		Action:         actionDefinition(t.Action),
 		Decision:       decisionDefinition(t.Decision),
-		ID:             t.ID, StageID: t.StageID, Title: t.Title, Scope: t.Scope, Component: t.Component,
+		ID:             t.ID, StageID: t.StageID, Title: t.Title, Scope: t.Scope, Component: t.Component, AgentHarness: t.AgentHarness,
 		Steps: t.Steps, AcceptanceCriteria: t.AcceptanceCriteria, Dependencies: t.Dependencies, DependencyMilestones: t.DependencyMilestones,
 		Unresolved: t.Unresolved, Policy: t.Policy, RequiredResources: t.RequiredResources,
 		RoleResources: roleResources, StepResources: t.StepResources,
@@ -51,6 +51,9 @@ func AuthoredTaskDigest(t Task) string {
 		StepRequirements                            []string            `json:",omitempty"`
 		DependencyMilestones                        map[string]string   `json:",omitempty"`
 	}{t.ID, "", t.StageID, t.Title, t.Scope, t.Component, t.AcceptanceCriteria, t.Dependencies, t.Unresolved, t.Tags, t.Policy, t.RequiredResources, t.RoleResources, stepRequirements(t.StepResources), milestones})
+	if t.AgentHarness != "" {
+		base = digestTaskProjection(struct{ Base, AgentHarness string }{base, t.AgentHarness})
+	}
 	if t.Decision != nil {
 		return digestTaskProjection(struct {
 			Base     string

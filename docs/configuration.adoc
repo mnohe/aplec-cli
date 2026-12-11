@@ -1,5 +1,7 @@
 = User configuration
 
+A shared `agent_harnesses` section in `aplec/config.yaml` defines installed agent launchers for task-detail chat and LLM operations. See link:agent_harnesses.adoc[shared agent harness configuration] for named task/product selections and operation overrides.
+
 Aplec uses YAML for new user configuration files. Existing JSON configuration remains readable with the same field validation. This applies to daemon execution, provider adapters, board tools and presentation, diagnostics, pricing, and planner configuration, resources, report settings and baseline inputs. Ordinary structured command input also accepts YAML. JSON remains the format for machine outputs, provider protocols, runtime custody, session contexts and journals.
 
 Use JSON-compatible YAML mappings, lists, booleans, finite numbers and strings. Normal list-of-mapping syntax and literal (`|`) or folded (`>`) strings are supported. Quote strings containing special characters; a quoted `\n` also retains an actual newline. Aliases, anchors, explicit tags, duplicate fields, non-string mapping keys and multiple documents are refused. Executable arguments and environment values remain literal strings, and owner instruction text retains its exact content and scope. No shell expansion or extra execution permission follows from choosing YAML.

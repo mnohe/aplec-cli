@@ -6,9 +6,11 @@ Run work using the exact daemon configuration and claimed context supplied by th
 
 [source,shell]
 ----
-aplec work --config daemon.yaml --context context.yaml
+aplec work --context context.json [--config provider.yaml]
 ----
 
 The provider returns a structured outcome. The coordinator validates its claim, task baseline, evidence and allowed transition before committing the result. A process exit is not a task submission or conformance pass. Preserve the configured runtime directory and unresolved custody when an invocation is interrupted; do not retry an uncertain attempt until its original execution is settled.
 
 The separate standalone `aplec-worker` service owns bounded host jobs and deliverables. Its frontend is `aplec worker COMMAND`; it is not a provider-session adapter. See link:../../aplec-db/specs/worker/architecture.adoc[the standalone worker architecture] for its trust boundary and lifecycle.
+
+Named launchers can be selected from the link:agent_harnesses.adoc[shared registry]. A separate inline provider profile remains an explicit operation override. Without one, work resolves task, product and machine defaults before retaining its effective session profile.

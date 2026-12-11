@@ -1,0 +1,45 @@
+= Shared agent harness configuration
+
+Define the installed launchers once in `aplec/config.yaml` under your user configuration directory (`%APPDATA%` on Windows). `APLEC_CONFIG` selects an alternative absolute configuration path. Keep this file outside databases and runtime evidence.
+
+[source,yaml]
+----
+default_agent_harness: codex
+agent_harnesses:
+  codex:
+    label: Codex CLI
+    provider: codex
+    executable: D:/Tools/codex.exe
+  claude:
+    label: Claude Code
+    provider: claude
+    executable: D:/Tools/claude.exe
+----
+
+The ordinary task-detail chat menu lists these definitions in stable harness-name order. Fresh board preference files keep UI/Answer preferences and reuse the registry without copying launcher executable definitions. Preference-only files selected with `--config` also use the registry; explicit legacy launcher definitions remain overrides. Reopen the board to refresh its menu after adding or removing entries. The selected definition is read again before launch, and an incompatible definition change refuses retained-chat continuation. Answer also uses a registered launcher. Existing explicit Answer model/reasoning settings remain operation overrides when they apply to the selected provider.
+
+Managed work, semantic assessment and finding challenges use the same registry. Selection is an explicit operation override, then task `agent_harness`, then product `agent_harness`, then `default_agent_harness`. An interactive menu choice is an explicit override. An unattended operation without a selection fails visibly. Explicit legacy inline provider profiles and explicitly selected legacy board-tools files retain their operation-specific behaviour.
+
+Set a product default through the guarded CLI, using the revision and authority commit from `aplec store inspect`:
+
+[source,shell]
+----
+aplec store configure --store STORE --file selection.yaml --expected-revision REV --expected-commit COMMIT
+----
+
+`selection.yaml` contains `agent_harness: claude`. An empty string clears the product default. Task creation/update accepts the same field in its authored task payload. Task/product records contain portable names; executable paths and permission settings remain in machine configuration.
+
+A daemon command can invoke `aplec work --context CONTEXT` without a separate provider file. Repository routing, bounded task claims and queue admission still belong to the daemon configuration. A profile file selected by `--config` can instead contain a named operation override:
+
+[source,yaml]
+----
+agent_harness: codex
+model: gpt-6-luna
+reasoning: low
+----
+
+For semantic assessment, put that selection under `provider`, alongside the existing repository/check configuration. `harness_config` may select another absolute registry path. Named selections can override model, reasoning and invocation bounds; executable and containment settings come from the selected definition. Mixing a named selection with a second inline executable/provider/containment profile fails.
+
+Definitions can include the provider profile's supported settings and trusted `executable_args`. `interactive_args` and `resume_args` customise interactive argv templates; the standard Codex/Claude templates are supplied when omitted. Declared interactive sandbox/tool permission controls are preserved. Unattended adapters retain their documented containment defaults; semantic assessment uses its read-only assessment policy. Custom interactive launchers require `interactive_args`; unattended operations require a supported provider adapter.
+
+Registration does not queue, claim or start work. An external bounded-job worker service is independent of installed local agent launchers. Daemon lifecycle support without execution commands is a separate capability.

@@ -139,7 +139,7 @@ func specCommand(words []string, o options, in io.Reader, out io.Writer) error {
 		if o.get("config") == "" {
 			return fmt.Errorf("spec diff requires --config ABSOLUTE_ASSESSMENT_YAML")
 		}
-		c, e := assessment.Load(o.get("config"))
+		c, e := assessment.LoadForStore(o.get("config"), root, s)
 		if e != nil {
 			return e
 		}
@@ -529,7 +529,7 @@ func findingCommand(root string, s core.Snapshot, ids, words []string, o options
 		if o.get("config") == "" {
 			return fmt.Errorf("challenge requires --config ASSESSMENT_YAML")
 		}
-		config, err = assessment.Load(o.get("config"))
+		config, err = assessment.LoadForStore(o.get("config"), root, s)
 		if err != nil {
 			return err
 		}

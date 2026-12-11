@@ -265,7 +265,7 @@ func (s *Store) Apply(req Request) (Result, error) {
 			return result, replayErr
 		}
 		switch req.Action {
-		case "task.update", "task.steps", "task.admit", "task.reverify", "task.rework", "project.update", "stage.update", "policy.set", "import", "ids.migrate":
+		case "task.update", "task.steps", "task.admit", "task.reverify", "task.rework", "project.update", "stage.update", "policy.set", "store.configure", "import", "ids.migrate":
 			if req.ExpectedCommit == "" {
 				return zero, fmt.Errorf("%w: expected_commit from the original observation is required for replacement", ErrInvalid)
 			}
@@ -596,7 +596,7 @@ func evaluateAt(snapshot *Snapshot, req Request, random io.Reader, retired map[s
 		return zero, fmt.Errorf("%w: expected %d, found %d", ErrStale, *req.ExpectedRevision, snapshot.Revision)
 	}
 	switch req.Action {
-	case "task.update", "task.steps", "task.admit", "task.reverify", "task.rework", "project.update", "stage.update", "policy.set", "import", "ids.migrate":
+	case "task.update", "task.steps", "task.admit", "task.reverify", "task.rework", "project.update", "stage.update", "policy.set", "store.configure", "import", "ids.migrate":
 		if req.ExpectedRevision == nil {
 			return zero, fmt.Errorf("%w: expected_revision is required for replacement", ErrInvalid)
 		}

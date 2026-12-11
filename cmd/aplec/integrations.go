@@ -18,11 +18,13 @@ import (
 
 func workCommand(words []string, opts options, in io.Reader, out io.Writer) error {
 	if len(words) != 0 || opts.get("context") == "" {
-		return errors.New("work requires --config FILE and --context FILE")
+		return errors.New("work requires --context FILE; use --config FILE for operation overrides")
 	}
 	var cfg agentcli.Config
-	if err := readJSON(opts.get("config"), in, &cfg); err != nil {
-		return err
+	if opts.get("config") != "" {
+		if err := readJSON(opts.get("config"), in, &cfg); err != nil {
+			return err
+		}
 	}
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer cancel()

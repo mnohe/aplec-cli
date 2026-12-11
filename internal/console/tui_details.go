@@ -50,6 +50,7 @@ func renderBoardDetails(r Row, snap core.Snapshot, task core.Task) []tuingo.Bloc
 		field("Queue", "Not queued")
 	}
 	field("Project", task.Project)
+	field("Agent harness", core.SelectedAgentHarness(snap, task))
 	field("Execution channel", r.ExecutionKey)
 	field("Claim role", r.Role)
 	field("Session", r.SessionID)

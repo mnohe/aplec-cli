@@ -23,10 +23,10 @@ type codexSessionList struct {
 	NextCursor *string `json:"nextCursor"`
 }
 
-func codexSessionMetadata(ctx context.Context, executable, directory, id string) (boardSession, error) {
+func codexSessionMetadata(ctx context.Context, executable, directory, id string, prefix ...string) (boardSession, error) {
 	var result codexSessionList
 	params := map[string]any{"includedThreadIds": []string{id}, "sourceKinds": []string{"cli", "vscode", "exec", "appServer", "unknown"}, "limit": 1}
-	if err := codexMetadataRequest(ctx, executable, directory, "thread/list", params, &result); err != nil {
+	if err := codexMetadataRequest(ctx, executable, directory, "thread/list", params, &result, prefix...); err != nil {
 		return boardSession{}, err
 	}
 	if len(result.Data) != 1 || result.Data[0].ID != id {
@@ -36,12 +36,12 @@ func codexSessionMetadata(ctx context.Context, executable, directory, id string)
 	return boardSession{NativeSessionID: s.ID, Model: s.Model, Reasoning: s.Reasoning}, nil
 }
 
-func findCodexBoardSession(ctx context.Context, executable, directory, marker string) (boardSession, error) {
+func findCodexBoardSession(ctx context.Context, executable, directory, marker string, prefix ...string) (boardSession, error) {
 	params := map[string]any{"cwd": directory, "sourceKinds": []string{"cli"}, "limit": 100, "sortKey": "created_at"}
 	var found *boardSession
 	for page := 0; page < 10; page++ {
 		var result codexSessionList
-		if err := codexMetadataRequest(ctx, executable, directory, "thread/list", params, &result); err != nil {
+		if err := codexMetadataRequest(ctx, executable, directory, "thread/list", params, &result, prefix...); err != nil {
 			return boardSession{}, err
 		}
 		for _, s := range result.Data {
@@ -68,10 +68,10 @@ func findCodexBoardSession(ctx context.Context, executable, directory, marker st
 
 // Metadata requests are bounded and use no model turns. Stderr is deliberately
 // excluded from protocol parsing; provider messages cannot masquerade as replies.
-func codexMetadataRequest(ctx context.Context, executable, directory, method string, params any, dest any) error {
+func codexMetadataRequest(ctx context.Context, executable, directory, method string, params any, dest any, prefix ...string) error {
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, executable, "app-server")
+	cmd := exec.CommandContext(ctx, executable, append(append([]string{}, prefix...), "app-server")...)
 	processutil.HideWindow(cmd)
 	cmd.Dir = directory
 	in, err := cmd.StdinPipe()

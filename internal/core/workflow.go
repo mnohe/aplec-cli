@@ -204,6 +204,9 @@ func finishWorkflowTasks(s *Snapshot) {
 }
 
 func validateWorkflowTask(t Task) error {
+	if !ValidAgentHarnessName(t.AgentHarness) {
+		return fmt.Errorf("invalid agent_harness for %s", t.ID)
+	}
 	if t.SpecificationState != "" && t.SpecificationState != "planning" && t.SpecificationState != "planned" {
 		return fmt.Errorf("invalid specification state for %s", t.ID)
 	}

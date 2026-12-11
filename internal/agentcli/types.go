@@ -1,24 +1,12 @@
 // Package agentcli connects claimed Aplec work to independently executed provider CLIs.
 package agentcli
 
-import "github.com/mnohe/aplec/internal/core"
+import (
+	"github.com/mnohe/aplec/internal/agentharness"
+	"github.com/mnohe/aplec/internal/core"
+)
 
-type Config struct {
-	Provider         string   `json:"provider"`
-	Executable       string   `json:"executable"`
-	ExecutableArgs   []string `json:"executable_args,omitempty"`
-	Model            string   `json:"model,omitempty"`
-	Reasoning        string   `json:"reasoning,omitempty"`
-	TimeoutSeconds   float64  `json:"timeout_seconds,omitempty"`
-	Sandbox          string   `json:"sandbox,omitempty"`
-	WindowsSandbox   string   `json:"windows_sandbox,omitempty"` // Explicit provisioned implementation; no weaker fallback.
-	AllowedTools     []string `json:"allowed_tools,omitempty"`
-	PermissionMode   string   `json:"permission_mode,omitempty"`
-	Restricted       bool     `json:"restricted,omitempty"`
-	IgnoreUserConfig bool     `json:"ignore_user_config,omitempty"`
-	InheritMCP       bool     `json:"inherit_mcp,omitempty"`
-	MaxOutputBytes   int64    `json:"max_output_bytes,omitempty"`
-}
+type Config = agentharness.Profile
 type Outcome struct {
 	Assessments []AssessmentDraft     `json:"assessments,omitempty"`
 	Checks      []CheckEvidence       `json:"checks"`

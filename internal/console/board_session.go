@@ -19,6 +19,9 @@ import (
 // boardSession is local launch metadata, never task authority. Interactive
 // sessions are explicit: an unattended worker's native ID is not attachable.
 type boardSession struct {
+	ExecutableArgs  []string `json:"executable_args,omitempty"`
+	Harness         string   `json:"agent_harness,omitempty"`
+	HarnessDigest   string   `json:"harness_digest,omitempty"`
 	StoreID         string   `json:"store_id"`
 	Project         string   `json:"project,omitempty"`
 	TaskID          string   `json:"task_id"`

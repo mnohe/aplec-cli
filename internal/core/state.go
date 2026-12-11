@@ -153,6 +153,9 @@ func transition(s *Snapshot, r Request) error {
 	if r.Action == "policy.set" && (r.TaskID != "" || r.StageID != "" || r.Project != "" || r.SpecID != "") {
 		return fmt.Errorf("policy.set changes product policy and accepts no task, stage, project or specification selector")
 	}
+	if r.AgentHarness != nil && r.Action != "store.configure" {
+		return fmt.Errorf("product agent_harness requires store.configure")
+	}
 	if r.Policy != nil && r.Action != "policy.set" || r.AgentCLIs != nil && r.Action != "policy.set" {
 		return fmt.Errorf("product policy and agent_clis require policy.set; stage policy belongs inside stage")
 	}
@@ -318,6 +321,15 @@ func transition(s *Snapshot, r Request) error {
 		st.Review, st.Environment = previous.Review, previous.Environment
 		st.ReviewedTasks, st.Evidence = previous.ReviewedTasks, previous.Evidence
 		s.Stages[st.ID] = st
+		return nil
+	case "store.configure":
+		if r.AgentHarness == nil || !ValidAgentHarnessName(*r.AgentHarness) {
+			return fmt.Errorf("store.configure requires a valid agent_harness, or an empty string to inherit")
+		}
+		if r.TaskID != "" || r.Project != "" || r.StageID != "" {
+			return fmt.Errorf("store.configure selects the product, not a task or grouping")
+		}
+		s.AgentHarness = *r.AgentHarness
 		return nil
 	case "policy.set":
 
@@ -556,6 +568,10 @@ func transition(s *Snapshot, r Request) error {
 			updated.Decision = decisionDefinition(t.Decision)
 		}
 		updated.Project = t.Project
+		if old.Claim != nil && old.AgentHarness != t.AgentHarness {
+			return fmt.Errorf("cannot change agent_harness while the task is claimed")
+		}
+		updated.AgentHarness = t.AgentHarness
 		if old.Claim != nil && old.Component != t.Component {
 			return fmt.Errorf("settle execution before changing its component")
 		}
@@ -1054,6 +1070,9 @@ func normalize(s *Snapshot) {
 // ValidateSnapshot checks persisted format and graph integrity. Explicitly unresolved imported
 // records may retain missing/cyclic dependencies while quarantined; they cannot be dispatched.
 func ValidateSnapshot(s Snapshot) error {
+	if !ValidAgentHarnessName(s.AgentHarness) {
+		return fmt.Errorf("invalid product agent_harness")
+	}
 	if err := validateSpecifications(s); err != nil {
 		return err
 	}

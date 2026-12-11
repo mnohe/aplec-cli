@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/mnohe/aplec/internal/agentcli"
+	"github.com/mnohe/aplec/internal/agentharness"
 	"github.com/mnohe/aplec/internal/configfile"
 	"github.com/mnohe/aplec/internal/core"
 	"github.com/mnohe/aplec/internal/processutil"
@@ -46,6 +47,12 @@ type response struct {
 
 // Load validates all executable and repository routing before any provider work.
 func Load(path string) (Config, error) {
+	return LoadForStore(path, "", core.Snapshot{})
+}
+
+// LoadForStore applies a product's named harness default before validating the
+// effective assessment profile. Explicit operation profiles still take precedence.
+func LoadForStore(path, store string, snapshot core.Snapshot) (Config, error) {
 	var c Config
 	raw, err := configfile.Read(path)
 	if err != nil {
@@ -55,6 +62,10 @@ func Load(path string) (Config, error) {
 		return c, err
 	}
 	if err := runner.ValidateOwnerInstructions(c.OwnerInstructions); err != nil {
+		return c, err
+	}
+	c.Provider, err = agentharness.Resolve(c.Provider, "", snapshot.AgentHarness, store)
+	if err != nil {
 		return c, err
 	}
 	if c.Provider.Provider != "codex" && c.Provider.Provider != "claude" {

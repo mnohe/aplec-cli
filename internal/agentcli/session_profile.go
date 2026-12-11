@@ -2,7 +2,8 @@ package agentcli
 
 import (
 	"fmt"
-	"os"
+	"github.com/mnohe/aplec/internal/agentharness"
+	"github.com/mnohe/aplec/internal/configfile"
 	"strconv"
 	"strings"
 )
@@ -10,13 +11,14 @@ import (
 // SessionProfile records the provider settings used by an unattended worker.
 // It describes the worker; it does not authorize attaching to that session.
 type SessionProfile struct {
-	StoreID    string `json:"store_id"`
-	TaskID     string `json:"task_id"`
-	SessionID  string `json:"session_id"`
-	Provider   string `json:"provider"`
-	Executable string `json:"executable"`
-	Model      string `json:"model"`
-	Reasoning  string `json:"reasoning"`
+	AgentHarness string `json:"agent_harness,omitempty"`
+	StoreID      string `json:"store_id"`
+	TaskID       string `json:"task_id"`
+	SessionID    string `json:"session_id"`
+	Provider     string `json:"provider"`
+	Executable   string `json:"executable"`
+	Model        string `json:"model"`
+	Reasoning    string `json:"reasoning"`
 }
 
 func profile(c Config) SessionProfile {
@@ -49,20 +51,26 @@ func profile(c Config) SessionProfile {
 			}
 		}
 	}
-	return SessionProfile{Provider: c.Provider, Executable: c.Executable, Model: model, Reasoning: reasoning}
+	return SessionProfile{AgentHarness: c.AgentHarness, Provider: c.Provider, Executable: c.Executable, Model: model, Reasoning: reasoning}
 }
 
 // ReadBoundProfile reconstructs an older worker's settings only when the
 // original native binding still matches its configuration. Edited profiles are
 // refused instead of silently substituting another agent, model or reasoning.
 func ReadBoundProfile(path, expectedDigest string) (SessionProfile, error) {
-	data, err := os.ReadFile(path)
+	data, err := configfile.Read(path)
 	if err != nil {
 		return SessionProfile{}, err
 	}
 	var c Config
-	if err = strict(data, &c); err != nil {
+	if err = configfile.Decode(data, &c, true); err != nil {
 		return SessionProfile{}, err
+	}
+	if c.Provider == "" {
+		c, err = agentharness.Resolve(c, "", "")
+		if err != nil {
+			return SessionProfile{}, err
+		}
 	}
 	if err = config(&c); err != nil {
 		return SessionProfile{}, err

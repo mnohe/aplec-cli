@@ -34,10 +34,16 @@ func (b *cardBoard) answerQuestion() {
 	if err != nil || task.WaitGate == nil || task.WaitGate.Kind != "question" {
 		return
 	}
+	answerTool, err := b.tools.answerTool(snap, task)
+	if err != nil {
+		b.actionNotice = "Could not open Answer: " + err.Error()
+		b.updateStatus()
+		return
+	}
 	b.chooseOperator(key, snap, func(actor string) {
 		b.closeOverlay()
 		b.showDetailsFor(rowKey(r))
-		b.startBoardCommand(b.tools.Answer, "answer", actor, "")
+		b.startBoardCommand(answerTool, "answer", actor, "")
 	})
 }
 
@@ -83,6 +89,25 @@ func prepareBoardLaunch(ctx context.Context, cfg BoardTools, tool BoardTool, pur
 				return launch, fmt.Errorf("no chat command configured for provider %q", session.Provider)
 			}
 		}
+		tool, err = cfg.refreshHarnessTool(tool, purpose, r.StorePath)
+		if err != nil {
+			return launch, err
+		}
+		if tool.Harness != "" && !session.Interactive {
+			session = boardSession{Provider: boardProvider(tool), Executable: tool.Executable, ExecutableArgs: append([]string{}, tool.ExecutableArgs...), Model: tool.Model, Reasoning: tool.Reasoning}
+		}
+		if session.Interactive {
+			if session.Harness != "" && session.Harness != tool.Harness {
+				return launch, fmt.Errorf("retained chat is bound to agent harness %q", session.Harness)
+			}
+			if session.HarnessDigest != "" && session.HarnessDigest != tool.HarnessDigest {
+				return launch, fmt.Errorf("agent harness definition changed; refusing incompatible chat continuation")
+			}
+			if tool.Harness != "" && session.Executable != "" && !sameLocalPath(session.Executable, tool.Executable) {
+				return launch, fmt.Errorf("retained chat executable differs from registered harness")
+			}
+		}
+		session.Harness, session.HarnessDigest = tool.Harness, tool.HarnessDigest
 		provider := boardProvider(tool)
 		if session.Provider != "" && provider != "" && provider != session.Provider {
 			return launch, fmt.Errorf("configured chat provider %s differs from task provider %s", provider, session.Provider)
@@ -100,9 +125,16 @@ func prepareBoardLaunch(ctx context.Context, cfg BoardTools, tool BoardTool, pur
 		}
 		if session.Executable == "" {
 			session.Executable = tool.Executable
+			session.ExecutableArgs = append([]string{}, tool.ExecutableArgs...)
 		}
 	} else {
+		tool, err = cfg.refreshHarnessTool(tool, purpose, r.StorePath)
+		if err != nil {
+			return launch, err
+		}
 		session.Provider, session.Model, session.Reasoning, session.Executable = boardProvider(tool), tool.Model, tool.Reasoning, tool.Executable
+		session.Harness, session.HarnessDigest = tool.Harness, tool.HarnessDigest
+		session.ExecutableArgs = append([]string{}, tool.ExecutableArgs...)
 	}
 	if tool.Executable == "" {
 		return launch, fmt.Errorf("no %s command configured", purpose)
@@ -126,7 +158,7 @@ func prepareBoardLaunch(ctx context.Context, cfg BoardTools, tool BoardTool, pur
 	launch.Resume = purpose == "chat" && session.Interactive && session.NativeSessionID != "" && len(tool.ResumeArgs) > 0 && sameLocalPath(session.Directory, directory)
 	if purpose == "chat" && session.Provider == "codex" {
 		if session.NativeSessionID != "" {
-			metadata, readErr := codexSessionMetadata(ctx, session.Executable, directory, session.NativeSessionID)
+			metadata, readErr := codexSessionMetadata(ctx, session.Executable, directory, session.NativeSessionID, session.ExecutableArgs...)
 			if readErr != nil && (launch.Resume || session.Model == "" || session.Reasoning == "") {
 				return launch, readErr
 			}
@@ -137,7 +169,7 @@ func prepareBoardLaunch(ctx context.Context, cfg BoardTools, tool BoardTool, pur
 		if !launch.Resume {
 			session.NativeSessionID = ""
 		}
-	} else if purpose == "chat" && !launch.Resume {
+	} else if (purpose == "chat" || purpose == "answer") && session.Provider == "claude" && !launch.Resume {
 		session.NativeSessionID = id
 	}
 	session.StoreID, session.Project, session.TaskID = r.StoreID, r.Project, r.TaskID
@@ -358,7 +390,7 @@ func (b *cardBoard) startBoardCommand(tool BoardTool, purpose, actor, resumeStat
 					launch.Session = provided
 				}
 				if launch.Session.Provider == "codex" && !launch.Resume && !providedCurrent {
-					found, err := findCodexBoardSession(b.actionContext, launch.Session.Executable, launch.Directory, launch.Session.SessionID)
+					found, err := findCodexBoardSession(b.actionContext, launch.Session.Executable, launch.Directory, launch.Session.SessionID, launch.Session.ExecutableArgs...)
 					if err != nil {
 						result.notice = launch.Tool.Name + " chat ended; could not retain continuity: " + err.Error()
 						b.reportTool(result)

@@ -33,6 +33,7 @@ func lockEditableCheckout(root string) (*os.File, error) {
 func authoredEdits(base, edited Task) Task {
 	base.Project = edited.Project
 	base.Component = edited.Component
+	base.AgentHarness = edited.AgentHarness
 	base.Specifications = slices.Clone(edited.Specifications)
 	base.Title, base.Scope = edited.Title, edited.Scope
 	base.SpecificationState = edited.SpecificationState

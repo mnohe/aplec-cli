@@ -28,6 +28,8 @@ func validateCommandOptions(words []string, o options) error {
 			return nil
 		}
 		switch words[1] {
+		case "configure":
+			allowed[command] = " store file operation-id expected-revision expected-commit reason "
 		case "init":
 			allowed[command] = " store product "
 		case "inspect", "validate":
