@@ -84,6 +84,27 @@ func validNativeID(id string) bool {
 	}
 	return true
 }
+
+// unsafePermissions refuses sandbox, Windows sandbox and permission-mode
+// settings that would weaken containment. Empty values are accepted because
+// config applies the safe defaults. Run calls it before reading the worker
+// context, so an unsafe caller configuration is refused before any context is
+// read or provider launched, even when a harness supplies the rest later.
+func unsafePermissions(c *Config) error {
+	if c.Sandbox != "" && c.Sandbox != "read-only" && c.Sandbox != "workspace-write" {
+		return fmt.Errorf("sandbox must be read-only or workspace-write")
+	}
+	if c.WindowsSandbox != "" && c.WindowsSandbox != "elevated" && c.WindowsSandbox != "mxc" {
+		return fmt.Errorf("windows_sandbox must select an already provisioned elevated or mxc implementation")
+	}
+	switch c.PermissionMode {
+	case "", "acceptEdits", "manual", "dontAsk", "plan":
+	default:
+		return fmt.Errorf("unsupported non-bypass permission_mode")
+	}
+	return nil
+}
+
 func config(c *Config) error {
 	if c.Provider != "codex" && c.Provider != "claude" {
 		return fmt.Errorf("provider must be codex or claude")
@@ -113,17 +134,11 @@ func config(c *Config) error {
 	if c.Sandbox == "" {
 		c.Sandbox = "read-only"
 	}
-	if c.Sandbox != "read-only" && c.Sandbox != "workspace-write" {
-		return fmt.Errorf("sandbox must be read-only or workspace-write")
-	}
-	if c.WindowsSandbox != "" && c.WindowsSandbox != "elevated" && c.WindowsSandbox != "mxc" {
-		return fmt.Errorf("windows_sandbox must select an already provisioned elevated or mxc implementation")
-	}
 	if c.PermissionMode == "" {
 		c.PermissionMode = "acceptEdits"
 	}
-	if c.PermissionMode != "acceptEdits" && c.PermissionMode != "manual" && c.PermissionMode != "dontAsk" && c.PermissionMode != "plan" {
-		return fmt.Errorf("unsupported non-bypass permission_mode")
+	if e = unsafePermissions(c); e != nil {
+		return e
 	}
 	if len(c.AllowedTools) == 0 {
 		c.AllowedTools = []string{"Read", "Glob", "Grep"}
@@ -234,7 +249,9 @@ func emit(out io.Writer, v any) error {
 // Run starts or resumes a provider conversation for one exact core claim. Provider
 // output can express outcomes only; this adapter owns all coordination transitions.
 func Run(ctx context.Context, c Config, contextPath string, out io.Writer) error {
-
+	if e := unsafePermissions(&c); e != nil {
+		return fmt.Errorf("worker config: %w", e)
+	}
 	if !filepath.IsAbs(contextPath) {
 		return fmt.Errorf("worker context path must be absolute")
 	}
