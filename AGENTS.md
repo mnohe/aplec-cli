@@ -34,14 +34,13 @@ thread `01a24b32-11b4-77e3-98de-ab8252d64222`; fleet scheduling is separate work
 
 ## Code quality
 
-Write Aplec code that an experienced developer can show in a review and a newcomer can learn from. A reader should be able to trace a real operation from its entry point to its effects, understand the decisions along the way, and apply the relevant techniques in another application.
+Before writing or reviewing code, read the coding guide in the Aplec store (`docs/guides/coding.adoc`), its Go guide (`docs/guides/coding/go.adoc`) and this repository's [CLI coding notes](docs/guides/coding.adoc), which record the CLI's hot paths, costs and locks. In short:
 
-- Follow established guidance for the language and its version. Use familiar patterns when they fit the problem. For Go, use Effective Go and Go Code Review Comments as references, format with `gofmt`, give packages a clear purpose, and keep ordinary control flow easy to follow.
-- Organize code around responsibilities. Choose names that communicate intent, keep related behavior together, and introduce abstractions when they clarify a concrete use in Aplec.
-- Document the behavior callers rely on. Use Go doc comments for exported APIs. Use implementation comments to explain decisions, invariants, or platform constraints that a reader could not infer from the code.
-- Make failure behavior as readable as the successful path. Give errors enough context to act on, make resource ownership clear, and use focused tests to demonstrate important behavior and failure cases.
-- Keep hot paths focused on work each invocation actually needs. Hoist repeated setup out of loops and defer optional work until needed. Use profiling or benchmarks when the cost or benefit is unclear.
-- Keep the main thread or event loop responsive wherever it handles input, scheduling, or cancellation. Move blocking I/O and long-running computation off that path, bound concurrent work, and make completion, errors, and shutdown explicit. A one-shot CLI command can run synchronously when its caller needs the result and nothing else needs servicing.
+- Write code a reviewer can trace from entry point to effects. Avoid layers that only forward or fill in defaults.
+- On hot paths, do each piece of work once and load only what the operation needs. Count Git process launches, and measure wall-clock time per phase before and after changing cost.
+- Hold locks only across the work they protect. Bound every wait and report it.
+- Give errors the context needed to act on them, and document locks, side effects and deliberate costs next to the code.
+- Format with `gofmt` and keep `go vet` and `staticcheck` clean.
 
 ## Build and test
 

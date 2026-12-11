@@ -1,0 +1,67 @@
+= CLI coding notes
+
+This document applies the coding guide and its Go guide, both in the Aplec store under `docs/guides/`, to the CLI. It records the CLI's hot paths, its costs and its locks, so changes can be measured against them.
+
+== Hot paths
+
+These operations run interactively or continuously and must stay within budget on the reference store.
+
+[cols="2,3,1,1"]
+|===
+|Path |Why it is hot |Baseline |Budget
+
+|`queue list`, `task list`, `task TASK inspect`
+|Run interactively and by agents between steps.
+|about 3 s (2026-12-11)
+|to be agreed
+
+|`status --tui` refresh
+|Runs continuously; several boards may watch one store.
+|not measured
+|to be agreed
+
+|Daemon scheduling and claim
+|Runs continuously alongside interactive commands.
+|not measured
+|to be agreed
+|===
+
+The 2026-12-11 baseline was measured on Windows against a store with 553 task files, 102 receipts (about 18 MB of blobs) and no contention. Record the store shape with every new figure.
+
+== Reading the store
+
+`core.ReadSnapshot` is the entry point for read-only views. In the 2026-12-11 measurement each call:
+
+* loaded the authority twice: once before acquiring the checkout lock and once under it;
+* started 28 Git processes, 14 per load, costing 25–85 ms each on Windows and about 2.5 s in total;
+* read every blob at the authority commit with `git cat-file --batch`, including receipts that list views do not display;
+* read specification history with `git log` while decoding specifications.
+
+New read paths should not copy this pattern. Load only the records a view displays, confirm that `refs/heads/aplec` has not moved instead of reading the tree again, and combine repository topology checks into as few Git invocations as possible.
+
+== Locks
+
+[cols="1,2,2"]
+|===
+|Lock |Protects |Taken by
+
+|`.git/aplec-checkout.lock`
+|Observation of authored checkout edits against the authority commit, so a writer cannot mistake an unmaterialised parent file for a fresh edit.
+|`ReadSnapshot` and `Store.Apply`; polled every 20 ms for up to 30 s.
+
+|Publication lock
+|Conditional update of `refs/heads/aplec` and the files published with it.
+|Publication in `Store.Apply`.
+|===
+
+Every open board takes the checkout lock on each refresh, so boards and interactive commands contend for it: a `queue list` run on 2026-12-11 waited 7.6 s for it while three boards watched the same store. Keep the work done under this lock to the observation it protects, and report waits instead of blocking silently.
+
+== Git invocations
+
+All Git processes start through `gitOutput` in `internal/core/git_store.go`. It removes inherited `GIT_*` variables apart from identity settings, which also removes `GIT_TRACE2` and similar diagnostics. Until the CLI has its own diagnostic switch, measuring an operation requires an instrumented build, for example with `go build -overlay`.
+
+== Measuring
+
+* Time a command end to end with `Measure-Command` in PowerShell or `time` in a POSIX shell, and repeat it: lock contention from other Aplec processes makes single runs misleading.
+* Check for other `aplec` processes using the same store before attributing a slow run to the code.
+* Use a CPU profile for decoding and validation cost, and per-phase wall-clock timing for Git and lock waits, which a CPU profile shows only as time in system calls.
