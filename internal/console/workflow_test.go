@@ -65,3 +65,70 @@ func TestWorkflowUnqueuedCustodyStaysVisibleUntilSettlement(t *testing.T) {
 		}
 	}
 }
+
+func TestBoardQuestionGlyphDistinguishesOperatorInterventions(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		blockers  []core.Blocker
+		gate      *core.WaitGate
+		wantLane  string
+		wantGlyph string
+	}{
+		{name: "incomplete handoff", blockers: []core.Blocker{{ID: "specification", Kind: "specification", Reason: "specification is still planning", NeedsAttention: true}}, wantLane: "Pending"},
+		{name: "sign in", blockers: []core.Blocker{{ID: "login", Kind: "resource", Reason: "Sign in on worker0", NeedsAttention: true}}, wantLane: "Needs attention", wantGlyph: "!"},
+		{name: "resource refresh", blockers: []core.Blocker{{ID: "host", Kind: "resource", Reason: "Availability observation expired"}}, wantLane: "Pending"},
+		{name: "decision", blockers: []core.Blocker{{ID: "decision", Kind: "decision", Reason: "Choose an outcome", NeedsAttention: true}}, wantLane: "Needs attention", wantGlyph: "!"},
+		{name: "manual action", blockers: []core.Blocker{{ID: "action", Kind: "action", Reason: "Perform the action", NeedsAttention: true}}, wantLane: "Needs attention", wantGlyph: "!"},
+		{name: "question", blockers: []core.Blocker{{ID: "format", Kind: "question", Reason: "Which format?", NeedsAttention: true}}, wantLane: "Needs attention", wantGlyph: "?"},
+		{name: "question alongside login", blockers: []core.Blocker{{ID: "login", Kind: "resource", Reason: "Sign in", NeedsAttention: true}, {ID: "format", Kind: "question", Reason: "Which format?", NeedsAttention: true}}, wantLane: "Needs attention", wantGlyph: "?"},
+		{name: "question gate", gate: &core.WaitGate{ID: "format", Kind: "question", Value: "Which format?"}, wantLane: "Pending", wantGlyph: "?"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			row := Row{TaskID: "DEMO-000001", SpecificationState: "planned", State: "blocked", Status: "blocked", ExecutionState: "blocked", Blockers: tc.blockers, WaitGate: tc.gate}
+			board := &cardBoard{}
+			if lane := laneName(row); lane != tc.wantLane {
+				t.Fatalf("lane = %q, want %q", lane, tc.wantLane)
+			}
+			if card := board.card(row, nil, ""); card.Glyph != tc.wantGlyph {
+				t.Fatalf("glyph = %q, want %q", card.Glyph, tc.wantGlyph)
+			}
+		})
+	}
+}
+
+func TestPlanningBoardProjectionKeepsQueueIntentSeparate(t *testing.T) {
+	task := core.Task{ID: "DEMO-000001", IDProfile: "imported-v1", SpecificationState: "planning", Scope: "Refine the run", AcceptanceCriteria: []string{"Record evidence"}}
+	snapshot := core.Snapshot{SchemaVersion: core.SchemaVersion, Queue: &core.TaskQueue{Tasks: []string{task.ID}}}
+	row := taskRow("store", snapshot, task)
+	if row.State != "planning" || row.ExecutionState != "blocked" || row.QueuePosition != 1 || laneName(row) != "Pending" {
+		t.Fatalf("planning task presented as executable work: %#v", row)
+	}
+	board := newCardBoard(syntheticBoard(5), nil)
+	board.taskctlDefaults()
+	for _, layout := range []string{"lanes", "graph"} {
+		board.setLayout(layout)
+		if board.visible(row) {
+			t.Fatalf("%s: retained queue intent exposed planning task", layout)
+		}
+		board.states["planning"] = true
+		if !board.visible(row) {
+			t.Fatalf("%s: explicit planning filter did not reveal task", layout)
+		}
+		unqueued := row
+		unqueued.ExecutionState, unqueued.QueuePosition = "", 0
+		if !board.visible(unqueued) {
+			t.Fatalf("%s: explicit planning filter hid unqueued planning work", layout)
+		}
+	}
+	if !(Filters{States: []string{"planning"}}).matches(row) || (Filters{States: []string{"blocked"}}).matches(row) {
+		t.Fatal("state filter confused the handoff with calculated execution status")
+	}
+	for _, retired := range []bool{false, true} {
+		task.Claim = &core.Claim{ExecutionKey: "worker", SessionID: "session", Retired: retired}
+		row = taskRow("store", snapshot, task)
+		board.states["planning"] = false
+		if row.State != "ongoing" || laneName(row) != "In progress" || !board.visible(row) {
+			t.Fatalf("planning concealed active custody: %#v", row)
+		}
+	}
+}

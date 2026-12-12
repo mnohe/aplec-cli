@@ -78,19 +78,24 @@ func TestWorkflowMultipleBlockersAndOwnedAttempt(t *testing.T) {
 	}
 }
 
-func TestImportedPlanningQueueIntentCanBeRestoredAfterClear(t *testing.T) {
+func TestPlanningQueueAdmissionRejectsImportedAndNativeTasks(t *testing.T) {
 	const id = "PROJ-000002"
-	task := Task{ID: id, IDProfile: "imported-v1", SpecificationState: "planning", State: "planning"}
-	s := Snapshot{SchemaVersion: SchemaVersion, Queue: &TaskQueue{Tasks: []string{id}}, Tasks: map[string]Task{id: task}}
-
-	if err := transition(&s, Request{Action: "queue.clear"}); err != nil {
-		t.Fatal(err)
-	}
-	if err := transition(&s, Request{Action: "queue.add", TaskID: id}); err != nil {
-		t.Fatal(err)
-	}
-	if got := QueueTaskIDs(s); len(got) != 1 || got[0] != id {
-		t.Fatalf("restored queue = %v, want [%s]", got, id)
+	for _, profile := range []string{"imported-v1", "native-v1"} {
+		for _, action := range []string{"queue.add", "queue.place", "queue.move"} {
+			t.Run(profile+"/"+action, func(t *testing.T) {
+				task := Task{ID: id, IDProfile: profile, SpecificationState: "planning"}
+				s := Snapshot{SchemaVersion: SchemaVersion, Queue: &TaskQueue{Tasks: []string{id}}, Tasks: map[string]Task{id: task}}
+				if err := transition(&s, Request{Action: action, TaskID: id, First: action != "queue.place"}); err == nil || !strings.Contains(err.Error(), "only planned unfinished tasks") {
+					t.Fatalf("planning work was not rejected by the admission gate: %v", err)
+				}
+				if err := transition(&s, Request{Action: "queue.clear"}); err != nil {
+					t.Fatal(err)
+				}
+				if err := transition(&s, Request{Action: action, TaskID: id, First: action != "queue.place"}); err == nil || !strings.Contains(err.Error(), "only planned unfinished tasks") {
+					t.Fatalf("cleared queue bypassed the admission gate: %v", err)
+				}
+			})
+		}
 	}
 }
 
@@ -123,5 +128,36 @@ func TestWorkflowCancellationRetainsCustodyUntilSettlement(t *testing.T) {
 	reopened := apply(t, s, Request{Action: "task.reopen", TaskID: "PROJ-000011", Reason: "Pursue again"})
 	if reopened.Task.Outcome != "" || reopened.Task.SpecificationState != "planned" || QueuePosition(snap(t, s), "PROJ-000011") != 0 {
 		t.Fatal("reopening lost specification or requeued work")
+	}
+}
+
+func TestReturnToPlanningWithdrawsWithoutLosingOtherQueueIntent(t *testing.T) {
+	for _, active := range []bool{false, true} {
+		t.Run(map[bool]string{false: "pending", true: "active"}[active], func(t *testing.T) {
+			store, _ := newStore(t)
+			const first, second = "PROJ-000011", "PROJ-000012"
+			newTask(t, store, first)
+			newTask(t, store, second)
+			ready(t, store, first)
+			ready(t, store, second)
+			if active {
+				claim(t, store, first, "worker", "implementer")
+			}
+			apply(t, store, Request{Action: "task.defer", TaskID: first, Reason: "Refine the handoff"})
+			current := snap(t, store)
+			task := current.Tasks[first]
+			if SpecificationStatus(current, task) != "planning" || !slices.Equal(QueueTaskIDs(current), []string{second}) {
+				t.Fatalf("returning to planning retained queue membership or damaged other priorities: %#v", current.Queue)
+			}
+			if active && (task.Claim == nil || !task.Claim.Retired) {
+				t.Fatal("withdrawal lost unsettled execution custody")
+			}
+			if !active {
+				apply(t, store, Request{Action: "task.planned", TaskID: first})
+				if current = snap(t, store); QueuePosition(current, first) != 0 || !slices.Equal(QueueTaskIDs(current), []string{second}) {
+					t.Fatal("settling the handoff implicitly requeued work")
+				}
+			}
+		})
 	}
 }

@@ -331,7 +331,7 @@ func workflowStateOptions(snap core.Snapshot, task core.Task) []tuingo.Option {
 		return options
 	}
 	if core.SpecificationStatus(snap, task) == "planning" {
-		add("task.planned", "Mark specification planned")
+		add("task.planned", "Mark task planned")
 	} else {
 		add("task.defer", "Return to planning and withdraw")
 		if core.QueuePosition(snap, task.ID) == 0 {

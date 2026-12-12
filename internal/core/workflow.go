@@ -271,11 +271,7 @@ func editWorkflowQueue(s *Snapshot, r Request) error {
 			s.Tasks[t.ID] = t
 		}
 	case "queue.add", "queue.place", "queue.move":
-		// Imports may retain explicit queue intent while specification or
-		// admission issues keep them inert. Permit that exact intent to be
-		// restored after a queue clear; execution guards still prevent dispatch.
-		importedPlanning := t.IDProfile == "imported-v1" && t.SpecificationState == "planning"
-		if !ok || t.SpecificationState != "planned" && !importedPlanning || t.Outcome != "" {
+		if !ok || SpecificationStatus(*s, t) != "planned" || t.Outcome != "" {
 			return fmt.Errorf("only planned unfinished tasks may enter the queue")
 		}
 		if r.Dependents {

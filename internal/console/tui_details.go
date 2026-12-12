@@ -24,7 +24,7 @@ func renderBoardDetails(r Row, snap core.Snapshot, task core.Task) []tuingo.Bloc
 	}
 	field("State", r.State)
 	{
-		field("Specification", r.SpecificationState)
+		field("Task handoff", r.SpecificationState)
 		field("Execution", r.ExecutionState)
 		field("Outcome", r.Outcome)
 		for _, blocker := range r.Blockers {

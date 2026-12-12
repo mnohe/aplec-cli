@@ -43,11 +43,11 @@ func (f boardFrame) dependencyRows() []Row {
 
 func needsAttention(r Row) bool {
 	if r.SpecificationState != "" {
-		if r.ExecutionState != "blocked" {
+		if r.ExecutionState != "blocked" || r.State == "planning" {
 			return false
 		}
 		for _, b := range r.Blockers {
-			if b.NeedsAttention {
+			if b.NeedsAttention && b.Kind != "specification" {
 				return true
 			}
 		}
@@ -173,7 +173,9 @@ func (b *cardBoard) viewPanes() map[string]*tuingo.CardPane {
 
 func (b *cardBoard) visible(r Row) bool {
 	if r.SpecificationState != "" && r.ExecutionState == "" && r.Outcome == "" && r.ExecutionKey == "" && b.focused {
-		return false
+		if r.SpecificationState != "planning" || !b.statesOn || !b.states["planning"] {
+			return false
+		}
 	}
 	if b.layout == "lanes" && b.hiddenLanes[laneName(r)] {
 		return false
@@ -325,7 +327,18 @@ func (b *cardBoard) card(r Row, sources map[string]int, selected string) tuingo.
 	}
 	glyph := ""
 	if needsAttention(r) {
-		glyph = "?"
+		glyph = "!"
+	}
+	if r.Outcome == "" && r.State != "done" && r.State != "cancelled" {
+		for _, blocker := range r.Blockers {
+			if blocker.Kind == "question" {
+				glyph = "?"
+				break
+			}
+		}
+		if r.WaitGate != nil && r.WaitGate.Kind == "question" {
+			glyph = "?"
+		}
 	}
 	if r.Verification == "failed" || r.VerificationStale {
 		glyph = "!"

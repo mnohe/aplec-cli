@@ -243,6 +243,10 @@ func taskRow(p string, snap core.Snapshot, t core.Task) Row {
 			r.State = "ongoing" // Unqueued execution can still own unsettled custody.
 		} else if r.Outcome != "" {
 			r.State = r.Outcome
+		} else if t.Claim == nil && r.SpecificationState == "planning" {
+			// An incomplete handoff is planning work even if retained queue
+			// intent makes its calculated execution status blocked.
+			r.State = "planning"
 		}
 		r.Status = r.State
 		if t.Claim != nil && (t.Claim.Retired || r.Outcome == "cancelled") {
