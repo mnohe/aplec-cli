@@ -25,7 +25,11 @@ commands:
       - "D:/Projects/example/provider.yaml"
       - "--context"
       - "{context_path}"
+    env:
+      APLEC_RESOURCE_OPERATION: "D:/Tools/aplec-resource-operation.exe"
 ----
+
+`APLEC_RESOURCE_OPERATION` in this example is an optional environment binding for the configured provider, naming the private adapter installed by infrastructure. It is a literal absolute executable path; the coordinator supplies the current `APLEC_CONTEXT_PATH` separately. See link:agent_workers.adoc#resource_operations[resource operation setup] for invocation and wait handling. Omit the adapter binding when that provider does not need contained resource operations.
 
 A daemon may omit `commands` or use `commands: []`. It still coordinates exactly its configured store and supports status, drain, stop and restart. Without commands, it launches no agent and leaves queued work pending; installed harnesses or external workers are not startup prerequisites.
 

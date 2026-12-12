@@ -14,3 +14,20 @@ The provider returns a structured outcome. The coordinator validates its claim, 
 The separate standalone `aplec-worker` service owns bounded host jobs and deliverables. Its frontend is `aplec worker COMMAND`; it is not a provider-session adapter. See link:../../aplec-db/specs/worker/architecture.adoc[the standalone worker architecture] for its trust boundary and lifecycle.
 
 Named launchers can be selected from the link:agent_harnesses.adoc[shared registry]. A separate inline provider profile remains an explicit operation override. Without one, work resolves task, product and machine defaults before retaining its effective session profile.
+
+[[resource_operations]]
+== Private resource operations
+
+Build the controller and private adapter together with `go build -o .local/bin/ ./cmd/...`, or `scripts/dev.ps1 build` on Windows. Infrastructure installs `aplec-resource-operation.exe` alongside the controller and supplies its absolute path through the selected daemon command's `env`, for example `APLEC_RESOURCE_OPERATION: "D:/Tools/aplec-resource-operation.exe"`. This is a provider environment convention, not a new daemon field. Do not select the executable from task text. The adapter uses Windows nested Job Objects; other platforms refuse execution.
+
+The provider receives the exact retained context as `APLEC_CONTEXT_PATH`. For an authorised operation against the canonical resource `lab`, invoke the adapter directly with literal arguments. For example, in PowerShell:
+
+[source,powershell]
+----
+& $env:APLEC_RESOURCE_OPERATION --context $env:APLEC_CONTEXT_PATH --resource lab -- D:/Tools/check.exe --target lab
+$operationExit = $LASTEXITCODE
+----
+
+Use the resource and contained command supplied for the current attempt. The adapter verifies its retained context, current claim, session, worker directory and physical resource authority, and keeps capacity until the contained process tree stops. It forwards standard input, output and error to the contained command. Supplying the executable or observing available capacity grants no additional execution permission.
+
+A successful operation exits `0`. Contention exits `75` and writes a JSON diagnostic with a `wait_gate` to standard error. For a catalogue resource that gate has `kind: resource`, the canonical resource in `value`, and `operation: true`. Return that exact gate in the provider outcome and exit, preserving the conversation for resumption. Other errors exit `1` with a JSON diagnostic; do not treat them as capacity waits. Child diagnostic output can precede the adapter's diagnostic on standard error. If the required executable is absent, request a question wait gate so the operator can supply it.

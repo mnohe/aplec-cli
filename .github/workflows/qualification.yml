@@ -90,10 +90,10 @@ jobs:
           set -euo pipefail
           mkdir -p cli/.local/bin
           if [[ "$RUNNER_OS" == "Windows" ]]; then
-            go -C cli build -o .local/bin/aplec.exe ./cmd/aplec
+            go -C cli build -o .local/bin/ ./cmd/...
             binary="$(cygpath -w "$PWD/cli/.local/bin/aplec.exe")"
           else
-            go -C cli build -o .local/bin/aplec ./cmd/aplec
+            go -C cli build -o .local/bin/ ./cmd/...
             binary="$PWD/cli/.local/bin/aplec"
           fi
           printf 'APLEC_ACCEPTANCE_BINARY=%s\n' "$binary" >> "$GITHUB_ENV"

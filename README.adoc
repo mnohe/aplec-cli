@@ -9,7 +9,7 @@ Read link:../aplec-db/specs/README.adoc[the product specification], link:../aple
 
 New user configuration uses link:docs/configuration.adoc[YAML configuration]; legacy JSON remains readable.
 
-Use the Go version declared in `go.mod` and Git. Build the controller with `go build -o .local/bin/aplec ./cmd/aplec` (`aplec.exe` on Windows). Run `go test -count=1 -timeout 30m ./...` and `go vet ./...` for repository checks; link:docs/qualification.adoc[acceptance qualification] records exact implementation, specification, check and environment inputs separately.
+Use the Go version declared in `go.mod` and Git. Build the controller and private execution adapters with `go build -o .local/bin/ ./cmd/...` (executables receive `.exe` on Windows). On Windows, `scripts/dev.ps1 build` uses the local toolchain when present and builds the same commands. See link:docs/agent_workers.adoc[provider execution] for configuring the private resource-operation adapter. Run `go test -count=1 -timeout 30m ./...` and `go vet ./...` for repository checks; link:docs/qualification.adoc[acceptance qualification] records exact implementation, specification, check and environment inputs separately.
 
 [source,shell]
 ----
