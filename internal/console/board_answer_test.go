@@ -11,7 +11,7 @@ import (
 	"github.com/rivo/tview"
 )
 
-func answerBoardFixture(t *testing.T) (string, core.Task, boardFrame, func() (boardFrame, error)) {
+func answerBoardFixture(t *testing.T, question string) (string, core.Task, boardFrame, func() (boardFrame, error)) {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "store")
 	store(t, path, "Question collector test")
@@ -30,7 +30,7 @@ func answerBoardFixture(t *testing.T) (string, core.Task, boardFrame, func() (bo
 		{Action: "task.update", TaskID: task.ID, Task: &task, ExpectedRevision: &snap.Revision, ExpectedCommit: snap.AuthorityCommit},
 		{Action: "task.planned", TaskID: task.ID},
 		{Action: "queue.add", TaskID: task.ID},
-		{Action: "task.wait", TaskID: task.ID, WaitGate: &core.WaitGate{ID: "question-1", Kind: "question", Value: "Choose A (change behavior) or B (retain behavior)."}},
+		{Action: "task.wait", TaskID: task.ID, WaitGate: &core.WaitGate{ID: "question-1", Kind: "question", Value: question}},
 	} {
 		req.ExecutionKey = "operator"
 		req.OperationID = "answer-fixture-" + string(rune('a'+i))
@@ -56,7 +56,7 @@ func answerBoardFixture(t *testing.T) (string, core.Task, boardFrame, func() (bo
 
 func openAnswerBoard(t *testing.T) (*boardHarness, string, core.Task) {
 	t.Helper()
-	path, task, f, load := answerBoardFixture(t)
+	path, task, f, load := answerBoardFixture(t, "Choose A (change behavior) or B (retain behavior).")
 	h := startBoard(t, f, load, time.Hour)
 	// Direct answering must not depend on any usable agent configuration.
 	h.b.app.QueueUpdateDraw(func() { h.b.tools = BoardTools{} })
@@ -140,8 +140,8 @@ func TestBoardAnswerDiscussionPreservesQualifiedDraft(t *testing.T) {
 		t.Fatal(err)
 	}
 	pasteBoardAnswer(t, h, "My own answer\nwith a qualification")
-	// Editor -> Submit -> Cancel -> Discuss.
-	for i := 0; i < 3; i++ {
+	// Editor -> Submit -> Discuss; Escape is the pane's cancellation action.
+	for i := 0; i < 2; i++ {
 		h.key(t, tcell.KeyTAB, 0)
 	}
 	if o := h.key(t, tcell.KeyEnter, 0); o.mode != "chats" {
@@ -202,5 +202,35 @@ func TestBoardAnswerStaleSubmissionKeepsEditorAndDraft(t *testing.T) {
 	}
 	if snap.Tasks[task.ID].WaitGate == nil {
 		t.Fatal("stale submission answered the question")
+	}
+}
+
+func TestBoardAnswerNumberedSelectionSubmitsOnlyExplicitly(t *testing.T) {
+	path, task, frame, load := answerBoardFixture(t, answerExample)
+	h := startBoard(t, frame, load, time.Hour)
+	h.b.app.QueueUpdateDraw(func() { h.b.tools = BoardTools{} })
+	h.key(t, tcell.KeyEnter, 0)
+	if o := h.rune(t, 'a'); o.mode != "answer" || !strings.Contains(o.screen, "Or provide your own answer") {
+		t.Fatalf("numbered answer pane missing: %s", o.screen)
+	}
+	h.rune(t, '3')
+	snap, err := core.ReadSnapshot(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if snap.Tasks[task.ID].WaitGate == nil {
+		t.Fatal("selecting an alternative answered without Submit")
+	}
+	h.b.app.QueueEvent(tcell.NewEventKey(tcell.KeyEnter, 0, tcell.ModCtrl))
+	h.nextWithin(t, time.Minute, func(o boardObservation) bool {
+		return strings.Contains(o.screen, "task.answer recorded") && o.mode != "answer"
+	})
+	snap, err = core.ReadSnapshot(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := snap.Tasks[task.ID]
+	if got.WaitGate != nil || got.History[len(got.History)-1].Reason != "Investigate further" || !strings.Contains(got.Notes, answerExample) {
+		t.Fatalf("numbered answer lost exact gate/question binding: %+v", got)
 	}
 }

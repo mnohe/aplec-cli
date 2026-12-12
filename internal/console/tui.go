@@ -118,7 +118,7 @@ type cardBoard struct {
 	tools                           BoardTools
 	actionResults                   chan toolResult
 	actionNotice                    string
-	answerDrafts                    map[string]string
+	answerDrafts                    map[string]answerDraft
 	actionBusy                      bool
 	actionContext                   context.Context
 	viewFilters                     map[string]viewFilter

@@ -94,7 +94,7 @@ func TestAnswerCommandPersistsHumanWordsWithoutImplementingTask(t *testing.T) {
 		}
 		return
 	}
-	path, task, f, load := answerBoardFixture(t)
+	path, task, f, load := answerBoardFixture(t, "Choose A (change behavior) or B (retain behavior).")
 	h := startBoard(t, f, load, time.Hour)
 	program, _ := os.Executable()
 	h.b.app.QueueUpdateDraw(func() {

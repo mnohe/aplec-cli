@@ -2,6 +2,10 @@
 
 This document applies the coding guide and its Go guide, both in the Aplec store under `docs/guides/`, to the CLI. It records the CLI's hot paths, its costs and its locks, so changes can be measured against them.
 
+== Terminal UI boundary
+
+Follow the shared coding guide's Tuingo-first TUI rule for every UI change. The CLI provides application content, state and guarded callbacks; Tuingo provides UI primitives and their standard presentation and interaction. Supervisor agreement is required to keep an application-specific UI element permanently in Aplec. A missing generic Tuingo capability follows the ordinary provisional path without an exception: issue a generic upstream CR, provide the functionality now, mark its code provisional with the CR URL, and remove it when a Tuingo release provides the replacement. Upstream requests omit Aplec-specific context.
+
 == Hot paths
 
 These operations run interactively or continuously and must stay within budget on the reference store.
